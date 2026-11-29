@@ -123,6 +123,7 @@ typedef enum {
     INIT_NORTH,     /* Knots-based North: direct/indirect pools, max-dive backjump */
     INIT_M_PLUS,    /* CNF->LP relaxation, minimize slacks, round to 0/1 */
     INIT_DISSOLVER, /* extraction (resolution+unit prop) then North */
+    INIT_PAD,        /* Partial Dissolver: eliminate vars in order, North between */
     INIT_ZERO       /* all false; Likho's phase 1, not selectable via --init */
 } InitMode;
 
@@ -177,7 +178,8 @@ typedef struct {
     size_t north_max_dive;      /* North: max backjump depth before killing bad variant */
     size_t path_rider;          /* -path-rider P: enumerate 2^P var assignments */
     size_t m_tables;            /* -m-tables M: M independent path-rider tables */
-    size_t timeout_n_rerun_ms;  /* -timeout-n-rerun MS: cancel and re-init after MS (0=off) */
+    size_t timeout_n_rerun_ms;  /* -timeout-n-rerun MS: per-try budget (0=off) */
+    size_t timeout_n_rerun_attempts; /* -attempts N: tries for timeout-n-rerun (default 1) */
     ProgressFn on_progress;
     void *progress_ctx;
     size_t progress_every;
@@ -245,7 +247,8 @@ bool solver_init_yanus(Solver *s, const SolverConfig *cfg);
 bool solver_init_knots(Solver *s, const SolverConfig *cfg);
 bool solver_init_north(Solver *s, const SolverConfig *cfg);
 bool solver_init_m_plus(Solver *s);
-bool solver_init_dissolver(Solver *s, const SolverConfig *cfg);
+int solver_init_dissolver(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
+int solver_init_pad(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
 /* Same constructive value rule, but the order is: first the most frequent
  * variable (glowest's pick, ties by id), then at every step the unset variable
  * with the smallest share of its occurrences already in satisfied clauses

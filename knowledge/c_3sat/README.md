@@ -1,14 +1,8 @@
 # c_3sat
 
-C port of `knowledge/3sat` (the Rust `context-3sat` experiment): an incremental
-stochastic local-search 3-SAT engine for `little.AI` context handling.
+Dependency-free C11 (GNU extensions: GCC/Clang) incremental stochastic local-search 3-SAT engine.
 
-Dependency-free C11 (GNU extensions: GCC/Clang). It returns **SAT** (verified
-against the input) or **UNKNOWN** when the budget runs out. Local search cannot
-prove UNSAT, so the only UNSAT it reports is structural: a unit clause `(x)` and
-its negation `(-x)` are detected up front and returned as **UNSAT** with the list
-of contradictory clause pairs. A pair of longer negated clauses is *not*
-contradictory (`(1 2 3)` and `(-1 -2 -3)` are both true at `x1=1, x2=0, x3=0`).
+It returns **SAT** (verified against the input) or **UNKNOWN** when the budget runs out. Local search cannot prove UNSAT, so the only UNSAT it reports is structural: a unit clause `(x)` and its negation `(-x)` are detected up front and returned as **UNSAT** with the list of contradictory clause pairs. A pair of longer negated clauses is *not* contradictory (`(1 2 3)` and `(-1 -2 -3)` are both true at `x1=1, x2=0, x3=0`).
 
 ## Build / test
 
@@ -28,9 +22,7 @@ knowledge/c_3sat/build/3sat input.cnf -deep-dive 32 128
 knowledge/c_3sat/build/3sat input.cnf -pre-cook majority
 ```
 
-Default output: `./knowledge/c_3sat/results/latest.json` (relative to cwd), same
-JSON shape as the Rust version. Exit codes: `0` SAT, `1` input/output/internal
-error, `2` usage error, `3` budget exhausted (UNKNOWN), `4` structural UNSAT.
+Default output: `./knowledge/c_3sat/results/latest.json` (relative to cwd). Exit codes: `0` SAT, `1` input/output/internal error, `2` usage error, `3` budget exhausted (UNKNOWN), `4` structural UNSAT.
 
 UNSAT output lists the conflicting clause indices (0-based):
 
@@ -50,25 +42,19 @@ formula has more clauses than variables, so they are not reported.
 
 ## Design
 
-**Rust-like errors** (`src/result.h`). Fallible functions return a tagged
-`Result` instead of using errno or sentinel values:
+**Errors** (`src/result.h`). Fallible functions return a tagged `Result` instead of using errno or sentinel values:
 
 ```c
 typedef RESULT(Cnf) ResultCnf;                 // { bool ok; union { Cnf val; Error err; } }
-Cnf cnf = TRY_CTX(ResultInt, cnf_from_dimacs_file(path), "Failed to load CNF");  // like `?` + .context()
-return ERRF(ResultUnit, ERR_PARSE, "line %zu: ...", n);                           // like Err(...)
+Cnf cnf = TRY_CTX(ResultInt, cnf_from_dimacs_file(path), "Failed to load CNF");
+return ERRF(ResultUnit, ERR_PARSE, "line %zu: ...", n);
 ```
 
-`TRY`, `TRY_CTX` (adds context) and `TRY0` (for `Result<()>`) early-return the
-error from the enclosing function. Named typedefs are required per result type
-(two anonymous structs are different types in C).
+`TRY`, `TRY_CTX` (adds context) and `TRY0` (for `Result<()>`) early-return the error from the enclosing function.
 
 **Functions as variables.**
 
-- `PickFn` chooses the variable to flip from the scored candidates. It is stored
-  in `SolverConfig.pick`; built-ins are `ranked` (default, the original
-  heuristic), `greedy`, `random`, selected by `--strategy` through the
-  `STRATEGIES` name table.
+- `PickFn` chooses the variable to flip from the scored candidates. It is stored in `SolverConfig.pick`; built-ins are `ranked` (default), `greedy`, `random`, selected by `--strategy`.
 - `ProgressFn` is an optional observer called every N flips (`--progress N`).
 - CLI flags are a table of `{flag, handler}` function pointers (`OPTS` in `main.c`).
 
@@ -141,7 +127,11 @@ Restart 0 starts from a chosen init (later restarts are always random):
   failed variant. Variants incompatible with temporary external assignments are
   kept live unless no external restatement is possible; exhausted pool before
   completion returns `UNKNOWN`. `-random-mode SEED` picks next unsatisfied clauses randomly (`0` disables);
-  `-rounds N` repeats random attempts (default 1). `-sorted desc|asc` (alias `-sort`) orders clauses by variable popularity: `desc` picks clauses with the most frequent variable first, then next, etc.; `asc` the reverse. `-sorted-dyn desc|asc` recalculates popularity per step among unsatisfied clauses. `-path-rider P` picks `P` random vars, enumerates `2^(P-1)` equality/neg-equality assignments relative to the first, reduces CNF per assignment, and runs the selected solver; returns first SAT or best UNKNOWN. `-knots-mode glowest|terminator|likho|yanus|combo` post-processes a Knots SAT assignment with glowest/terminator/likho/yanus repair (uses `--terminator-*`, `-deep-dive`, `-saturate/-rounds/-timeout/-yanus-mode/-diving`).
+  `-rounds N` repeats random attempts (default 1). `-sorted desc|asc` (alias `-sort`) orders clauses by variable popularity: `desc` picks clauses with the most frequent variable first, then next, etc.; `asc` the reverse. `-sorted-dyn desc|asc` recalculates popularity per step among unsatisfied clauses. `-saturation` processes the most-saturated mono block first. `-path-rider P` picks `P` random vars, enumerates `2^(P-1)` equality/neg-equality assignments relative to the first, reduces CNF per assignment, and runs the selected solver; returns first SAT or best UNKNOWN. `-m-tables M` uses `M` independent path-rider tables, each with its own base var. `-knots-mode glowest|terminator|likho|yanus|gob-recult|combo` post-processes a Knots SAT assignment (uses `--terminator-*`, `-deep-dive`, `-saturate/-rounds/-timeout/-yanus-mode/-diving`, gob-recult params). `-reverse` negates every literal in each Knots clause before solving. `-keep-bad S` keeps a bad variant until `S` hits. `-mono` enables Knots diagnostic output on failure.
+- `--init north`: North solver (Knots-based). Uses direct/indirect pools and backjumps on conflict; `-max-dive N` caps dive depth (if larger than available pools, pool count is used).
+- `--init m-plus`: M+ relaxation heuristic. Builds a linear-inequality slack system from CNF, minimizes slacks by coordinate descent, rounds, and repairs; experimental.
+- `--init dissolver`: Dissolver (`notes/dissolver.txt`). Extracts resolvents / propagates units to fixpoint, then solves the reduced CNF via North and maps the assignment back. Experimental; extraction is currently conservative and still under audit.
+- `--init pad`: Partial Dissolver. Eliminates variables in order by resolution where possible, unit-propagates, then runs North on the reduced CNF between eliminations with `-timeout-n-rerun`/`-attempts` budget. Returns SAT/UNSAT when North is definite.
 - `--init likho`: pre-cooked start (all-false by default), then a
   neutral/switch-domain repair pass.
 - `-deep-dive VARS NODES`: implies `--init likho`, caps switch domains at VARS
@@ -151,6 +141,9 @@ Restart 0 starts from a chosen init (later restarts are always random):
   implies `--init likho` unless `--init terminator` is set; phase 1 is that
   assignment instead of the default all-false/majority one (a partially solved
   input).
+- `-warmup-m-plus`: run M+ first, then pass its assignment as the initial assignment to the chosen solver.
+- `-warmup-baddymove`: run BaddyMove first, then pass its assignment as the initial assignment to the chosen solver.
+- `-timeout-n-rerun MS` with `-attempts N` / `-try N`: run the solve in a child process, kill it after `MS`, and retry up to `N` attempts (default 1). `0` disables. Useful to abort long-running init/solve attempts; reruns use the same seed/config.
 
 All inits work in both `plain` and `groups` mode; `-deep-dive` is a variant of
 `likho`.
@@ -635,23 +628,12 @@ On small instances (20-200 variables, ratio 2-3, cap 64) formation closes alone 
 unmerged clauses, which is the diagnostic output. Group mode is a decomposition and
 reporting tool, not a faster solver. The plain solver stays the default.
 
-## Differences from the Rust version
+## Notes
 
-- Structural UNSAT: a unit clause and its negation are detected before search and
-  returned as UNSAT with the conflicting clause pairs. The Rust version reports
-  UNKNOWN.
-- The DIMACS `%` end-of-file marker (used by SATLIB files) is accepted; the Rust
-  parser rejects it.
-- If the very last allowed flip satisfies the formula, C reports SAT. The Rust
-  loop only checks at the top of a step, so it could report UNKNOWN with 0
-  unsatisfied clauses.
-- `make_count` equals `rogue_occurrences` (a rogue clause has no true literal),
-  so both come from the same pass.
-- Extra options: `--strategy`, `--progress`, `--mode`, `--max-groups`, `--merge`, `--diversify`,
-  `--group-len` (also accepted as `-group-len`), `--init`, `--terminator-rounds`,
-  `--terminator-order`, `--neighborhood-timeout`, `--neighborhood-start`,
-  `-deep-dive`, `-pre-cook`, `-play-baseline`, `-set-baseline`, `-coef-k`,
-  `-timeout`, `-rounds`, `-saturate`, `-yanus-mode`, `-diving`.
+- Structural UNSAT: a unit clause and its negation are detected before search and returned as UNSAT with the conflicting clause pairs.
+- The DIMACS `%` end-of-file marker (used by SATLIB files) is accepted.
+- If the very last allowed flip satisfies the formula, the solver reports SAT.
+- `make_count` equals `rogue_occurrences` (a rogue clause has no true literal), so both come from the same pass.
 
 ## Layout
 

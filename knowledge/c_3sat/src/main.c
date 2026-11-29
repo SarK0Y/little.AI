@@ -134,7 +134,8 @@ static ResultUnit opt_init(Cli *cli, const char *flag, const char *value) {
     else if (strcmp(value, "north") == 0) cli->cfg.init = INIT_NORTH;
     else if (strcmp(value, "m-plus") == 0) cli->cfg.init = INIT_M_PLUS;
     else if (strcmp(value, "dissolver") == 0) cli->cfg.init = INIT_DISSOLVER;
-    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver)", flag, value);
+    else if (strcmp(value, "pad") == 0) cli->cfg.init = INIT_PAD;
+    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad)", flag, value);
     return OK_UNIT(ResultUnit);
 }
 static ResultUnit opt_pre_cook(Cli *cli, const char *flag, const char *value) {
@@ -302,6 +303,9 @@ static ResultUnit opt_m_tables(Cli *cli, const char *flag, const char *value) {
 static ResultUnit opt_timeout_n_rerun(Cli *cli, const char *flag, const char *value) {
     return parse_size(flag, value, &cli->cfg.timeout_n_rerun_ms);
 }
+static ResultUnit opt_timeout_n_rerun_attempts(Cli *cli, const char *flag, const char *value) {
+    return parse_size(flag, value, &cli->cfg.timeout_n_rerun_attempts);
+}
 static ResultUnit opt_knots_mono(Cli *cli, const char *flag, const char *value) {
     (void)flag; (void)value;
     cli->cfg.knots_mono = true;
@@ -378,6 +382,8 @@ static const OptSpec OPTS[] = {
     { "-path-rider", opt_path_rider },         { "--path-rider", opt_path_rider },
     { "-m-tables", opt_m_tables },             { "--m-tables", opt_m_tables },
     { "-timeout-n-rerun", opt_timeout_n_rerun }, { "--timeout-n-rerun", opt_timeout_n_rerun },
+    { "-attempts", opt_timeout_n_rerun_attempts }, { "--attempts", opt_timeout_n_rerun_attempts },
+    { "-try", opt_timeout_n_rerun_attempts }, { "--try", opt_timeout_n_rerun_attempts },
     { "-warmup-m-plus", opt_warmup_m_plus },   { "--warmup-m-plus", opt_warmup_m_plus },
     { "-warmup-baddymove", opt_warmup_baddymove }, { "--warmup-baddymove", opt_warmup_baddymove },
     { "-knots-mode", opt_knots_mode },         { "--knots-mode", opt_knots_mode },
@@ -409,7 +415,7 @@ static void usage(void) {
         "                      [-sorted-dyn desc|asc] (Knots: dynamic popularity per step)\n"
         "                      [-path-rider P] (Knots: try 2^P random var-equality assignments)\n"
         "                      [-m-tables M] (Knots: M independent path-rider tables, default 1)\n"
-        "                      [-timeout-n-rerun MS] (cancel and re-init after MS, 0=off)\n"
+        "                      [-timeout-n-rerun MS] [-attempts N|-try N] (re-init after MS, N tries, 0=off)\n"
         "                      [-warmup-m-plus] (run M+ first, feed assignment to solver)\n"
         "                      [-warmup-baddymove] (run BaddyMove first, feed assignment to solver)\n"
         "                      [-knots-mode glowest|terminator|likho|yanus|gob-recult|combo] (Knots post-process)\n"
@@ -616,7 +622,8 @@ static ResultInt solve_once(const Cnf *cnf, const Cli *cli) {
 static ResultInt solve_and_report(const Cnf *cnf, const Cli *cli) {
     size_t budget = cli->cfg.timeout_n_rerun_ms;
     if (budget == 0 || cli->groups_mode) return solve_once(cnf, cli);
-    for (;;) {
+    size_t attempts = cli->cfg.timeout_n_rerun_attempts ? cli->cfg.timeout_n_rerun_attempts : 1;
+    for (size_t attempt = 0; attempt < attempts; attempt++) {
         pid_t pid = fork();
         if (pid < 0) return ERRF(ResultInt, ERR_IO, "fork failed: %s", strerror(errno));
         if (pid == 0) {
@@ -637,7 +644,10 @@ static ResultInt solve_and_report(const Cnf *cnf, const Cli *cli) {
             if (ms >= budget) { timed_out = true; kill(pid, SIGKILL); waitpid(pid, &st, 0); break; }
             struct timespec sl = {0, 10000000}; nanosleep(&sl, NULL);
         }
-        if (timed_out) { fprintf(stderr, "timeout-n-rerun: %zums exceeded, re-init\n", budget); continue; }
+        if (timed_out) {
+            fprintf(stderr, "timeout-n-rerun: %zums exceeded, attempt %zu/%zu\n", budget, attempt + 1, attempts);
+            continue;
+        }
         if (WIFEXITED(st)) {
             int code = WEXITSTATUS(st);
             if (code == 0 || code == 3 || code == 4) return OK(ResultInt, code);
@@ -646,6 +656,8 @@ static ResultInt solve_and_report(const Cnf *cnf, const Cli *cli) {
         if (WIFSIGNALED(st)) return ERRF(ResultInt, ERR_IO, "solver child killed by signal %d", WTERMSIG(st));
         return ERRF(ResultInt, ERR_IO, "solver child ended unexpectedly");
     }
+    fprintf(stderr, "timeout-n-rerun: all %zu attempts timed out\n", attempts);
+    return OK(ResultInt, 3);
 }
 
 static ResultInt run(int argc, char **argv) {
