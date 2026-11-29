@@ -1898,20 +1898,23 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
     size_t n_contradictions = 0;
     if (!cnf_find_contradictions(cnf, &contradictions, &n_contradictions))
         return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
-    if (n_contradictions)
+    if (n_contradictions) {
         return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0,
                                                contradictions, n_contradictions }));
+    }
     for (size_t i = 0; i < cnf->n_clauses; i++) {
         if (cnf_clause_len(cnf, i) == 0) {
             bool *ua=calloc(cnf->n_vars?cnf->n_vars:1,1);
+            free(contradictions);
             return OK(ResultSolve, ((SolveResult){ SOLVE_UNKNOWN, ua, cnf->n_vars, 0, 0, cnf->n_clauses, NULL, 0 }));
         }
     }
     if (cnf->n_clauses == 0) {
         memset(s->assignment, 0, cnf->n_vars);
+        free(contradictions);
         return make_sat(s, 0, 0);
     }
-    if (cfg->path_rider > 0) return solver_solve_path_rider(s, cfg);
+    if (cfg->path_rider > 0) { free(contradictions); return solver_solve_path_rider(s, cfg); }
     PickFn pick = cfg->pick ? cfg->pick : pick_ranked;
     size_t total = 0, best = SIZE_MAX;
     for (size_t restart = 0; restart <= cfg->restarts; restart++) {
@@ -2012,7 +2015,7 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
                         free(seen_sig); free(in_fail);
                     }
                 }
-                bool *ua=malloc(cnf->n_vars?cnf->n_vars:1); if(ua) memcpy(ua,s->assignment,cnf->n_vars); return OK(ResultSolve, ((SolveResult){ SOLVE_UNKNOWN, ua, cnf->n_vars, 0, 0, s->n_rogue, NULL, 0 }));
+                bool *ua=malloc(cnf->n_vars?cnf->n_vars:1); if(ua) memcpy(ua,s->assignment,cnf->n_vars); free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNKNOWN, ua, cnf->n_vars, 0, 0, s->n_rogue, NULL, 0 }));
             }
             (void)kok;
         } else if (restart == 0 && cfg->init == INIT_MIN_OVERLAP) {
@@ -2046,11 +2049,15 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
         } else if (restart == 0 && cfg->init == INIT_DISSOLVER) {
             int dr = solver_init_dissolver(s, cfg);
             if (dr < 0) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
-            if (dr == 0) { bool *ua=calloc(cnf->n_vars?cnf->n_vars:1,1); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, ua, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
+            if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
         } else if (restart == 0 && cfg->init == INIT_PAD) {
             int dr = solver_init_pad(s, cfg);
             if (dr < 0) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
-            if (dr == 0) { bool *ua=calloc(cnf->n_vars?cnf->n_vars:1,1); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, ua, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
+            if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
+        } else if (restart == 0 && cfg->init == INIT_PAD_GLOWEST) {
+            int dr = solver_init_pad_glowest(s, cfg);
+            if (dr < 0) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+            if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
         } else if (restart == 0 && cfg->init == INIT_LIKHO) {
             if (!solver_likho(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else {
@@ -2072,6 +2079,7 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
     if (s->n_rogue < best) best = s->n_rogue;
     bool *ua = malloc(cnf->n_vars ? cnf->n_vars : 1);
     if (ua) memcpy(ua, s->assignment, cnf->n_vars);
+    free(contradictions);
     return OK(ResultSolve, ((SolveResult){ SOLVE_UNKNOWN, ua, cnf->n_vars, total, 0, best, NULL, 0 }));
 }
 

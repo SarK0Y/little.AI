@@ -116,10 +116,9 @@ static bool eliminate_var(F*f,uint32_t v,bool *changed,bool *contradiction){
             if(!exists){
                 if(f->n==f->cap){ size_t nc=f->cap?f->cap*2:64; Cl*nn=realloc(f->c,nc*sizeof*nn); if(!nn) return false; f->c=nn; f->cap=nc; }
                 f->c[f->n++]=rc;
+                *changed=true;
+                return true;
             }
-            cl_kill(a); cl_kill(b);
-            *changed=true;
-            return true;
         }
     }
     return true;

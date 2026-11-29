@@ -124,6 +124,7 @@ typedef enum {
     INIT_M_PLUS,    /* CNF->LP relaxation, minimize slacks, round to 0/1 */
     INIT_DISSOLVER, /* extraction (resolution+unit prop) then North */
     INIT_PAD,        /* Partial Dissolver: eliminate vars in order, North between */
+    INIT_PAD_GLOWEST,/* Partial Dissolver: eliminate vars in glowest order, North between */
     INIT_ZERO       /* all false; Likho's phase 1, not selectable via --init */
 } InitMode;
 
@@ -249,6 +250,7 @@ bool solver_init_north(Solver *s, const SolverConfig *cfg);
 bool solver_init_m_plus(Solver *s);
 int solver_init_dissolver(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
 int solver_init_pad(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
+int solver_init_pad_glowest(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
 /* Same constructive value rule, but the order is: first the most frequent
  * variable (glowest's pick, ties by id), then at every step the unset variable
  * with the smallest share of its occurrences already in satisfied clauses

@@ -90,6 +90,7 @@ static void test_empty_clause_and_empty_formula(void) {
     SolverConfig cfg = solver_config_default();
     ResultSolve r = solver_solve(s, &cfg);
     CHECK(r.ok && r.val.status == SOLVE_UNKNOWN);
+    if (r.ok) solve_result_free(&r.val);
     solver_free(s); cnf_free(&c);
 
     Cnf e = must_parse("p cnf 2 0\n");
@@ -109,6 +110,7 @@ static void test_unsat_is_unknown_never_unsat(void) {
     cfg.max_steps = 200; cfg.restarts = 3;
     ResultSolve r = solver_solve(s, &cfg);
     CHECK(r.ok && r.val.status == SOLVE_UNKNOWN && r.val.best_unsatisfied >= 1);
+    if (r.ok) solve_result_free(&r.val);
     solver_free(s); cnf_free(&c);
 }
 

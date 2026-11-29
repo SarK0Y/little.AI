@@ -132,6 +132,7 @@ Restart 0 starts from a chosen init (later restarts are always random):
 - `--init m-plus`: M+ relaxation heuristic. Builds a linear-inequality slack system from CNF, minimizes slacks by coordinate descent, rounds, and repairs; experimental.
 - `--init dissolver`: Dissolver (`notes/dissolver.txt`). Extracts resolvents / propagates units to fixpoint, then solves the reduced CNF via North and maps the assignment back. Experimental; extraction is currently conservative and still under audit.
 - `--init pad`: Partial Dissolver. Eliminates variables in order by resolution where possible, unit-propagates, then runs North on the reduced CNF between eliminations with `-timeout-n-rerun`/`-attempts` budget. Returns SAT/UNSAT when North is definite.
+- `--init pad.glowest`: Partial Dissolver Glowest. Same elimination order by glowest variable popularity, but no North; produces a glowest assignment on the reduced formula.
 - `--init likho`: pre-cooked start (all-false by default), then a
   neutral/switch-domain repair pass.
 - `-deep-dive VARS NODES`: implies `--init likho`, caps switch domains at VARS

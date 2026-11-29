@@ -135,7 +135,8 @@ static ResultUnit opt_init(Cli *cli, const char *flag, const char *value) {
     else if (strcmp(value, "m-plus") == 0) cli->cfg.init = INIT_M_PLUS;
     else if (strcmp(value, "dissolver") == 0) cli->cfg.init = INIT_DISSOLVER;
     else if (strcmp(value, "pad") == 0) cli->cfg.init = INIT_PAD;
-    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad)", flag, value);
+    else if (strcmp(value, "pad.glowest") == 0 || strcmp(value, "pad-glowest") == 0) cli->cfg.init = INIT_PAD_GLOWEST;
+    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest)", flag, value);
     return OK_UNIT(ResultUnit);
 }
 static ResultUnit opt_pre_cook(Cli *cli, const char *flag, const char *value) {
