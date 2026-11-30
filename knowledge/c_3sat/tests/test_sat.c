@@ -576,6 +576,25 @@ static void test_init_glowest_hand_checked(void) {
 }
 
 
+static void test_init_pad_glowest_resolves_parents(void) {
+    /* (1 2)(-1 2) resolves to (2), which propagates through (-2 3). */
+    Cnf c = must_parse("p cnf 3 3\n1 2 0\n-1 2 0\n-2 3 0\n");
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_pad_glowest(s, NULL) > 0);
+    CHECK(verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s); cnf_free(&c);
+
+    /* Keeping the parents instead would change glowest's order and pick x1 true. */
+    Cnf d = must_parse("p cnf 4 5\n2 1 0\n-1 -2 4 0\n2 4 0\n-1 -2 4 0\n4 2 -1 0\n");
+    s = must_solver(&d, 1);
+    CHECK(solver_init_pad_glowest(s, NULL) > 0);
+    const bool *da = solver_assignment(s);
+    CHECK(!da[0] && da[1] && !da[2] && da[3]);
+    CHECK(verify(&d, da, d.n_vars));
+    solver_free(s); cnf_free(&d);
+}
+
+
 static void test_init_knots(void) {
     SolverConfig cfg = solver_config_default();
     cfg.max_steps = 0; cfg.restarts = 0; cfg.init = INIT_KNOTS;
@@ -1575,6 +1594,7 @@ int main(void) {
     test_more_than_64_groups();
     test_init_rarest_hand_checked();
     test_init_glowest_hand_checked();
+    test_init_pad_glowest_resolves_parents();
     test_init_yanus();
     test_init_knots();
     test_init_min_overlap_hand_checked();

@@ -1917,6 +1917,9 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
     if (cfg->path_rider > 0) { free(contradictions); return solver_solve_path_rider(s, cfg); }
     PickFn pick = cfg->pick ? cfg->pick : pick_ranked;
     size_t total = 0, best = SIZE_MAX;
+    bool *rogue_var_buf = NULL;
+    if (cfg->init == INIT_PAD_GLOWEST && cnf->n_vars)
+        rogue_var_buf = calloc(cnf->n_vars ? cnf->n_vars : 1, 1);
     for (size_t restart = 0; restart <= cfg->restarts; restart++) {
         if (restart == 0 && cfg->initial && cfg->init != INIT_KNOTS && cfg->init != INIT_NORTH) {
             if (cnf->n_vars) memcpy(s->assignment, cfg->initial, cnf->n_vars);
@@ -2064,7 +2067,7 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
             random_assignment(s, restart == 0);
         }
         for (size_t step = 0; step < cfg->max_steps; step++) {
-            if (s->n_rogue == 0) return make_sat(s, total, restart);
+            if (s->n_rogue == 0) { free(rogue_var_buf); return make_sat(s, total, restart); }
             if (s->n_rogue < best) best = s->n_rogue;
             size_t clause = s->rogue[rng_index(&s->rng, s->n_rogue)];
             size_t n = rank_candidates(s, clause);
@@ -2074,12 +2077,13 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
             if (cfg->on_progress && cfg->progress_every && total % cfg->progress_every == 0)
                 cfg->on_progress(cfg->progress_ctx, total, s->n_rogue);
         }
-        if (s->n_rogue == 0) return make_sat(s, total, restart);  /* last flip solved it */
+        if (s->n_rogue == 0) { free(rogue_var_buf); return make_sat(s, total, restart); }  /* last flip solved it */
     }
     if (s->n_rogue < best) best = s->n_rogue;
     bool *ua = malloc(cnf->n_vars ? cnf->n_vars : 1);
     if (ua) memcpy(ua, s->assignment, cnf->n_vars);
     free(contradictions);
+    free(rogue_var_buf);
     return OK(ResultSolve, ((SolveResult){ SOLVE_UNKNOWN, ua, cnf->n_vars, total, 0, best, NULL, 0 }));
 }
 
