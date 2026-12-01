@@ -133,6 +133,7 @@ Restart 0 starts from a chosen init (later restarts are always random):
 - `--init dissolver`: Dissolver (`notes/dissolver.txt`). Extracts resolvents / propagates units to fixpoint, then solves the reduced CNF via North and maps the assignment back. Experimental; extraction is currently conservative and still under audit.
 - `--init pad`: Partial Dissolver. Eliminates variables in order by resolution where possible, unit-propagates, then runs North on the reduced CNF between eliminations with `-timeout-n-rerun`/`-attempts` budget. Returns SAT/UNSAT when North is definite.
 - `--init pad.glowest`: Partial Dissolver Glowest. Same elimination order by glowest variable popularity, replacing each resolved clause pair with its resolvent; no North, produces a glowest assignment on the reduced formula.
+- `--init casino -warm-up M -pick S`: Casino. Runs baddymove `M` times (default 8) to vote per var (`true` if true-votes >= false-votes), fixes `S` random vars (default 8) to voted values, reduces the original CNF, runs glowest on the reduced CNF, and maps back.
 - `--init likho`: pre-cooked start (all-false by default), then a
   neutral/switch-domain repair pass.
 - `-deep-dive VARS NODES`: implies `--init likho`, caps switch domains at VARS

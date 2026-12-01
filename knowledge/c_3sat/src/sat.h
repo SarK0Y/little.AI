@@ -125,6 +125,9 @@ typedef enum {
     INIT_DISSOLVER, /* extraction (resolution+unit prop) then North */
     INIT_PAD,        /* Partial Dissolver: eliminate vars in order, North between */
     INIT_PAD_GLOWEST,/* Partial Dissolver: eliminate vars in glowest order, North between */
+    INIT_CASINO,    /* baddymove votes + random fix + glowest on reduced CNF */
+    INIT_PHASE,     /* pair literals into big vars, solve 2-SAT phases */
+    INIT_SPREE,     /* split clauses to 2-SAT, collect sat vars */
     INIT_ZERO       /* all false; Likho's phase 1, not selectable via --init */
 } InitMode;
 
@@ -179,6 +182,8 @@ typedef struct {
     size_t north_max_dive;      /* North: max backjump depth before killing bad variant */
     size_t path_rider;          /* -path-rider P: enumerate 2^P var assignments */
     size_t m_tables;            /* -m-tables M: M independent path-rider tables */
+    size_t casino_warmup;       /* -warm-up M: baddymove vote rounds for casino */
+    size_t casino_pick;         /* -pick S: random vars fixed to casino vote */
     size_t timeout_n_rerun_ms;  /* -timeout-n-rerun MS: per-try budget (0=off) */
     size_t timeout_n_rerun_attempts; /* -attempts N: tries for timeout-n-rerun (default 1) */
     ProgressFn on_progress;
@@ -251,6 +256,9 @@ bool solver_init_m_plus(Solver *s);
 int solver_init_dissolver(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
 int solver_init_pad(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
 int solver_init_pad_glowest(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
+bool solver_init_casino(Solver *s, const SolverConfig *cfg);
+bool solver_init_phase(Solver *s, const SolverConfig *cfg);
+bool solver_init_spree(Solver *s, const SolverConfig *cfg);
 /* Same constructive value rule, but the order is: first the most frequent
  * variable (glowest's pick, ties by id), then at every step the unset variable
  * with the smallest share of its occurrences already in satisfied clauses

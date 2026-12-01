@@ -415,6 +415,8 @@ SolverConfig solver_config_default(void) {
         .north_max_dive = 8,
         .path_rider = 0,
         .m_tables = 1,
+        .casino_warmup = 8,
+        .casino_pick = 8,
         .timeout_n_rerun_ms = 0,
         .timeout_n_rerun_attempts = 1,
         .on_progress = NULL, .progress_ctx = NULL, .progress_every = 0,
@@ -2061,6 +2063,20 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
             int dr = solver_init_pad_glowest(s, cfg);
             if (dr < 0) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
             if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
+        } else if (restart == 0 && cfg->init == INIT_CASINO) {
+            if (!solver_init_casino(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_PHASE) {
+            if (!solver_init_phase(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+            if (s->n_rogue == 0) { free(contradictions); return make_sat(s, 0, 0); }
+            bool *ua=malloc(cnf->n_vars?cnf->n_vars:1); if(ua) memcpy(ua,s->assignment,cnf->n_vars);
+            size_t best=s->n_rogue;
+            free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNKNOWN, ua, cnf->n_vars, 0, 0, best, NULL, 0 }));
+        } else if (restart == 0 && cfg->init == INIT_SPREE) {
+            if (!solver_init_spree(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+            if (s->n_rogue == 0) { free(contradictions); return make_sat(s, 0, 0); }
+            bool *ua=malloc(cnf->n_vars?cnf->n_vars:1); if(ua) memcpy(ua,s->assignment,cnf->n_vars);
+            size_t best=s->n_rogue;
+            free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNKNOWN, ua, cnf->n_vars, 0, 0, best, NULL, 0 }));
         } else if (restart == 0 && cfg->init == INIT_LIKHO) {
             if (!solver_likho(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else {
@@ -2207,6 +2223,8 @@ bool solver_init_baddymove(Solver *s, const SolverConfig *cfg) {
                      cfg ? cfg->baddymove_allow : 0.0);
     return true;
 }
+
+
 
 void solver_cascade(Solver *s) {
     const Cnf *cnf = s->cnf;

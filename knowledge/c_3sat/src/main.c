@@ -136,7 +136,10 @@ static ResultUnit opt_init(Cli *cli, const char *flag, const char *value) {
     else if (strcmp(value, "dissolver") == 0) cli->cfg.init = INIT_DISSOLVER;
     else if (strcmp(value, "pad") == 0) cli->cfg.init = INIT_PAD;
     else if (strcmp(value, "pad.glowest") == 0 || strcmp(value, "pad-glowest") == 0) cli->cfg.init = INIT_PAD_GLOWEST;
-    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest)", flag, value);
+    else if (strcmp(value, "casino") == 0) cli->cfg.init = INIT_CASINO;
+    else if (strcmp(value, "phase") == 0) cli->cfg.init = INIT_PHASE;
+    else if (strcmp(value, "spree") == 0) cli->cfg.init = INIT_SPREE;
+    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|phase|spree)", flag, value);
     return OK_UNIT(ResultUnit);
 }
 static ResultUnit opt_pre_cook(Cli *cli, const char *flag, const char *value) {
@@ -301,6 +304,12 @@ static ResultUnit opt_path_rider(Cli *cli, const char *flag, const char *value) 
 static ResultUnit opt_m_tables(Cli *cli, const char *flag, const char *value) {
     return parse_size(flag, value, &cli->cfg.m_tables);
 }
+static ResultUnit opt_warm_up(Cli *cli, const char *flag, const char *value) {
+    return parse_size(flag, value, &cli->cfg.casino_warmup);
+}
+static ResultUnit opt_pick(Cli *cli, const char *flag, const char *value) {
+    return parse_size(flag, value, &cli->cfg.casino_pick);
+}
 static ResultUnit opt_timeout_n_rerun(Cli *cli, const char *flag, const char *value) {
     return parse_size(flag, value, &cli->cfg.timeout_n_rerun_ms);
 }
@@ -387,6 +396,8 @@ static const OptSpec OPTS[] = {
     { "-try", opt_timeout_n_rerun_attempts }, { "--try", opt_timeout_n_rerun_attempts },
     { "-warmup-m-plus", opt_warmup_m_plus },   { "--warmup-m-plus", opt_warmup_m_plus },
     { "-warmup-baddymove", opt_warmup_baddymove }, { "--warmup-baddymove", opt_warmup_baddymove },
+    { "-warm-up", opt_warm_up },               { "--warm-up", opt_warm_up },
+    { "-pick", opt_pick },                     { "--pick", opt_pick },
     { "-knots-mode", opt_knots_mode },         { "--knots-mode", opt_knots_mode },
     { "-mono", opt_knots_mono },               { "--mono", opt_knots_mono },
     { "-reverse", opt_knots_reverse },         { "--reverse", opt_knots_reverse },
@@ -401,7 +412,7 @@ static void usage(void) {
         "                      [--strategy ranked|greedy|random] [--progress N] [--out FILE]\n"
         "                      [--mode plain|groups] [--max-groups 1..1024] [--merge free|directed]\n"
         "                      [--diversify N] [--group-len N]\n"
-        "                      [--init majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots]\n"
+        "                      [--init majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|casino]\n"
         "                      [--terminator-rounds N] [--terminator-order forward|reverse|random]\n"
         "                      [--neighborhood-timeout MS] [--neighborhood-start most|least|random]\n"
         "                      [-allow P]\n"
@@ -416,6 +427,7 @@ static void usage(void) {
         "                      [-sorted-dyn desc|asc] (Knots: dynamic popularity per step)\n"
         "                      [-path-rider P] (Knots: try 2^P random var-equality assignments)\n"
         "                      [-m-tables M] (Knots: M independent path-rider tables, default 1)\n"
+        "                      [--init casino -warm-up M -pick S] (casino: baddymove vote warmup, fix S random vars)\n"
         "                      [-timeout-n-rerun MS] [-attempts N|-try N] (re-init after MS, N tries, 0=off)\n"
         "                      [-warmup-m-plus] (run M+ first, feed assignment to solver)\n"
         "                      [-warmup-baddymove] (run BaddyMove first, feed assignment to solver)\n"
