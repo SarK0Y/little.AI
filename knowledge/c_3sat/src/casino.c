@@ -29,6 +29,19 @@ bool solver_init_casino_impl(Solver *s, const SolverConfig *cfg, bool swcr){
     bool *voted=malloc(nv?nv:1);
     if(!voted){ free(vote1); return false; }
     for(size_t v=0;v<nv;v++) voted[v] = vote1[v]*2 >= m; /* tie -> true */
+    /* Prime under the voted assignment: sole true literal in some clause. */
+    bool *prime=calloc(nv?nv:1,1);
+    if(!prime){ free(vote1); free(voted); return false; }
+    size_t nprime=0;
+    for(size_t ci=0;ci<cnf->n_clauses;ci++){
+        const Lit *cl=cnf_clause(cnf,ci); size_t n=cnf_clause_len(cnf,ci);
+        size_t sole=0, ntrue=0;
+        for(size_t k=0;k<n;k++){
+            Lit l=cl[k];
+            if(voted[l.var]==l.positive){ ntrue++; sole=l.var; if(ntrue>1) break; }
+        }
+        if(ntrue==1 && !prime[sole]){ prime[sole]=true; nprime++; }
+    }
     if(getenv("CASINO_STATS")){
         size_t strong0=0,strong1=0,tie=0,mid=0;
         for(size_t v=0;v<nv;v++){
@@ -38,7 +51,7 @@ bool solver_init_casino_impl(Solver *s, const SolverConfig *cfg, bool swcr){
             else if(hi==lo) tie++;
             else if(hi*10 >= m*8) mid++; /* 80%+ but not unanimous */
         }
-        fprintf(stderr,"CASINO_STATS m=%zu nv=%zu unanimous1=%zu unanimous0=%zu tie=%zu strong80=%zu\n",m,nv,strong1,strong0,tie,mid);
+        fprintf(stderr,"CASINO_STATS m=%zu nv=%zu primes=%zu unanimous1=%zu unanimous0=%zu tie=%zu strong80=%zu\n",m,nv,nprime,strong1,strong0,tie,mid);
         for(size_t v=0;v<nv;v++){
             size_t y=vote1[v];
             fprintf(stderr,"V v=%zu y=%zu n=%zu\n",v+1,y,m-y);
@@ -47,18 +60,12 @@ bool solver_init_casino_impl(Solver *s, const SolverConfig *cfg, bool swcr){
     if(pick_n > nv) pick_n = nv;
     bool *fix=calloc(nv?nv:1,1);
     size_t *pool=malloc(nv*sizeof*pool);
-    if(!fix||!pool){ free(vote1); free(voted); free(fix); free(pool); return false; }
-    /* pick from strong-vote vars (>=80%); fall back to all */
+    if(!fix||!pool){ free(vote1); free(voted); free(prime); free(fix); free(pool); return false; }
+    /* accept only primes: fix vars that are sole support of a clause */
     size_t pn=0;
-    for(size_t v=0;v<nv;v++){
-        size_t y=vote1[v], no=m-y;
-        size_t hi=y>no?y:no;
-        if(hi*10 >= m*8) pool[pn++]=v;
-    }
-    if(pn < pick_n){
-        pn=0;
-        for(size_t v=0;v<nv;v++) pool[pn++]=v;
-    }
+    for(size_t v=0;v<nv;v++) if(prime[v]) pool[pn++]=v;
+    free(prime);
+    if(pick_n > pn) pick_n = pn;
     Rng rng=rng_new(cfg?cfg->seed:0);
     for(size_t i=0;i<pick_n;i++){
         size_t j=i + rng_index(&rng, pn-i);

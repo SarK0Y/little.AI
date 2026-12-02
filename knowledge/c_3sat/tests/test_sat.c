@@ -612,6 +612,26 @@ static void test_init_casino_glowest_swcr(void) {
     cnf_free(&c);
 }
 
+static void test_init_acid(void) {
+    /* Units force 1=true, 2=false; Acid's voted primes keep that. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.casino_warmup = 2; cfg.casino_pick = 2; cfg.init = INIT_ACID;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_acid(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&c);
+}
+
 static void test_init_pad_glowest_resolves_parents(void) {
     /* (1 2)(-1 2) resolves to (2), which propagates through (-2 3). */
     Cnf c = must_parse("p cnf 3 3\n1 2 0\n-1 2 0\n-2 3 0\n");
@@ -1632,6 +1652,7 @@ int main(void) {
     test_init_glowest_hand_checked();
     test_init_glowest_swcr();
     test_init_casino_glowest_swcr();
+    test_init_acid();
     test_init_pad_glowest_resolves_parents();
     test_init_yanus();
     test_init_knots();

@@ -2065,6 +2065,8 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
             if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
         } else if (restart == 0 && cfg->init == INIT_CASINO) {
             if (!solver_init_casino(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_ACID) {
+            if (!solver_init_acid(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_CASINO_GLOWEST_SWCR) {
             if (!solver_init_casino_glowest_swcr(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_PHASE) {
