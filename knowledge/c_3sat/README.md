@@ -134,6 +134,10 @@ Restart 0 starts from a chosen init (later restarts are always random):
 - `--init pad`: Partial Dissolver. Eliminates variables in order by resolution where possible, unit-propagates, then runs North on the reduced CNF between eliminations with `-timeout-n-rerun`/`-attempts` budget. Returns SAT/UNSAT when North is definite.
 - `--init pad.glowest`: Partial Dissolver Glowest. Same elimination order by glowest variable popularity, replacing each resolved clause pair with its resolvent; no North, produces a glowest assignment on the reduced formula.
 - `--init casino -warm-up M -pick S`: Casino. Runs baddymove `M` times (default 8) to vote per var (`true` if true-votes >= false-votes), fixes `S` random vars (default 8) to voted values, reduces the original CNF, runs glowest on the reduced CNF, and maps back.
+- `--init phase`: Phase. Builds big variables from the most common reused literal pair `B = a OR b`, branches on ordinary variables first, then derives big variables by definition/propagation. Standalone.
+- `--init spree`: Spree. Splits each 3-clause `(x OR y OR z)` into `(x OR y),(y OR z)`, solves the resulting 2-SAT instance, and keeps variables from satisfied split clauses. The split formula is stronger than the original, so a 2-SAT SAT result does not prove the original SAT. Standalone.
+- `--init glowest.swcr`: Glowest SWCR (Simplest Way for Conflict Relaxation, `notes/glowest.swcr.md`). Starts with plain glowest, then repairs rogues one at a time: flip a variable in the target rogue, rerun glowest with that variable frozen, keep the flip only if the already-satisfied zone stays satisfied and the target rogue is fixed; stop and report UNKNOWN if a rogue cannot be repaired. Standalone.
+- `--init casino.glowest.swcr -warm-up M -pick S`: Casino with Glowest SWCR. Same baddymove vote/fix/reduce pipeline as `casino`, but the reduced CNF is solved with `glowest.swcr` instead of plain glowest, then the normal walk continues.
 - `--init likho`: pre-cooked start (all-false by default), then a
   neutral/switch-domain repair pass.
 - `-deep-dive VARS NODES`: implies `--init likho`, caps switch domains at VARS

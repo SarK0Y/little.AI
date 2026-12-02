@@ -1,11 +1,12 @@
-/* Casino: vote per var via baddymove warmups, fix random vars, glowest on reduced CNF. */
+/* Casino: vote per var via baddymove warmups, fix random vars, glowest on reduced CNF.
+ * swcr=true swaps the final glowest for glowest.swcr (casino.glowest.swcr). */
 #include "sat.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
 
-bool solver_init_casino(Solver *s, const SolverConfig *cfg){
+bool solver_init_casino_impl(Solver *s, const SolverConfig *cfg, bool swcr){
     const Cnf *cnf=solver_cnf(s);
     size_t nv=cnf->n_vars;
     size_t m = cfg && cfg->casino_warmup ? cfg->casino_warmup : 8;
@@ -105,7 +106,7 @@ bool solver_init_casino(Solver *s, const SolverConfig *cfg){
     if(red.n_clauses>0 && red.n_vars>0){
         ResultSolver rs=solver_new(&red, cfg?cfg->seed:0);
         if(rs.ok){
-            solver_init_glowest(rs.val);
+            if(swcr) solver_init_glowest_swcr(rs.val, cfg); else solver_init_glowest(rs.val);
             const bool *ra=solver_assignment(rs.val);
             for(size_t v=0;v<nv;v++) if(!fix[v] && id[v]<red.n_vars) out[v]=ra[id[v]];
             solver_free(rs.val);
@@ -114,4 +115,8 @@ bool solver_init_casino(Solver *s, const SolverConfig *cfg){
     solver_set_assignment(s,out);
     cnf_free(&red); free(out); free(voted); free(fix); free(id);
     return true;
+}
+
+bool solver_init_casino(Solver *s, const SolverConfig *cfg){
+    return solver_init_casino_impl(s, cfg, false);
 }

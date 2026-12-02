@@ -128,6 +128,8 @@ typedef enum {
     INIT_CASINO,    /* baddymove votes + random fix + glowest on reduced CNF */
     INIT_PHASE,     /* pair literals into big vars, solve 2-SAT phases */
     INIT_SPREE,     /* split clauses to 2-SAT, collect sat vars */
+    INIT_GLOWEST_SWCR, /* glowest conflict relaxation with frozen flips */
+    INIT_CASINO_GLOWEST_SWCR, /* casino vote/fix, glowest.swcr on reduced CNF */
     INIT_ZERO       /* all false; Likho's phase 1, not selectable via --init */
 } InitMode;
 
@@ -257,8 +259,11 @@ int solver_init_dissolver(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-
 int solver_init_pad(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
 int solver_init_pad_glowest(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT,-1 OOM */
 bool solver_init_casino(Solver *s, const SolverConfig *cfg);
+bool solver_init_casino_impl(Solver *s, const SolverConfig *cfg, bool swcr);
+bool solver_init_casino_glowest_swcr(Solver *s, const SolverConfig *cfg);
 bool solver_init_phase(Solver *s, const SolverConfig *cfg);
 bool solver_init_spree(Solver *s, const SolverConfig *cfg);
+bool solver_init_glowest_swcr(Solver *s, const SolverConfig *cfg);
 /* Same constructive value rule, but the order is: first the most frequent
  * variable (glowest's pick, ties by id), then at every step the unset variable
  * with the smallest share of its occurrences already in satisfied clauses
