@@ -1,0 +1,7 @@
+#Dissolver (dissolver.c)
+1. North-like algo
+2. 1stly, it runs extraction part..
+2.1. extraction uses Basic Rule: clause \/ x (+) clause \/ !x == clause, so two clauses (clause1 = clause0 \/ x & clause2 = clause0 \/ !x) get removed from sys & clause0 gets inserted in.
+2.2. each round turns some 3-lit clauses to 2-lit ones & 2-lit ones to units, thereby units can be set & eliminated from sys.
+2.3. step #2.2. loops until sys cannot be reduced further.
+3. solution/timeout/north-powered routine.

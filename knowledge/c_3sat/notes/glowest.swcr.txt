@@ -1,0 +1,3 @@
+#Glowest (Simplest Way for Conflict Relaxation) file: glowest.swcr.c
+
+1. 

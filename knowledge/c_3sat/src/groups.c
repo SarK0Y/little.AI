@@ -202,10 +202,22 @@ ResultGroup group_solve(const Cnf *cnf, const SolverConfig *cfg, const GroupConf
     /* ---- formation: each new group = ALL clauses rogue after applying the previous ones ---- */
     if (cfg->init == INIT_RAREST) { if (!solver_init_rarest(full)) NOMEM(); }
     else if (cfg->init == INIT_GLOWEST) { if (!solver_init_glowest(full)) NOMEM(); }
+    else if (cfg->init == INIT_YANUS) { if (!solver_init_yanus(full, cfg)) NOMEM(); }
+    else if (cfg->init == INIT_KNOTS) { if (!solver_init_knots(full, cfg)) { out.status = SOLVE_UNKNOWN; goto fail_cleanup; } }
     else if (cfg->init == INIT_MIN_OVERLAP) { if (!solver_init_min_overlap(full)) NOMEM(); }
     else if (cfg->init == INIT_GOB) { if (!solver_init_gob(full)) NOMEM(); }
+    else if (cfg->init == INIT_GOB_SIGN) { if (!solver_init_gob_sign(full)) NOMEM(); }
     else if (cfg->init == INIT_GOB_SQUARE) { if (!solver_init_gob_square(full, NULL)) NOMEM(); }
+    else if (cfg->init == INIT_GOB_RECULT) { if (!solver_init_gob_recult(full, cfg)) NOMEM(); }
+    else if (cfg->init == INIT_REVERSE_RAREST) { if (!solver_init_reverse(full, INIT_RAREST)) NOMEM(); }
+    else if (cfg->init == INIT_REVERSE_GLOWEST) { if (!solver_init_reverse(full, INIT_GLOWEST)) NOMEM(); }
+    else if (cfg->init == INIT_REVERSE_MIN_OVERLAP) { if (!solver_init_reverse(full, INIT_MIN_OVERLAP)) NOMEM(); }
     else if (cfg->init == INIT_LIKHO) { if (!solver_likho(full, cfg)) NOMEM(); }
+    else if (cfg->init == INIT_TERMINATOR) { if (!solver_init_terminator_pre(full, cfg)) NOMEM(); }
+    else if (cfg->init == INIT_BADDYMOVE) { if (!solver_init_baddymove(full, cfg)) NOMEM(); }
+    else if (cfg->init == INIT_CASCADE) solver_cascade(full);
+    else if (cfg->init == INIT_NEIGHBORHOOD) { if (!solver_init_neighborhood(full, cfg)) NOMEM(); }
+    else if (cfg->init == INIT_NEIGHBORHOOD0) { if (!solver_init_neighborhood0(full, cfg)) NOMEM(); }
     else solver_init_majority(full);
     bool converged = false;
     size_t repeats = 0;
@@ -381,6 +393,7 @@ ResultGroup group_solve(const Cnf *cnf, const SolverConfig *cfg, const GroupConf
         out.status = SOLVE_UNKNOWN;
     }
 
+fail_cleanup:
     for (size_t k = 0; k < cap; k++) { free(groups[k].clauses); free(groups[k].assignment); }
     free(groups); free(base); free(sel); free(mem_off); free(mem); free(fired); free(mark); free(cand);
     solver_free(full);

@@ -39,6 +39,18 @@ static void test_normalization(void) {
     cnf_free(&c);
 }
 
+static void test_no_twins(void) {
+    /* Literal order is irrelevant. Keep the first of a sync pair and the first
+     * of an async pair (all signs inverted); retain a merely partial inversion. */
+    Cnf c = must_parse("p cnf 3 5\n1 2 3 0\n3 1 2 0\n-1 -2 -3 0\n1 -2 3 0\n-1 2 -3 0\n");
+    Cnf filtered = {0};
+    CHECK(no_twins(&c, &filtered));
+    CHECK(filtered.n_clauses == 2);
+    CHECK(cnf_clause_len(&filtered, 0) == 3 && cnf_clause_len(&filtered, 1) == 3);
+    cnf_free(&filtered);
+    cnf_free(&c);
+}
+
 static void test_parse_errors(void) {
     ResultCnf r;
     r = cnf_from_dimacs_str("1 2 0\n");                 CHECK(!r.ok && r.err.kind == ERR_PARSE);
@@ -78,6 +90,7 @@ static void test_empty_clause_and_empty_formula(void) {
     SolverConfig cfg = solver_config_default();
     ResultSolve r = solver_solve(s, &cfg);
     CHECK(r.ok && r.val.status == SOLVE_UNKNOWN);
+    if (r.ok) solve_result_free(&r.val);
     solver_free(s); cnf_free(&c);
 
     Cnf e = must_parse("p cnf 2 0\n");
@@ -97,6 +110,7 @@ static void test_unsat_is_unknown_never_unsat(void) {
     cfg.max_steps = 200; cfg.restarts = 3;
     ResultSolve r = solver_solve(s, &cfg);
     CHECK(r.ok && r.val.status == SOLVE_UNKNOWN && r.val.best_unsatisfied >= 1);
+    if (r.ok) solve_result_free(&r.val);
     solver_free(s); cnf_free(&c);
 }
 
@@ -561,6 +575,224 @@ static void test_init_glowest_hand_checked(void) {
     solver_free(s); cnf_free(&e);
 }
 
+
+static void test_init_glowest_swcr(void) {
+    Cnf c = must_parse("p cnf 3 3\n1 2 0\n1 3 0\n-2 -3 0\n");
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_glowest_swcr(s, NULL));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    SolverConfig cfg = solver_config_default();
+    cfg.init = INIT_GLOWEST_SWCR; cfg.max_steps = 0; cfg.restarts = 0;
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s); cnf_free(&c);
+}
+
+static void test_init_casino_glowest_swcr(void) {
+    /* Units force 1=true, 2=false; Casino's votes/fix should keep that. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.casino_warmup = 2; cfg.casino_pick = 2; cfg.init = INIT_CASINO_GLOWEST_SWCR;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_casino_glowest_swcr(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&c);
+}
+
+static void test_init_acid(void) {
+    /* Units force 1=true, 2=false; Acid's voted primes keep that. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.casino_warmup = 2; cfg.casino_pick = 2; cfg.init = INIT_ACID;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_acid(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&c);
+}
+
+static void test_init_pad_glowest_resolves_parents(void) {
+    /* (1 2)(-1 2) resolves to (2), which propagates through (-2 3). */
+    Cnf c = must_parse("p cnf 3 3\n1 2 0\n-1 2 0\n-2 3 0\n");
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_pad_glowest(s, NULL) > 0);
+    CHECK(verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s); cnf_free(&c);
+
+    /* Keeping the parents instead would change glowest's order and pick x1 true. */
+    Cnf d = must_parse("p cnf 4 5\n2 1 0\n-1 -2 4 0\n2 4 0\n-1 -2 4 0\n4 2 -1 0\n");
+    s = must_solver(&d, 1);
+    CHECK(solver_init_pad_glowest(s, NULL) > 0);
+    const bool *da = solver_assignment(s);
+    CHECK(!da[0] && da[1] && !da[2] && da[3]);
+    CHECK(verify(&d, da, d.n_vars));
+    solver_free(s); cnf_free(&d);
+}
+
+
+static void test_init_knots(void) {
+    SolverConfig cfg = solver_config_default();
+    cfg.max_steps = 0; cfg.restarts = 0; cfg.init = INIT_KNOTS;
+
+    /* UNSAT unit pair is still detected up front */
+    {
+        Cnf c = must_parse("p cnf 1 2\n1 0\n-1 0\n");
+        ResultSolver rs = solver_new(&c, 1); CHECK(rs.ok); Solver *s = rs.val;
+        ResultSolve rv = solver_solve(s, &cfg); CHECK(rv.ok);
+        CHECK(rv.val.status == SOLVE_UNSAT);
+        solve_result_free(&rv.val); solver_free(s); cnf_free(&c);
+    }
+
+    /* small SAT */
+    {
+        Cnf c = must_parse("p cnf 3 3\n1 -2 3 0\n-1 2 3 0\n-1 -2 -3 0\n");
+        ResultSolver rs = solver_new(&c, 7); CHECK(rs.ok); Solver *s = rs.val;
+        ResultSolve rv = solver_solve(s, &cfg); CHECK(rv.ok);
+        CHECK(rv.val.status == SOLVE_SAT);
+        CHECK(verify(&c, rv.val.assignment, c.n_vars));
+        solve_result_free(&rv.val); solver_free(s); cnf_free(&c);
+    }
+
+    /* AIM-like small case should be SAT */
+    {
+        const char *path = "/tmp/opencode/cnf/ex/aim/aim-50-1_6-yes1-1.cnf";
+        FILE *f = fopen(path, "r");
+        if (f) {
+            fclose(f);
+            ResultCnf rc = cnf_from_dimacs_file(path);
+            CHECK(rc.ok); Cnf c = rc.val;
+            ResultSolver rs = solver_new(&c, 1); CHECK(rs.ok); Solver *s = rs.val;
+            ResultSolve rv = solver_solve(s, &cfg); CHECK(rv.ok);
+            CHECK(rv.val.status == SOLVE_SAT);
+            CHECK(verify(&c, rv.val.assignment, c.n_vars));
+            solve_result_free(&rv.val); solver_free(s); cnf_free(&c);
+        }
+    }
+}
+static void test_init_yanus(void) {
+    Cnf c = must_parse("p cnf 4 4\n1 2 3 0\n-1 4 0\n-2 4 0\n-3 -4 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.init = INIT_YANUS;
+    cfg.yanus_attempts = 4;
+
+    Solver *a = must_solver(&c, 12345), *b = must_solver(&c, 12345);
+    CHECK(solver_init_yanus(a, &cfg));
+    CHECK(solver_init_yanus(b, &cfg));
+    CHECK(memcmp(solver_assignment(a), solver_assignment(b), c.n_vars) == 0);
+    solver_free(a); solver_free(b);
+
+    cfg.yanus_attempts = 0; cfg.yanus_timeout_ms = 0; /* no attempts: plain glowest */
+    Solver *y = must_solver(&c, 999), *g = must_solver(&c, 999);
+    CHECK(solver_init_yanus(y, &cfg));
+    CHECK(solver_init_glowest(g));
+    CHECK(memcmp(solver_assignment(y), solver_assignment(g), c.n_vars) == 0);
+    solver_free(y); solver_free(g);
+
+    cfg.yanus_timeout_ms = solver_config_default().yanus_timeout_ms;
+    cfg.yanus_attempts = 2;   /* -saturate fixes D from the clause count */
+    cfg.yanus_saturate = 0.5;
+    Solver *p = must_solver(&c, 55), *q = must_solver(&c, 55);
+    CHECK(solver_init_yanus(p, &cfg));
+    CHECK(solver_init_yanus(q, &cfg));
+    CHECK(memcmp(solver_assignment(p), solver_assignment(q), c.n_vars) == 0);
+    solver_free(p); solver_free(q);
+    cfg.yanus_saturate = 0.0;
+
+    cfg.yanus_attempts = 2;   /* solver_solve dispatch */
+    cfg.max_steps = 0;
+    cfg.restarts = 0;
+    Solver *d = must_solver(&c, 7);
+    ResultSolve r = solver_solve(d, &cfg);
+    CHECK(r.ok && r.val.status != SOLVE_UNSAT);
+    if (r.ok && r.val.status == SOLVE_SAT) CHECK(verify(&c, r.val.assignment, c.n_vars));
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(d);
+    cnf_free(&c);
+}
+
+static void test_terminator_hand_checked(void) {
+    /* Majority start leaves 1 unsat; terminator hill-climbs but may not solve. */
+    Cnf c = must_parse("p cnf 3 3\n1 2 0\n-1 2 0\n-2 3 0\n");
+    Solver *s = must_solver(&c, 1);
+    SolverConfig cfg = solver_config_default();
+    cfg.init = INIT_TERMINATOR;
+    cfg.terminator_rounds = 16;
+    cfg.terminator_order = TERM_FORWARD;
+    cfg.max_steps = 0; cfg.restarts = 0;
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok);
+    if (r.ok) {
+        if (r.val.status == SOLVE_SAT) CHECK(verify(&c, r.val.assignment, r.val.n_vars));
+        solve_result_free(&r.val);
+    }
+    /* assignment is valid (all vars set) */
+    CHECK(solver_unsatisfied_count(s) <= 3);
+    solver_free(s); cnf_free(&c);
+}
+
+static void test_terminator_properties(void) {
+    Rng rng = rng_new(1234);
+    for (int t = 0; t < 60; t++) {
+        Cnf c = random_cnf(30, 120, rng_next_u64(&rng));
+        SolverConfig cfg = solver_config_default();
+        cfg.init = INIT_TERMINATOR;
+        cfg.terminator_rounds = 16;
+        cfg.max_steps = 0; cfg.restarts = 0;
+        Solver *s = must_solver(&c, 1);
+        ResultSolve r = solver_solve(s, &cfg);
+        CHECK(r.ok);
+        if (r.ok) {
+            if (r.val.status == SOLVE_SAT) {
+                CHECK(verify(&c, r.val.assignment, r.val.n_vars));
+                CHECK(solver_unsatisfied_count(s) == 0);
+            }
+            solve_result_free(&r.val);
+        }
+        solver_free(s); cnf_free(&c);
+    }
+}
+
+static void test_glowest_likho_terminator_solve(void) {
+    Rng rng = rng_new(777);
+    for (int t = 0; t < 40; t++) {
+        Cnf c = random_cnf(25, 100, rng_next_u64(&rng));
+        InitMode modes[] = { INIT_GLOWEST, INIT_LIKHO, INIT_TERMINATOR };
+        for (int mi = 0; mi < 3; mi++) {
+            SolverConfig cfg = solver_config_default();
+            cfg.init = modes[mi];
+            cfg.max_steps = 2000;
+            cfg.restarts = 5;
+            Solver *s = must_solver(&c, 1);
+            ResultSolve r = solver_solve(s, &cfg);
+            CHECK(r.ok);
+            if (r.ok) { if (r.val.status == SOLVE_SAT) { CHECK(verify(&c, r.val.assignment, r.val.n_vars)); CHECK(solver_unsatisfied_count(s) == 0); } solve_result_free(&r.val); }
+            solver_free(s);
+        }
+        cnf_free(&c);
+    }
+}
+
 static void test_init_min_overlap_hand_checked(void) {
     /* Step 0 is glowest's pick: x4 and x5 both have max(#x,#!x)=3, so x4 (lower
      * id) goes first and, all-negative, goes false. That satisfies clauses 1, 4
@@ -610,7 +842,7 @@ static void test_init_min_overlap_hand_checked(void) {
 }
 
 static void test_init_gob_hand_checked(void) {
-    /* Units pin the decode: 1 is +x = 1, -2 is -x = 1 (shifted to false), 3 is
+    /* Units pin the decode: 1 is +x = 1, -2 is -x = 1 (negative, so false), 3 is
      * +x = 1, so the start is exactly (true, false, true). */
     Cnf c = must_parse("p cnf 3 3\n1 0\n-2 0\n3 0\n");
     Solver *s = must_solver(&c, 1);
@@ -620,7 +852,7 @@ static void test_init_gob_hand_checked(void) {
     CHECK(solver_unsatisfied_count(s) == 0);
     solver_free(s); cnf_free(&c);
 
-    /* A single clause 1 2 projects to (1/2, 1/2): both round up, so it holds. */
+    /* A single clause 1 2 projects to (1/2, 1/2): both positive, so it holds. */
     Cnf d = must_parse("p cnf 2 1\n1 2 0\n");
     s = must_solver(&d, 1);
     CHECK(solver_init_gob(s));
@@ -651,9 +883,53 @@ static void test_init_gob_hand_checked(void) {
     solver_free(s); cnf_free(&g);
 }
 
+static void test_init_gob_sign_hand_checked(void) {
+    /* Units: 1 is +x = 1, -2 is -x = 1 (negative, so false), 3 is +x = 1. */
+    Cnf c = must_parse("p cnf 3 3\n1 0\n-2 0\n3 0\n");
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_gob_sign(s));
+    const bool *a = solver_assignment(s);
+    CHECK(a[0] && !a[1] && a[2]);
+    CHECK(solver_unsatisfied_count(s) == 0);
+    solver_free(s); cnf_free(&c);
+
+    /* Mixed signs: (1 -2) projects to (1/2, -1/2); the sign decode makes the
+     * second bit false, where gob's magnitude decode makes it true. The clause
+     * holds on the first literal. */
+    Cnf e = must_parse("p cnf 2 1\n1 -2 0\n");
+    s = must_solver(&e, 1);
+    CHECK(solver_init_gob_sign(s));
+    a = solver_assignment(s);
+    CHECK(a[0] && !a[1] && solver_unsatisfied_count(s) == 0);
+    solver_free(s); cnf_free(&e);
+
+    /* Negative clause (-1 -2) projects to (-1/2, -1/2): both bits false, which
+     * satisfies the clause. gob's magnitude decode makes both true and has to
+     * repair it, so this pins the sign rule for negative fractions. */
+    Cnf k = must_parse("p cnf 2 1\n-1 -2 0\n");
+    s = must_solver(&k, 1);
+    CHECK(solver_init_gob_sign(s));
+    a = solver_assignment(s);
+    CHECK(!a[0] && !a[1] && solver_unsatisfied_count(s) == 0);
+    solver_free(s); cnf_free(&k);
+
+    /* Empty clause and empty formula: no crash; the empty clause stays rogue. */
+    Cnf f = must_parse("p cnf 1 1\n0\n");
+    s = must_solver(&f, 1);
+    CHECK(solver_init_gob_sign(s));
+    CHECK(solver_unsatisfied_count(s) == 1);
+    solver_free(s); cnf_free(&f);
+
+    Cnf g = must_parse("p cnf 0 0\n");
+    s = must_solver(&g, 1);
+    CHECK(solver_init_gob_sign(s));
+    CHECK(solver_unsatisfied_count(s) == 0);
+    solver_free(s); cnf_free(&g);
+}
+
 static void test_init_gob_square_hand_checked(void) {
-    /* Square system == the whole system here (n == m), so the decode matches gob:
-     * (true, false, true). Phase 3 has no other rows to check. */
+    /* Square system == the whole system here (n == m); the sign decode gives the
+     * same (true, false, true) as gob on these units. Phase 3 has no other rows. */
     Cnf c = must_parse("p cnf 3 3\n1 0\n-2 0\n3 0\n");
     Solver *s = must_solver(&c, 1);
     GobSquareCheck chk;
@@ -665,11 +941,20 @@ static void test_init_gob_square_hand_checked(void) {
     CHECK(chk.other_total == 0 && chk.other_bad == 0);
     solver_free(s); cnf_free(&c);
 
+    /* Same square case as gob: (1 -2) decodes (true, false) by sign. */
+    Cnf m = must_parse("p cnf 2 1\n1 -2 0\n");
+    s = must_solver(&m, 1);
+    CHECK(solver_init_gob_square(s, &chk));
+    a = solver_assignment(s);
+    CHECK(a[0] && !a[1] && solver_unsatisfied_count(s) == 0);
+    solver_free(s); cnf_free(&m);
+
     /* m > n: exactly n rows are selected, the other m - n are reported on. */
     Cnf d = must_parse("p cnf 2 3\n1 2 0\n1 -2 0\n-1 2 0\n");
     s = must_solver(&d, 1);
     CHECK(solver_init_gob_square(s, &chk));
-    CHECK(chk.other_total == 1);
+    /* The last two rows are async twins, so only two equations reach square selection. */
+    CHECK(chk.other_total == 0);
     CHECK(chk.other_bad <= chk.other_total);
     CHECK(solver_unsatisfied_count(s) == brute_unsat(&d, solver_assignment(s)));
     solver_free(s); cnf_free(&d);
@@ -736,6 +1021,35 @@ static void test_init_gob_properties(void) {
         solver_free(a); solver_free(b);
 
         Solver *s = must_solver(&c, 5);                       /* plain solver from the gob start */
+        ResultSolve r = solver_solve(s, &cfg);
+        CHECK(r.ok);
+        if (r.ok && r.val.status == SOLVE_SAT) CHECK(verify(&c, r.val.assignment, r.val.n_vars));
+        if (r.ok) solve_result_free(&r.val);
+        solver_free(s);
+
+        GroupConfig gc = group_config_default();               /* and the group solver */
+        gc.max_groups = 64;
+        ResultGroup g = group_solve(&c, &cfg, &gc);
+        CHECK(g.ok);
+        if (g.ok) { check_group_result(&c, &g.val); group_result_free(&g.val); }
+        cnf_free(&c);
+    }
+}
+
+static void test_init_gob_sign_properties(void) {
+    SolverConfig cfg = solver_config_default();
+    cfg.init = INIT_GOB_SIGN;
+    cfg.max_steps = 20000; cfg.restarts = 2;
+    for (int i = 0; i < 25; i++) {
+        int n = 60 + 20 * (i % 4);
+        Cnf c = random_cnf(n, (int)(n * (2.0 + 0.4 * (i % 5))), 1100 + (uint64_t)i);
+        Solver *a = must_solver(&c, 1), *b = must_solver(&c, 99);   /* different RNG seeds: no randomness used */
+        CHECK(solver_init_gob_sign(a) && solver_init_gob_sign(b));
+        CHECK(memcmp(solver_assignment(a), solver_assignment(b), c.n_vars) == 0);   /* deterministic */
+        CHECK(solver_unsatisfied_count(a) == brute_unsat(&c, solver_assignment(a))); /* counters consistent */
+        solver_free(a); solver_free(b);
+
+        Solver *s = must_solver(&c, 5);                       /* plain solver from the sign start */
         ResultSolve r = solver_solve(s, &cfg);
         CHECK(r.ok);
         if (r.ok && r.val.status == SOLVE_SAT) CHECK(verify(&c, r.val.assignment, r.val.n_vars));
@@ -942,6 +1256,14 @@ static void test_likho_pre_cook(void) {
     cfg.likho_pre_cook = INIT_GOB;
     m = must_solver(&c, 1); s = must_solver(&c, 1);
     CHECK(solver_init_gob(m));
+    CHECK(solver_unsatisfied_count(m) == 0);
+    CHECK(solver_likho(s, &cfg));
+    CHECK(memcmp(solver_assignment(s), solver_assignment(m), c.n_vars) == 0);
+    solver_free(m); solver_free(s);
+
+    cfg.likho_pre_cook = INIT_GOB_SIGN;
+    m = must_solver(&c, 1); s = must_solver(&c, 1);
+    CHECK(solver_init_gob_sign(m));
     CHECK(solver_unsatisfied_count(m) == 0);
     CHECK(solver_likho(s, &cfg));
     CHECK(memcmp(solver_assignment(s), solver_assignment(m), c.n_vars) == 0);
@@ -1197,6 +1519,54 @@ static void test_likho_in_group_mode(void) {
     }
 }
 
+/* ---- glowest + min-overlap random sweeps --------------------------------- */
+
+static void test_glowest_random(void) {
+    for (int i = 0; i < 60; i++) {
+        int n = 40 + (i % 5) * 30, ratio_x10 = 20 + (i % 7) * 5;
+        Cnf c = random_cnf(n, n * ratio_x10 / 10, 1100 + (uint64_t)i);
+        Solver *a = must_solver(&c, 1), *b = must_solver(&c, 99);
+        CHECK(solver_init_glowest(a) && solver_init_glowest(b));
+        CHECK(c.n_vars == 0 || memcmp(solver_assignment(a), solver_assignment(b), c.n_vars) == 0);
+        CHECK(solver_unsatisfied_count(a) == brute_unsat(&c, solver_assignment(a)));
+        solver_free(a); solver_free(b); cnf_free(&c);
+    }
+    for (int i = 0; i < 40; i++) {
+        Cnf c = random_general_cnf(30 + (i % 6) * 10, 40 + (i % 5) * 12, 1 + (i % 6), 1200 + (uint64_t)i);
+        Solver *a = must_solver(&c, 1), *b = must_solver(&c, 99);
+        CHECK(solver_init_glowest(a) && solver_init_glowest(b));
+        CHECK(c.n_vars == 0 || memcmp(solver_assignment(a), solver_assignment(b), c.n_vars) == 0);
+        CHECK(solver_unsatisfied_count(a) == brute_unsat(&c, solver_assignment(a)));
+        solver_free(a); solver_free(b); cnf_free(&c);
+    }
+}
+
+static void test_min_overlap_random(void) {
+    for (int i = 0; i < 60; i++) {
+        int n = 40 + (i % 5) * 30, ratio_x10 = 20 + (i % 7) * 5;
+        Cnf c = random_cnf(n, n * ratio_x10 / 10, 1300 + (uint64_t)i);
+        Solver *a = must_solver(&c, 1), *b = must_solver(&c, 99);
+        CHECK(solver_init_min_overlap(a) && solver_init_min_overlap(b));
+        CHECK(c.n_vars == 0 || memcmp(solver_assignment(a), solver_assignment(b), c.n_vars) == 0);
+        CHECK(solver_unsatisfied_count(a) == brute_unsat(&c, solver_assignment(a)));
+        solver_free(a); solver_free(b); cnf_free(&c);
+    }
+}
+
+/* glowest and min-overlap must produce different assignments on some instance
+ * (otherwise one is redundant). */
+static void test_glowest_vs_min_overlap_differ(void) {
+    int found = 0;
+    for (int i = 0; i < 100 && !found; i++) {
+        Cnf c = random_cnf(60, 180, 2000 + (uint64_t)i);
+        Solver *g = must_solver(&c, 1), *m = must_solver(&c, 1);
+        CHECK(solver_init_glowest(g) && solver_init_min_overlap(m));
+        if (c.n_vars > 0 && memcmp(solver_assignment(g), solver_assignment(m), c.n_vars) != 0) found = 1;
+        solver_free(g); solver_free(m); cnf_free(&c);
+    }
+    CHECK(found);
+}
+
 static size_t progress_calls = 0;
 static void count_progress(void *ctx, size_t steps, size_t unsat) {
     (void)steps; (void)unsat; (*(size_t *)ctx)++;
@@ -1257,6 +1627,7 @@ int main(void) {
     test_dimacs_multiline_and_comments();
     test_dimacs_percent_eof();
     test_normalization();
+    test_no_twins();
     test_parse_errors();
     test_verify();
     test_solves_simple();
@@ -1279,12 +1650,23 @@ int main(void) {
     test_more_than_64_groups();
     test_init_rarest_hand_checked();
     test_init_glowest_hand_checked();
+    test_init_glowest_swcr();
+    test_init_casino_glowest_swcr();
+    test_init_acid();
+    test_init_pad_glowest_resolves_parents();
+    test_init_yanus();
+    test_init_knots();
     test_init_min_overlap_hand_checked();
     test_init_gob_hand_checked();
+    test_init_gob_sign_hand_checked();
     test_init_gob_square_hand_checked();
     test_init_rarest_properties();
     test_init_gob_properties();
+    test_init_gob_sign_properties();
     test_init_gob_square_properties();
+    test_glowest_random();
+    test_min_overlap_random();
+    test_glowest_vs_min_overlap_differ();
     test_likho_neutral_repair();
     test_likho_domain_repair();
     test_likho_switch_domain_chain();
@@ -1298,6 +1680,9 @@ int main(void) {
     test_likho_strictly_improves_when_a_free_move_exists();
     test_likho_general_cnf_and_edge_cases();
     test_likho_in_group_mode();
+    test_terminator_hand_checked();
+    test_terminator_properties();
+    test_glowest_likho_terminator_solve();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
