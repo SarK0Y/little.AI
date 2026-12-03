@@ -179,11 +179,12 @@ static int forced_2sat(const Cnf *cnf, int8_t *val, size_t nv) {
     return rc;
 }
 
-/* Acid.3's branch "main table": fix x=xv, then unit propagation + sound forced
- * 2-SAT literals to fixpoint.  1 ok, 0 dead, -1 OOM. */
-int solver_acid2_reduce(const Cnf *cnf, size_t nv, size_t x, int xv, int8_t *val) {
+/* Fix the given variables, then unit propagation + sound forced 2-SAT literals
+ * to fixpoint.  1 ok, 0 dead, -1 OOM. */
+static int reduce_fixed(const Cnf *cnf, size_t nv, const size_t *fv, const int8_t *fval,
+                        size_t nf, int8_t *val) {
     memset(val, -1, (nv ? nv : 1) * sizeof *val);
-    val[x] = (int8_t)xv;
+    for (size_t i = 0; i < nf; i++) val[fv[i]] = fval[i];
     int r = unit_propagate(cnf, val);
     if (r <= 0) return r;
     for (;;) {
@@ -198,6 +199,19 @@ int solver_acid2_reduce(const Cnf *cnf, size_t nv, size_t x, int xv, int8_t *val
         if (after == before) break;
     }
     return 1;
+}
+
+/* Acid.3's branch "main table": one fixed variable. */
+int solver_acid2_reduce(const Cnf *cnf, size_t nv, size_t x, int xv, int8_t *val) {
+    return reduce_fixed(cnf, nv, &x, (int8_t[]){ (int8_t)xv }, 1, val);
+}
+
+/* Acid.4's branch "main table": two fixed variables. */
+int solver_acid2_reduce2(const Cnf *cnf, size_t nv, size_t x0, int xv0,
+                         size_t x1, int xv1, int8_t *val) {
+    size_t fv[2] = { x0, x1 };
+    int8_t fval[2] = { (int8_t)xv0, (int8_t)xv1 };
+    return reduce_fixed(cnf, nv, fv, fval, 2, val);
 }
 
 /* Reduce one branch and build its residual CNF. false only on OOM. */
