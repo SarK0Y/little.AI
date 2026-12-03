@@ -179,12 +179,9 @@ static int forced_2sat(const Cnf *cnf, int8_t *val, size_t nv) {
     return rc;
 }
 
-/* Fix the given variables, then unit propagation + sound forced 2-SAT literals
- * to fixpoint.  1 ok, 0 dead, -1 OOM. */
-static int reduce_fixed(const Cnf *cnf, size_t nv, const size_t *fv, const int8_t *fval,
-                        size_t nf, int8_t *val) {
-    memset(val, -1, (nv ? nv : 1) * sizeof *val);
-    for (size_t i = 0; i < nf; i++) val[fv[i]] = fval[i];
+/* Unit propagation + sound forced 2-SAT literals on a preset assignment.
+ * 1 ok, 0 dead, -1 OOM. */
+static int reduce_closure(const Cnf *cnf, size_t nv, int8_t *val) {
     int r = unit_propagate(cnf, val);
     if (r <= 0) return r;
     for (;;) {
@@ -199,6 +196,19 @@ static int reduce_fixed(const Cnf *cnf, size_t nv, const size_t *fv, const int8_
         if (after == before) break;
     }
     return 1;
+}
+
+/* Fix the given variables, then close the 2-SAT table to fixpoint. */
+static int reduce_fixed(const Cnf *cnf, size_t nv, const size_t *fv, const int8_t *fval,
+                        size_t nf, int8_t *val) {
+    memset(val, -1, (nv ? nv : 1) * sizeof *val);
+    for (size_t i = 0; i < nf; i++) val[fv[i]] = fval[i];
+    return reduce_closure(cnf, nv, val);
+}
+
+/* Acid.3/Acid.4 maybe level: add one voted fix and re-derive the 2-SAT table. */
+int solver_2sat_closure(const Cnf *cnf, size_t nv, int8_t *val) {
+    return reduce_closure(cnf, nv, val);
 }
 
 /* Acid.3's branch "main table": one fixed variable. */

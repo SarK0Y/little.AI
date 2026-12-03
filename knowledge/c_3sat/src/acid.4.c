@@ -250,9 +250,10 @@ static uint32_t *glowest_order(const F *f, size_t *out_n) {
     return order;
 }
 
-/* Partial dissolver: branch table + maybe picks, then unit prop + resolution
- * to fixpoint; reduced CNF in out. */
-static bool partial_dissolve(const Cnf *mod, const int8_t *base, const size_t *vars, const int8_t *vals,
+/* Partial dissolver: branch table + maybe picks + re-derived 2-SAT table, then
+ * unit prop + resolution to fixpoint; reduced CNF in out. */
+static bool partial_dissolve(const Cnf *orig, const Cnf *mod, const int8_t *base,
+                             const size_t *vars, const int8_t *vals,
                              size_t depth, Cnf *out, int8_t *val, size_t *id,
                              bool *conflict) {
     *conflict = false;
@@ -260,8 +261,12 @@ static bool partial_dissolve(const Cnf *mod, const int8_t *base, const size_t *v
     if (!f_from_cnf(&f, mod)) return false;
     for (size_t v = 0; v < mod->n_vars; v++) val[v] = base ? base[v] : -1;
     for (size_t i = 0; i < depth; i++) val[vars[i]] = vals[i];
-    bool contra = false;
-    apply_assigned(&f, val, &contra);
+    /* Each maybe fix must also reduce the main table: re-derive forced
+     * 2-SAT literals on the original CNF before dissolving. */
+    int rc = solver_2sat_closure(orig, orig->n_vars, val);
+    if (rc < 0) { f_free(&f); return false; }
+    bool contra = rc == 0;
+    if (!contra) apply_assigned(&f, val, &contra);
     if (!contra) unit_propagate(&f, val, &contra);
     if (!contra) {
         size_t on = 0;
@@ -455,7 +460,7 @@ static bool a4_search(Search *a, size_t *vars, int8_t *vals, size_t depth) {
     Cnf red = {0};
     if (!val || !id) { free(val); free(id); return false; }
     bool conflict = false;
-    if (!partial_dissolve(a->mod, a->base, vars, vals, depth, &red, val, id, &conflict)) {
+    if (!partial_dissolve(a->orig, a->mod, a->base, vars, vals, depth, &red, val, id, &conflict)) {
         cnf_free(&red); free(val); free(id); return false;
     }
     for (size_t i = 0; i < depth && !conflict; i++) if (val[vars[i]] != vals[i]) conflict = true;

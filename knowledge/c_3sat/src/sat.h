@@ -269,6 +269,7 @@ bool solver_init_acid2(Solver *s, const SolverConfig *cfg);
 int solver_acid2_reduce(const Cnf *cnf, size_t nv, size_t x, int xv, int8_t *val); /* 1 ok,0 dead,-1 OOM */
 int solver_acid2_reduce2(const Cnf *cnf, size_t nv, size_t x0, int xv0,
                          size_t x1, int xv1, int8_t *val); /* same, two fixed vars */
+int solver_2sat_closure(const Cnf *cnf, size_t nv, int8_t *val); /* preset val -> closure */
 bool solver_init_acid3(Solver *s, const SolverConfig *cfg);
 bool solver_init_acid4(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_glowest_swcr(Solver *s, const SolverConfig *cfg);
