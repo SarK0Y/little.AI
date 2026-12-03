@@ -127,6 +127,8 @@ typedef enum {
     INIT_PAD_GLOWEST,/* Partial Dissolver: eliminate vars in glowest order, North between */
     INIT_CASINO,    /* baddymove votes + random fix + glowest on reduced CNF */
     INIT_ACID,      /* casino, narrowed by clause-pair tail truth table */
+    INIT_ACID_2,    /* branch the most popular var, reduce to 2-SAT, glowest per branch */
+    INIT_ACID_3,    /* tail table, partial dissolver, glowest.swcr, vote-driven maybe DFS */
     INIT_PHASE,     /* pair literals into big vars, solve 2-SAT phases */
     INIT_SPREE,     /* split clauses to 2-SAT, collect sat vars */
     INIT_GLOWEST_SWCR, /* glowest conflict relaxation with frozen flips */
@@ -262,6 +264,9 @@ int solver_init_pad_glowest(Solver *s, const SolverConfig *cfg); /* 1 ok,0 UNSAT
 bool solver_init_casino(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_impl(Solver *s, const SolverConfig *cfg, bool swcr);
 bool solver_init_acid(Solver *s, const SolverConfig *cfg);
+bool solver_init_acid2(Solver *s, const SolverConfig *cfg);
+int solver_acid2_reduce(const Cnf *cnf, size_t nv, size_t x, int xv, int8_t *val); /* 1 ok,0 dead,-1 OOM */
+bool solver_init_acid3(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_glowest_swcr(Solver *s, const SolverConfig *cfg);
 bool solver_init_phase(Solver *s, const SolverConfig *cfg);
 bool solver_init_spree(Solver *s, const SolverConfig *cfg);

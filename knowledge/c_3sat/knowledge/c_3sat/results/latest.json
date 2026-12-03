@@ -1,8 +1,8 @@
 {
   "status": "SAT",
-  "variables": 3,
-  "clauses": 2,
+  "variables": 200,
+  "clauses": 320,
   "steps": 0,
   "restart": 0,
-  "assignment": [true, false, true]
+  "assignment": [true, false, false, true, false, true, true, true, true, true, true, false, true, true, true, true, true, true, true, true, false, false, false, false, false, true, true, true, false, true, true, false, true, false, true, false, true, true, true, false, true, false, false, false, true, true, false, false, false, false, true, true, true, true, true, true, false, false, false, false, false, false, false, false, true, false, true, false, true, false, true, false, false, true, true, true, true, true, false, false, true, true, true, false, false, true, false, false, true, true, false, true, true, true, true, true, true, false, false, false, true, false, false, true, true, false, true, true, true, false, true, true, false, true, false, true, false, false, true, false, true, false, false, false, true, true, false, false, false, false, true, true, false, true, false, true, true, false, true, false, true, true, true, false, true, false, true, true, false, true, true, true, false, true, true, true, true, false, false, false, false, false, false, false, false, false, true, false, true, true, true, true, true, false, false, true, true, false, true, true, false, true, true, false, true, true, false, false, true, true, true, true, false, true, false, false, true, true, true, false]
 }

@@ -138,11 +138,13 @@ static ResultUnit opt_init(Cli *cli, const char *flag, const char *value) {
     else if (strcmp(value, "pad.glowest") == 0 || strcmp(value, "pad-glowest") == 0) cli->cfg.init = INIT_PAD_GLOWEST;
     else if (strcmp(value, "casino") == 0) cli->cfg.init = INIT_CASINO;
     else if (strcmp(value, "acid") == 0) cli->cfg.init = INIT_ACID;
+    else if (strcmp(value, "acid.2") == 0 || strcmp(value, "acid-2") == 0) cli->cfg.init = INIT_ACID_2;
+    else if (strcmp(value, "acid.3") == 0 || strcmp(value, "acid-3") == 0) cli->cfg.init = INIT_ACID_3;
     else if (strcmp(value, "casino.glowest.swcr") == 0 || strcmp(value, "casino-glowest-swcr") == 0) cli->cfg.init = INIT_CASINO_GLOWEST_SWCR;
     else if (strcmp(value, "phase") == 0) cli->cfg.init = INIT_PHASE;
     else if (strcmp(value, "spree") == 0) cli->cfg.init = INIT_SPREE;
     else if (strcmp(value, "glowest.swcr") == 0 || strcmp(value, "glowest-swcr") == 0) cli->cfg.init = INIT_GLOWEST_SWCR;
-    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|acid|casino.glowest.swcr|phase|spree|glowest.swcr)", flag, value);
+    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|acid|acid.2|acid.3|casino.glowest.swcr|phase|spree|glowest.swcr)", flag, value);
     return OK_UNIT(ResultUnit);
 }
 static ResultUnit opt_pre_cook(Cli *cli, const char *flag, const char *value) {
@@ -415,7 +417,7 @@ static void usage(void) {
         "                      [--strategy ranked|greedy|random] [--progress N] [--out FILE]\n"
         "                      [--mode plain|groups] [--max-groups 1..1024] [--merge free|directed]\n"
         "                      [--diversify N] [--group-len N]\n"
-        "                      [--init majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|casino|acid]\n"
+        "                      [--init majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|casino|acid|acid.2|acid.3]\n"
         "                      [--terminator-rounds N] [--terminator-order forward|reverse|random]\n"
         "                      [--neighborhood-timeout MS] [--neighborhood-start most|least|random]\n"
         "                      [-allow P]\n"
@@ -432,6 +434,8 @@ static void usage(void) {
         "                      [-m-tables M] (Knots: M independent path-rider tables, default 1)\n"
         "                      [--init casino -warm-up M -pick S] (casino: baddymove vote warmup, fix S random vars)\n"
         "                      [--init acid -warm-up M -pick S] (casino narrowed by clause-pair tail table)\n"
+        "                      [--init acid.2] (branch most popular var; 2-SAT reduce; glowest per branch in threads)\n"
+        "                      [--init acid.3] (tail table, partial dissolver, glowest.swcr, vote-driven maybe DFS)\n"
         "                      [--init glowest.swcr] (glowest with conflict relaxation: flip+freeze rogue vars)\n"
         "                      [--init casino.glowest.swcr -warm-up M -pick S] (casino, then glowest.swcr on reduced CNF)\n"
         "                      [-timeout-n-rerun MS] [-attempts N|-try N] (re-init after MS, N tries, 0=off)\n"
