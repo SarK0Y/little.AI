@@ -419,6 +419,8 @@ SolverConfig solver_config_default(void) {
         .path_rider = 0,
         .m_tables = 1,
         .casino_warmup = 8,
+        .vote_rank = 0,
+        .vote_rank_by_ratio = 0.0,
         .casino_pick = 8,
         .timeout_n_rerun_ms = 0,
         .timeout_n_rerun_attempts = 1,

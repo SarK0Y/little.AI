@@ -200,6 +200,8 @@ typedef struct {
     size_t path_rider;          /* -path-rider P: enumerate 2^P var assignments */
     size_t m_tables;            /* -m-tables M: M independent path-rider tables */
     size_t casino_warmup;       /* -warm-up M: baddymove vote rounds for casino */
+    size_t vote_rank;           /* -vote-rank K: count votes only from rounds with rogues>=K (0=off) */
+    double vote_rank_by_ratio;  /* -vote-rank-by-ratio F: K = F * running mean rogues (0=off) */
     size_t casino_pick;         /* -pick S: random vars fixed to casino vote */
     size_t timeout_n_rerun_ms;  /* -timeout-n-rerun MS: per-try budget (0=off) */
     size_t timeout_n_rerun_attempts; /* -attempts N: tries for timeout-n-rerun (default 1) */

@@ -362,11 +362,18 @@ static void *acidv_warmup(void *arg) {
     size_t nv = w->nv, rounds = w->rounds;
     size_t nc = w->cnf->n_clauses;
     const SolverConfig *cfg = w->cfg;
+    size_t rank = cfg->vote_rank; /* 0 = count every round */
     size_t *cnt = w->vote1;
     bool *voted = w->voted;
     double *b = w->b;
-    memset(cnt, 0, (nv ? nv : 1) * sizeof *cnt);
-    for (size_t ci = 0; ci < nc; ci++) b[ci] = 0.0;
+    /* good = votes/b from qualifying rounds only; all = fallback if none qualify */
+    size_t *cnt_all = calloc(nv ? nv : 1, sizeof *cnt_all);
+    size_t *cnt_good = calloc(nv ? nv : 1, sizeof *cnt_good);
+    double *b_all = calloc(nc ? nc : 1, sizeof *b_all);
+    double *b_good = calloc(nc ? nc : 1, sizeof *b_good);
+    size_t counted = 0;
+    size_t rogues_sum = 0; /* running mean of rogues, for -vote-rank-by-ratio */
+    if (!cnt_all || !cnt_good || !b_all || !b_good) { free(cnt_all); free(cnt_good); free(b_all); free(b_good); return NULL; }
     for (size_t i = 0; i < rounds; i++) {
         SolverConfig bc = *cfg;
         bc.init = INIT_BADDYMOVE;
@@ -375,24 +382,45 @@ static void *acidv_warmup(void *arg) {
         bc.initial = NULL;
         bc.seed = cfg->seed + 1009 * (i + 1);
         ResultSolver rs = solver_new(w->cnf, bc.seed);
-        if (!rs.ok) return NULL;
+        if (!rs.ok) { free(cnt_all); free(cnt_good); free(b_all); free(b_good); return NULL; }
         solver_init_majority(rs.val);
         solver_baddymove(rs.val, bc.terminator_rounds ? bc.terminator_rounds : 16,
                          bc.terminator_order, bc.baddymove_allow);
         const bool *a = solver_assignment(rs.val);
-        for (size_t v = 0; v < nv; v++) if (a[v]) cnt[v]++;
+        for (size_t v = 0; v < nv; v++) if (a[v]) cnt_all[v]++;
+        size_t rogues = 0;
         for (size_t ci = 0; ci < nc; ci++) {
             const Lit *cl = cnf_clause(w->cnf, ci);
             size_t n = cnf_clause_len(w->cnf, ci), sat = 0;
             for (size_t k = 0; k < n; k++)
                 if (a[cl[k].var] == cl[k].positive) sat++;
-            b[ci] += (double)sat;
+            b_all[ci] += (double)sat;
+            if (!sat) rogues++;
+        }
+        rogues_sum += rogues;
+        if (cfg->vote_rank_by_ratio > 0.0) /* K follows the drift: F * running mean rogues */
+            rank = (size_t)(cfg->vote_rank_by_ratio * (double)rogues_sum / (double)(i + 1));
+        if (!rank || rogues >= rank) { /* vote-rank: only rounds with >= k rogues vote */
+            counted++;
+            for (size_t v = 0; v < nv; v++) if (a[v]) cnt_good[v]++;
+            for (size_t ci = 0; ci < nc; ci++) {
+                const Lit *cl = cnf_clause(w->cnf, ci);
+                size_t n = cnf_clause_len(w->cnf, ci), sat = 0;
+                for (size_t k = 0; k < n; k++)
+                    if (a[cl[k].var] == cl[k].positive) sat++;
+                b_good[ci] += (double)sat;
+            }
         }
         solver_free(rs.val);
     }
+    const size_t *cnt_src = cnt_all;
+    const double *b_src = b_all;
     double inv = rounds ? 1.0 / (double)rounds : 0.0;
-    for (size_t ci = 0; ci < nc; ci++) b[ci] = (double)(long long)(b[ci] * inv + 0.5); /* round b_j */
-    for (size_t v = 0; v < nv; v++) voted[v] = cnt[v] * 2 >= rounds;
+    if (counted) { cnt_src = cnt_good; b_src = b_good; inv = 1.0 / (double)counted; }
+    memcpy(cnt, cnt_src, (nv ? nv : 1) * sizeof *cnt);
+    for (size_t ci = 0; ci < nc; ci++) b[ci] = (double)(long long)(b_src[ci] * inv + 0.5); /* round b_j */
+    for (size_t v = 0; v < nv; v++) voted[v] = cnt[v] * 2 >= (counted ? counted : rounds);
+    free(cnt_all); free(cnt_good); free(b_all); free(b_good);
     pthread_mutex_lock(&w->mu);
     w->done = true;
     pthread_mutex_unlock(&w->mu);

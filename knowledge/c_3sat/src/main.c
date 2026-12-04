@@ -104,6 +104,17 @@ static ResultUnit opt_mademoiselle_entropia(Cli *cli, const char *flag, const ch
     cli->mademoiselle_entropia = true;
     return OK_UNIT(ResultUnit);
 }
+static ResultUnit opt_vote_rank(Cli *cli, const char *flag, const char *value) {
+    return parse_size(flag, value, &cli->cfg.vote_rank);
+}
+static ResultUnit opt_vote_rank_by_ratio(Cli *cli, const char *flag, const char *value) {
+    char *end = NULL; errno = 0;
+    double v = strtod(value, &end);
+    if (!*value || !end || *end || end == value || v < 0.0 || v > 100.0)
+        return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected 0..100)", flag, value);
+    cli->cfg.vote_rank_by_ratio = v;
+    return OK_UNIT(ResultUnit);
+}
 static ResultUnit opt_m_threads(Cli *cli, const char *flag, const char *value) {
     size_t v;
     TRY0(ResultUnit, parse_size(flag, value, &v));
@@ -420,6 +431,8 @@ static const OptSpec OPTS[] = {
     { "-warmup-baddymove", opt_warmup_baddymove }, { "--warmup-baddymove", opt_warmup_baddymove },
     { "-mademoiselle-entropia", opt_mademoiselle_entropia }, { "--mademoiselle-entropia", opt_mademoiselle_entropia },
     { "-m-threads", opt_m_threads },            { "--m-threads", opt_m_threads },
+    { "-vote-rank", opt_vote_rank },            { "--vote-rank", opt_vote_rank },
+    { "-vote-rank-by-ratio", opt_vote_rank_by_ratio }, { "--vote-rank-by-ratio", opt_vote_rank_by_ratio },
     { "-warm-up", opt_warm_up },               { "--warm-up", opt_warm_up },
     { "-pick", opt_pick },                     { "--pick", opt_pick },
     { "-knots-mode", opt_knots_mode },         { "--knots-mode", opt_knots_mode },
@@ -469,7 +482,9 @@ static void usage(void) {
         "                      [-saturation] (Knots: process most-saturated mono blocks first)\n"
         "                      [-max-dive N] (North: max backjump depth before killing bad variant, default 8)\n"
         "                      [-mademoiselle-entropia] (Mademoiselle-Entropia chaos RNG)\n"
-        "                      [-m-threads 1..4] (ME worker threads, default 4)\n");
+        "                      [-m-threads 1..4] (ME worker threads, default 4)\n"
+        "                      [-vote-rank K] (count votes only from rounds with rogues>=K)\n"
+        "                      [-vote-rank-by-ratio F] (K = F * running mean rogues)\n");
 }
 
 static ResultUnit parse_args(int argc, char **argv, Cli *cli) {
