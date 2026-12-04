@@ -130,6 +130,7 @@ typedef enum {
     INIT_ACID_2,    /* branch the most popular var, reduce to 2-SAT, glowest per branch */
     INIT_ACID_3,    /* tail table, partial dissolver, glowest.swcr, vote-driven maybe DFS */
     INIT_ACID_4,    /* Acid.3 with the two most popular vars branched: four main tables */
+    INIT_ACID_V,    /* Acid.3 split + b_j clause-average vote repair, unlimited maybe chain */
     INIT_PHASE,     /* pair literals into big vars, solve 2-SAT phases */
     INIT_SPREE,     /* split clauses to 2-SAT, collect sat vars */
     INIT_GLOWEST_SWCR, /* glowest conflict relaxation with frozen flips */
@@ -272,6 +273,7 @@ int solver_acid2_reduce2(const Cnf *cnf, size_t nv, size_t x0, int xv0,
 int solver_2sat_closure(const Cnf *cnf, size_t nv, int8_t *val); /* preset val -> closure */
 bool solver_init_acid3(Solver *s, const SolverConfig *cfg);
 bool solver_init_acid4(Solver *s, const SolverConfig *cfg);
+bool solver_init_acidv(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_glowest_swcr(Solver *s, const SolverConfig *cfg);
 bool solver_init_phase(Solver *s, const SolverConfig *cfg);
 bool solver_init_spree(Solver *s, const SolverConfig *cfg);

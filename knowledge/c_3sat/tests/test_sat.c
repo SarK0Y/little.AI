@@ -725,6 +725,37 @@ static void test_init_acid4(void) {
     cnf_free(&d);
 }
 
+static void test_init_acidv(void) {
+    /* Units force 1=true, 2=false; vote-repaired maybe search must respect them. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.casino_warmup = 2; cfg.init = INIT_ACID_V;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_acidv(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&c);
+
+    /* A small satisfiable case exercises the b_j/vote repair path. */
+    Cnf d = must_parse("p cnf 4 4\n1 2 3 0\n-1 2 4 0\n1 -2 4 0\n-3 -4 2 0\n");
+    cfg.max_steps = 2000;
+    s = must_solver(&d, 1);
+    r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    CHECK(r.ok && verify(&d, r.val.assignment, d.n_vars));
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&d);
+}
+
 static void test_init_pad_glowest_resolves_parents(void) {
     /* (1 2)(-1 2) resolves to (2), which propagates through (-2 3). */
     Cnf c = must_parse("p cnf 3 3\n1 2 0\n-1 2 0\n-2 3 0\n");
@@ -1749,6 +1780,7 @@ int main(void) {
     test_init_acid2();
     test_init_acid3();
     test_init_acid4();
+    test_init_acidv();
     test_init_pad_glowest_resolves_parents();
     test_init_yanus();
     test_init_knots();
