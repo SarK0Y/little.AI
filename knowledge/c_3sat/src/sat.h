@@ -43,14 +43,24 @@ static inline bool lit_value(Lit l, bool assignment) { return assignment == l.po
 
 bool verify(const Cnf *cnf, const bool *assignment, size_t len);
 
-/* ---- RNG (xorshift64) ------------------------------------------------- */
+/* ---- RNG -------------------------------------------------------------- */
 
-typedef struct { uint64_t state; } Rng;
+extern bool g_mademoiselle_entropia;
+extern int g_me_threads;
+void me_rng_reset(void);
+uint64_t me_rng_next_u64(void);
+
+typedef struct { uint64_t state; uint8_t me; } Rng;
 
 static inline Rng rng_new(uint64_t seed) {
-    return (Rng){ seed ? seed : 0xa0761d6478bd642fULL };
+    Rng r;
+    r.state = seed ? seed : 0xa0761d6478bd642fULL;
+    r.me = (uint8_t)(seed ? (seed & 0xffu) : 8u);
+    if (g_mademoiselle_entropia) me_rng_reset();
+    return r;
 }
 static inline uint64_t rng_next_u64(Rng *r) {
+    if (g_mademoiselle_entropia) return me_rng_next_u64();
     uint64_t x = r->state;
     x ^= x << 13; x ^= x >> 7; x ^= x << 17;
     return r->state = x;

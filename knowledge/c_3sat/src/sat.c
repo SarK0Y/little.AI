@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <time.h>
 
+bool g_mademoiselle_entropia = false;
+int g_me_threads = 4;
+
 /* Likho switch-domain defaults; the CLI -deep-dive flag overrides both. */
 #define LIKHO_DOMAIN_MAX 8      /* variables in one domain, prime included */
 #define LIKHO_SEARCH_NODES 64   /* backtracking budget per prime */

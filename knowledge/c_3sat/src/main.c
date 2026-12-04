@@ -20,6 +20,8 @@ typedef struct {
     GroupConfig gcfg;
     bool warmup_m_plus;
     bool warmup_baddymove;
+    bool mademoiselle_entropia;
+    size_t m_threads;
 } Cli;
 
 typedef RESULT(int) ResultInt;
@@ -94,6 +96,19 @@ static ResultUnit opt_warmup_m_plus(Cli *cli, const char *flag, const char *valu
 static ResultUnit opt_warmup_baddymove(Cli *cli, const char *flag, const char *value) {
     (void)flag; (void)value;
     cli->warmup_baddymove = true;
+    return OK_UNIT(ResultUnit);
+}
+
+static ResultUnit opt_mademoiselle_entropia(Cli *cli, const char *flag, const char *value) {
+    (void)flag; (void)value;
+    cli->mademoiselle_entropia = true;
+    return OK_UNIT(ResultUnit);
+}
+static ResultUnit opt_m_threads(Cli *cli, const char *flag, const char *value) {
+    size_t v;
+    TRY0(ResultUnit, parse_size(flag, value, &v));
+    if (v < 1 || v > 4) return ERRF(ResultUnit, ERR_USAGE, "%s must be between 1 and 4", flag);
+    cli->m_threads = v;
     return OK_UNIT(ResultUnit);
 }
 static ResultUnit opt_max_groups(Cli *cli, const char *flag, const char *value) {
@@ -403,6 +418,8 @@ static const OptSpec OPTS[] = {
     { "-try", opt_timeout_n_rerun_attempts }, { "--try", opt_timeout_n_rerun_attempts },
     { "-warmup-m-plus", opt_warmup_m_plus },   { "--warmup-m-plus", opt_warmup_m_plus },
     { "-warmup-baddymove", opt_warmup_baddymove }, { "--warmup-baddymove", opt_warmup_baddymove },
+    { "-mademoiselle-entropia", opt_mademoiselle_entropia }, { "--mademoiselle-entropia", opt_mademoiselle_entropia },
+    { "-m-threads", opt_m_threads },            { "--m-threads", opt_m_threads },
     { "-warm-up", opt_warm_up },               { "--warm-up", opt_warm_up },
     { "-pick", opt_pick },                     { "--pick", opt_pick },
     { "-knots-mode", opt_knots_mode },         { "--knots-mode", opt_knots_mode },
@@ -450,7 +467,9 @@ static void usage(void) {
         "                      [-reverse] (Knots: negate every literal in each clause)\n"
         "                      [-keep-bad S] (Knots: keep bad variant for S hits before killing)\n"
         "                      [-saturation] (Knots: process most-saturated mono blocks first)\n"
-        "                      [-max-dive N] (North: max backjump depth before killing bad variant, default 8)\n");
+        "                      [-max-dive N] (North: max backjump depth before killing bad variant, default 8)\n"
+        "                      [-mademoiselle-entropia] (Mademoiselle-Entropia chaos RNG)\n"
+        "                      [-m-threads 1..4] (ME worker threads, default 4)\n");
 }
 
 static ResultUnit parse_args(int argc, char **argv, Cli *cli) {
@@ -467,7 +486,7 @@ static ResultUnit parse_args(int argc, char **argv, Cli *cli) {
         for (size_t k = 0; k < sizeof OPTS / sizeof OPTS[0]; k++)
             if (strcmp(OPTS[k].flag, argv[i]) == 0) { spec = &OPTS[k]; break; }
         if (!spec) return ERRF(ResultUnit, ERR_USAGE, "Unknown option: %s", argv[i]);
-        if (spec->apply == opt_knots_mono || spec->apply == opt_knots_reverse || spec->apply == opt_knots_saturation || spec->apply == opt_warmup_m_plus || spec->apply == opt_warmup_baddymove) { TRY0(ResultUnit, spec->apply(cli, argv[i], "1")); i -= 1; continue; }
+        if (spec->apply == opt_knots_mono || spec->apply == opt_knots_reverse || spec->apply == opt_knots_saturation || spec->apply == opt_warmup_m_plus || spec->apply == opt_warmup_baddymove || spec->apply == opt_mademoiselle_entropia) { TRY0(ResultUnit, spec->apply(cli, argv[i], "1")); i -= 1; continue; }
         if (i + 1 >= argc) return ERRF(ResultUnit, ERR_USAGE, "Missing value for %s", argv[i]);
         TRY0(ResultUnit, spec->apply(cli, argv[i], argv[i + 1]));
     }
@@ -602,6 +621,8 @@ static ResultInt solve_groups_and_report(const Cnf *cnf, const Cli *cli) {
 /* ---- run --------------------------------------------------------------- */
 
 static ResultInt solve_once(const Cnf *cnf, const Cli *cli) {
+    g_mademoiselle_entropia = cli->mademoiselle_entropia;
+    g_me_threads = (int)cli->m_threads;
     if (cli->groups_mode) return solve_groups_and_report(cnf, cli);
     bool *warm = NULL;
     if (cli->warmup_m_plus || cli->warmup_baddymove) {
@@ -689,7 +710,7 @@ static ResultInt solve_and_report(const Cnf *cnf, const Cli *cli) {
 
 static ResultInt run(int argc, char **argv) {
     Cli cli = { .input = NULL, .output = DEFAULT_OUT, .cfg = solver_config_default(),
-                .groups_mode = false, .gcfg = group_config_default(), .warmup_m_plus = false, .warmup_baddymove = false };
+                .groups_mode = false, .gcfg = group_config_default(), .warmup_m_plus = false, .warmup_baddymove = false, .mademoiselle_entropia = false, .m_threads = 4 };
     TRY0(ResultInt, parse_args(argc, argv, &cli));
     Cnf cnf = TRY_CTX(ResultInt, cnf_from_dimacs_file(cli.input), "Failed to load CNF");
     ResultInt r = solve_and_report(&cnf, &cli);

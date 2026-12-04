@@ -20,7 +20,13 @@ knowledge/c_3sat/build/3sat input.cnf --steps 250000 --restarts 40 --noise 0.20 
 knowledge/c_3sat/build/3sat input.cnf --strategy greedy --progress 100000 --out out.json
 knowledge/c_3sat/build/3sat input.cnf -deep-dive 32 128
 knowledge/c_3sat/build/3sat input.cnf -pre-cook majority
+knowledge/c_3sat/build/3sat input.cnf --seed 1 -mademoiselle-entropia
 ```
+
+`-mademoiselle-entropia` swaps the xorshift RNG for the full
+Mademoiselle-Entropia chaos RNG (global byte, 4 pthreads per byte, low-delay
+spin). Its byte state is saved to `/dev/shm/c_3sat/rnd` and reloaded on the
+next run, so successive runs continue the stream instead of restarting it.
 
 Default output: `./knowledge/c_3sat/results/latest.json` (relative to cwd). Exit codes: `0` SAT, `1` input/output/internal error, `2` usage error, `3` budget exhausted (UNKNOWN), `4` structural UNSAT.
 
