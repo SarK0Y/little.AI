@@ -773,6 +773,12 @@ static void test_init_goc(void) {
     CHECK(r.ok && r.val.status == SOLVE_SAT);
     if (r.ok) solve_result_free(&r.val);
     solver_free(s);
+
+    cfg.init = INIT_GOC_2;
+    s = must_solver(&c, 1);
+    CHECK(solver_init_goc2(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
     cnf_free(&c);
 
     /* A small satisfiable case exercises the popularity + 2^m variant path. */
