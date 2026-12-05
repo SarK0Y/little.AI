@@ -107,6 +107,13 @@ static ResultUnit opt_mademoiselle_entropia(Cli *cli, const char *flag, const ch
 static ResultUnit opt_vote_rank(Cli *cli, const char *flag, const char *value) {
     return parse_size(flag, value, &cli->cfg.vote_rank);
 }
+static ResultUnit opt_goc_m(Cli *cli, const char *flag, const char *value) {
+    size_t v;
+    TRY0(ResultUnit, parse_size(flag, value, &v));
+    if (v < 1 || v > 16) return ERRF(ResultUnit, ERR_USAGE, "%s must be between 1 and 16", flag);
+    cli->cfg.goc_m = v;
+    return OK_UNIT(ResultUnit);
+}
 static ResultUnit opt_vote_rank_by_ratio(Cli *cli, const char *flag, const char *value) {
     char *end = NULL; errno = 0;
     double v = strtod(value, &end);
@@ -168,11 +175,12 @@ static ResultUnit opt_init(Cli *cli, const char *flag, const char *value) {
     else if (strcmp(value, "acid.3") == 0 || strcmp(value, "acid-3") == 0) cli->cfg.init = INIT_ACID_3;
     else if (strcmp(value, "acid.4") == 0 || strcmp(value, "acid-4") == 0) cli->cfg.init = INIT_ACID_4;
     else if (strcmp(value, "acid.v") == 0 || strcmp(value, "acid-v") == 0) cli->cfg.init = INIT_ACID_V;
+    else if (strcmp(value, "goc") == 0) cli->cfg.init = INIT_GOC;
     else if (strcmp(value, "casino.glowest.swcr") == 0 || strcmp(value, "casino-glowest-swcr") == 0) cli->cfg.init = INIT_CASINO_GLOWEST_SWCR;
     else if (strcmp(value, "phase") == 0) cli->cfg.init = INIT_PHASE;
     else if (strcmp(value, "spree") == 0) cli->cfg.init = INIT_SPREE;
     else if (strcmp(value, "glowest.swcr") == 0 || strcmp(value, "glowest-swcr") == 0) cli->cfg.init = INIT_GLOWEST_SWCR;
-    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|acid|acid.2|acid.3|acid.4|acid.v|casino.glowest.swcr|phase|spree|glowest.swcr)", flag, value);
+    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|acid|acid.2|acid.3|acid.4|acid.v|goc|casino.glowest.swcr|phase|spree|glowest.swcr)", flag, value);
     return OK_UNIT(ResultUnit);
 }
 static ResultUnit opt_pre_cook(Cli *cli, const char *flag, const char *value) {
@@ -433,6 +441,7 @@ static const OptSpec OPTS[] = {
     { "-m-threads", opt_m_threads },            { "--m-threads", opt_m_threads },
     { "-vote-rank", opt_vote_rank },            { "--vote-rank", opt_vote_rank },
     { "-vote-rank-by-ratio", opt_vote_rank_by_ratio }, { "--vote-rank-by-ratio", opt_vote_rank_by_ratio },
+    { "-goc-m", opt_goc_m },                    { "--goc-m", opt_goc_m },
     { "-warm-up", opt_warm_up },               { "--warm-up", opt_warm_up },
     { "-pick", opt_pick },                     { "--pick", opt_pick },
     { "-knots-mode", opt_knots_mode },         { "--knots-mode", opt_knots_mode },
@@ -449,7 +458,7 @@ static void usage(void) {
         "                      [--strategy ranked|greedy|random] [--progress N] [--out FILE]\n"
         "                      [--mode plain|groups] [--max-groups 1..1024] [--merge free|directed]\n"
         "                      [--diversify N] [--group-len N]\n"
-        "                      [--init majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|casino|acid|acid.2|acid.3|acid.4|acid.v]\n"
+        "                      [--init majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|casino|acid|acid.2|acid.3|acid.4|acid.v|goc]\n"
         "                      [--terminator-rounds N] [--terminator-order forward|reverse|random]\n"
         "                      [--neighborhood-timeout MS] [--neighborhood-start most|least|random]\n"
         "                      [-allow P]\n"
@@ -470,6 +479,7 @@ static void usage(void) {
         "                      [--init acid.3] (tail table, partial dissolver, glowest.swcr, vote-driven maybe DFS)\n"
         "                      [--init acid.4] (acid.3 with the two most popular vars branched: four main tables)\n"
         "                      [--init acid.v] (acid.3 split + b_j clause-average vote repair, unlimited maybe chain)\n"
+        "                      [--init goc] (Gold/Good Chain: popularity-sorted 2^m variants + knots closure)\n"
         "                      [--init glowest.swcr] (glowest with conflict relaxation: flip+freeze rogue vars)\n"
         "                      [--init casino.glowest.swcr -warm-up M -pick S] (casino, then glowest.swcr on reduced CNF)\n"
         "                      [-timeout-n-rerun MS] [-attempts N|-try N] (re-init after MS, N tries, 0=off)\n"
@@ -484,7 +494,8 @@ static void usage(void) {
         "                      [-mademoiselle-entropia] (Mademoiselle-Entropia chaos RNG)\n"
         "                      [-m-threads 1..4] (ME worker threads, default 4)\n"
         "                      [-vote-rank K] (count votes only from rounds with rogues>=K)\n"
-        "                      [-vote-rank-by-ratio F] (K = F * running mean rogues)\n");
+        "                      [-vote-rank-by-ratio F] (K = F * running mean rogues)\n"
+        "                      [-goc-m M] (goc: most popular unknown vars per 2^m round, default 4)\n");
 }
 
 static ResultUnit parse_args(int argc, char **argv, Cli *cli) {

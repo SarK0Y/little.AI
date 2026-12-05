@@ -141,6 +141,7 @@ typedef enum {
     INIT_ACID_3,    /* tail table, partial dissolver, glowest.swcr, vote-driven maybe DFS */
     INIT_ACID_4,    /* Acid.3 with the two most popular vars branched: four main tables */
     INIT_ACID_V,    /* Acid.3 split + b_j clause-average vote repair, unlimited maybe chain */
+    INIT_GOC,       /* Gold/Good Chain: popularity-sorted 2^m variants + knots closure, see notes/goc.md */
     INIT_PHASE,     /* pair literals into big vars, solve 2-SAT phases */
     INIT_SPREE,     /* split clauses to 2-SAT, collect sat vars */
     INIT_GLOWEST_SWCR, /* glowest conflict relaxation with frozen flips */
@@ -202,6 +203,7 @@ typedef struct {
     size_t casino_warmup;       /* -warm-up M: baddymove vote rounds for casino */
     size_t vote_rank;           /* -vote-rank K: count votes only from rounds with rogues>=K (0=off) */
     double vote_rank_by_ratio;  /* -vote-rank-by-ratio F: K = F * running mean rogues (0=off) */
+    size_t goc_m;               /* -goc-m M: most popular UNKNOWN vars per 2^m variant round (default 4) */
     size_t casino_pick;         /* -pick S: random vars fixed to casino vote */
     size_t timeout_n_rerun_ms;  /* -timeout-n-rerun MS: per-try budget (0=off) */
     size_t timeout_n_rerun_attempts; /* -attempts N: tries for timeout-n-rerun (default 1) */
@@ -286,6 +288,7 @@ int solver_2sat_closure(const Cnf *cnf, size_t nv, int8_t *val); /* preset val -
 bool solver_init_acid3(Solver *s, const SolverConfig *cfg);
 bool solver_init_acid4(Solver *s, const SolverConfig *cfg);
 bool solver_init_acidv(Solver *s, const SolverConfig *cfg);
+bool solver_init_goc(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_glowest_swcr(Solver *s, const SolverConfig *cfg);
 bool solver_init_phase(Solver *s, const SolverConfig *cfg);
 bool solver_init_spree(Solver *s, const SolverConfig *cfg);

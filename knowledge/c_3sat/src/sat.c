@@ -421,6 +421,7 @@ SolverConfig solver_config_default(void) {
         .casino_warmup = 8,
         .vote_rank = 0,
         .vote_rank_by_ratio = 0.0,
+        .goc_m = 4,
         .casino_pick = 8,
         .timeout_n_rerun_ms = 0,
         .timeout_n_rerun_attempts = 1,
@@ -2080,6 +2081,8 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
             if (!solver_init_acid4(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_ACID_V) {
             if (!solver_init_acidv(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_GOC) {
+            if (!solver_init_goc(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_CASINO_GLOWEST_SWCR) {
             if (!solver_init_casino_glowest_swcr(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_PHASE) {
