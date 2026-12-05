@@ -137,6 +137,14 @@ AIM `yes1` = unique solution, so exactly one of the round-1 variants is right; i
 
 Only 2/25 fallback chains were consistent: 100-6_0-yes1-4 (rescued) and 200-2_0-yes1-2 (consistent, but went wrong again in round 2 of the fallback branch).
 
+| instance (m=10) | result    | time |
+| --------------- | --------- | ---- |
+| 200-1_6-yes1-4  | SAT       | 5.0s |
+| 200-3_4-yes1-3  | SAT       | 3.8s |
+| 200-3_4-yes1-4  | SAT       | 1.7s |
+| 200-2_0-yes1-3  | UNKNOWN   | 31s  |
+| 200-2_0-yes1-4  | timed out | >50s |
+
 ## 6. The fix: goc.3 (src/goc.3.c)
 
 Round 1 keeps every non-dead chain as (combo, chain length), sorts longest-first (tie: combo id), and continues each with plain GOC (rounds 2+) until one ends SAT. If none does, output = plain GOC's final state. Memory: O(2^m) pairs, chains re-derived on demand.
