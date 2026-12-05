@@ -62,8 +62,13 @@ bool solver_init_goc2(Solver *s, const SolverConfig *cfg) {
     bool first_round = true;
     bool fallback_ready = false;
     size_t second_chain = 0;
-    int8_t *second = malloc(nv);
-    if (!second) { free(vars); free(order); free(known); free(val); free(best); free(as); return false; }
+    int8_t *fallback = malloc(nv); /* immutable snapshot of first-round runner-up */
+    int8_t *runner_up = malloc(nv); /* scratch candidate for the current round */
+    if (!fallback || !runner_up) {
+        free(vars); free(order); free(known); free(val); free(best); free(as);
+        free(fallback); free(runner_up);
+        return false;
+    }
     for (;;) {
         /* 1. popularity of the still-unknown vars */
         for (size_t v = 0; v < nv; v++) { vars[v].v = v; vars[v].occ = 0; }
@@ -90,7 +95,7 @@ bool solver_init_goc2(Solver *s, const SolverConfig *cfg) {
             memcpy(val, known, nv);
             for (size_t i = 0; i < take; i++) val[order[i]] = (int8_t)((combo >> i) & 1u);
             int r = solver_2sat_closure(cnf, nv, val);
-            if (r < 0) { free(vars); free(order); free(known); free(val); free(best); free(as); free(second); return false; }
+            if (r < 0) { free(vars); free(order); free(known); free(val); free(best); free(as); free(fallback); free(runner_up); return false; }
             if (r == 0) continue;                 /* dead variant */
 
             /* 4. SAT or chain length */
@@ -98,10 +103,10 @@ bool solver_init_goc2(Solver *s, const SolverConfig *cfg) {
             size_t det = 0;
             for (size_t v = 0; v < nv; v++) det += val[v] >= 0;
             if (det > best_chain) {
-                if (best_chain > second_chain) { second_chain = best_chain; memcpy(second, best, nv); }
+                if (best_chain > second_chain) { second_chain = best_chain; memcpy(runner_up, best, nv); }
                 best_chain = det; memcpy(best, val, nv);
             } else if (det > second_chain) {
-                second_chain = det; memcpy(second, val, nv);
+                second_chain = det; memcpy(runner_up, val, nv);
             }
         }
         if (result_sat) break;
@@ -113,7 +118,7 @@ bool solver_init_goc2(Solver *s, const SolverConfig *cfg) {
                 break;
             }
             if (fallback_ready) {
-                memcpy(known, second, nv);
+                memcpy(known, fallback, nv);
                 fallback_ready = false;
                 first_round = false;
                 continue;
@@ -123,6 +128,7 @@ bool solver_init_goc2(Solver *s, const SolverConfig *cfg) {
         /* Preserve the first round's runner-up before continuing with plain GOC. */
         if (first_round) {
             fallback_ready = second_chain > 0;
+            if (fallback_ready) memcpy(fallback, runner_up, nv);
             first_round = false;
         }
         /* 5. adopt the longest chain, regenerate variants for the new unknowns */
@@ -131,6 +137,6 @@ bool solver_init_goc2(Solver *s, const SolverConfig *cfg) {
 
     for (size_t v = 0; v < nv; v++) as[v] = known[v] == 1;
     solver_set_assignment(s, as);
-    free(vars); free(order); free(known); free(val); free(best); free(as); free(second);
+    free(vars); free(order); free(known); free(val); free(best); free(as); free(fallback); free(runner_up);
     return true;
 }
