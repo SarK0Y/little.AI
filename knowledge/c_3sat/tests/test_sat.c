@@ -779,7 +779,22 @@ static void test_init_goc(void) {
     CHECK(solver_init_goc2(s, &cfg));
     CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
     solver_free(s);
+
+    cfg.init = INIT_GOC_3;
+    s = must_solver(&c, 1);
+    CHECK(solver_init_goc3(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
     cnf_free(&c);
+
+    /* goc.3 on an UNSAT formula must not claim SAT, and must not crash. */
+    Cnf u = must_parse("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n");
+    cfg.init = INIT_GOC_3; cfg.max_steps = 0; cfg.restarts = 0;
+    s = must_solver(&u, 1);
+    CHECK(solver_init_goc3(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) > 0);
+    solver_free(s);
+    cnf_free(&u);
 
     /* A small satisfiable case exercises the popularity + 2^m variant path. */
     Cnf d = must_parse("p cnf 4 4\n1 2 3 0\n-1 2 4 0\n1 -2 4 0\n-3 -4 2 0\n");

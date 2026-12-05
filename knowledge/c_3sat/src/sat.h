@@ -143,6 +143,7 @@ typedef enum {
     INIT_ACID_V,    /* Acid.3 split + b_j clause-average vote repair, unlimited maybe chain */
     INIT_GOC,       /* Gold/Good Chain: popularity-sorted 2^m variants + knots closure, see notes/goc.md */
     INIT_GOC_2,     /* GOC with one first-round runner-up restart */
+    INIT_GOC_3,     /* GOC trying every first-round chain, longest first (notes/goc.3.md) */
     INIT_PHASE,     /* pair literals into big vars, solve 2-SAT phases */
     INIT_SPREE,     /* split clauses to 2-SAT, collect sat vars */
     INIT_GLOWEST_SWCR, /* glowest conflict relaxation with frozen flips */
@@ -291,6 +292,7 @@ bool solver_init_acid4(Solver *s, const SolverConfig *cfg);
 bool solver_init_acidv(Solver *s, const SolverConfig *cfg);
 bool solver_init_goc(Solver *s, const SolverConfig *cfg);
 bool solver_init_goc2(Solver *s, const SolverConfig *cfg);
+bool solver_init_goc3(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_glowest_swcr(Solver *s, const SolverConfig *cfg);
 bool solver_init_phase(Solver *s, const SolverConfig *cfg);
 bool solver_init_spree(Solver *s, const SolverConfig *cfg);
