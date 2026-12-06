@@ -178,11 +178,12 @@ static ResultUnit opt_init(Cli *cli, const char *flag, const char *value) {
     else if (strcmp(value, "goc") == 0) cli->cfg.init = INIT_GOC;
     else if (strcmp(value, "goc.2") == 0) cli->cfg.init = INIT_GOC_2;
     else if (strcmp(value, "goc.3") == 0) cli->cfg.init = INIT_GOC_3;
+    else if (strcmp(value, "acidic.goc") == 0) cli->cfg.init = INIT_ACIDIC_GOC;
     else if (strcmp(value, "casino.glowest.swcr") == 0 || strcmp(value, "casino-glowest-swcr") == 0) cli->cfg.init = INIT_CASINO_GLOWEST_SWCR;
     else if (strcmp(value, "phase") == 0) cli->cfg.init = INIT_PHASE;
     else if (strcmp(value, "spree") == 0) cli->cfg.init = INIT_SPREE;
     else if (strcmp(value, "glowest.swcr") == 0 || strcmp(value, "glowest-swcr") == 0) cli->cfg.init = INIT_GLOWEST_SWCR;
-    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|acid|acid.2|acid.3|acid.4|acid.v|goc|goc.2|goc.3|casino.glowest.swcr|phase|spree|glowest.swcr)", flag, value);
+    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|acid|acid.2|acid.3|acid.4|acid.v|goc|goc.2|goc.3|acidic.goc|casino.glowest.swcr|phase|spree|glowest.swcr)", flag, value);
     return OK_UNIT(ResultUnit);
 }
 static ResultUnit opt_pre_cook(Cli *cli, const char *flag, const char *value) {
@@ -481,7 +482,7 @@ static void usage(void) {
         "                      [--init acid.3] (tail table, partial dissolver, glowest.swcr, vote-driven maybe DFS)\n"
         "                      [--init acid.4] (acid.3 with the two most popular vars branched: four main tables)\n"
         "                      [--init acid.v] (acid.3 split + b_j clause-average vote repair, unlimited maybe chain)\n"
-        "                      [--init goc|goc.2|goc.3] (Gold/Good Chain; goc.2 retries with the 2nd-longest first-round chain; goc.3 tries every first-round chain, longest first)\n"
+        "                      [--init goc|goc.2|goc.3|acidic.goc] (Gold/Good Chain; acidic.goc = goc.3 + acid.3 dissolver per variant; goc.2 retries with the 2nd-longest first-round chain; goc.3 tries every first-round chain, longest first)\n"
         "                      [--init glowest.swcr] (glowest with conflict relaxation: flip+freeze rogue vars)\n"
         "                      [--init casino.glowest.swcr -warm-up M -pick S] (casino, then glowest.swcr on reduced CNF)\n"
         "                      [-timeout-n-rerun MS] [-attempts N|-try N] (re-init after MS, N tries, 0=off)\n"

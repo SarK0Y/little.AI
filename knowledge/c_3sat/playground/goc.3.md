@@ -137,14 +137,6 @@ AIM `yes1` = unique solution, so exactly one of the round-1 variants is right; i
 
 Only 2/25 fallback chains were consistent: 100-6_0-yes1-4 (rescued) and 200-2_0-yes1-2 (consistent, but went wrong again in round 2 of the fallback branch).
 
-| instance (m=10) | result    | time |
-| --------------- | --------- | ---- |
-| 200-1_6-yes1-4  | SAT       | 5.0s |
-| 200-3_4-yes1-3  | SAT       | 3.8s |
-| 200-3_4-yes1-4  | SAT       | 1.7s |
-| 200-2_0-yes1-3  | UNKNOWN   | 31s  |
-| 200-2_0-yes1-4  | timed out | >50s |
-
 ## 6. The fix: goc.3 (src/goc.3.c)
 
 Round 1 keeps every non-dead chain as (combo, chain length), sorts longest-first (tie: combo id), and continues each with plain GOC (rounds 2+) until one ends SAT. If none does, output = plain GOC's final state. Memory: O(2^m) pairs, chains re-derived on demand.
@@ -167,3 +159,124 @@ goc.3 m=8 unsolved: 200-1_6-yes1-4, 200-2_0-yes1-3, 200-2_0-yes1-4, 200-3_4-yes1
 - goc.4: try-all-chains backtracking at every round (DFS), node-capped; exhaustion would prove UNSAT (the `-no-` instances).
 - Re-test round-1 selection criteria other than raw chain length.
 - Portfolio: goc.3 then knots on the residual 200-var instances.
+
+## 10. Acidic GOC (src/acidic.goc.c): goc.3 + acid.3 dissolver
+
+Design: each variant goes closure -> dissolve (acid.3 helpers reused verbatim: unit propagation + resolution `(x v A)(-x v A) => A`, parents killed, equivalence-preserving) -> closure, to a fixpoint (max 4 iterations); `complete` (reduced formula empty) -> fill unknowns with false and verify. Candidates and continuation as in goc.3. Optional `-DAG_REDUCED_ORDER=1`: rank next round's top-m variables by occurrences in the reduced formula.
+
+### SAT of 48 satisfiable, init-only (independently verified, 0 bad, 0 false SAT)
+
+| m | goc.3 | acidic.goc, original ordering (default) | acidic.goc, reduced ordering |
+|--:|--:|--:|--:|
+| 2 | 24 | **25** (gains 100-1_6-yes1-1, loses none) | 15 (gains 2, loses 11) |
+| 4 | 30 | 30 (gains none, loses none) | 26 (gains 2, loses 6) |
+
+Time (m=2 / m=4): goc.3 0.4s / 1.3s over 72 instances; reduced ordering 7.6s / 31.6s over 72; original ordering 3.2s / 15.9s over the 48 satisfiable only. Slowdown roughly 8-12x for the default variant.
+Ablation reading: reduced ordering is what causes the losses (different top-m sets, not a superset of goc.3); the dissolver alone never loses an instance goc.3 solves, so it is not unsound.
+
+### What the dissolver actually adds (tools/ag_probe.c, round 1, all 48 satisfiable instances)
+
+| m | variants | dead by closure | dead ONLY by dissolve | alive | alive with extra forced literals | unsound kills |
+|--:|--:|--:|--:|--:|--:|--:|
+| 4 | 768 | 336 | 16 | 416 | 21 | 0 |
+| 8 | 12288 | 8117 | 240 | 3931 | 451 | 0 |
+
+By size at m=8 (extra dead by dissolve / extra-forced survivors): n=50: 152 / 0; n=100: 6 / 138; n=200: 82 / 313. "Unsound kills" = a variant declared dead although an exact DPLL says it extends to a model.
+Single probes at m=6: aim-100-2_0-yes1-1 and aim-200-2_0-yes1-3: 0 dead by closure, 0 by dissolve, 0 extra forced.
+
+### The 5 residual goc.3 failures (m=8), 50s cap
+
+acidic.goc m=8: 200-1_6-yes1-4 UNKNOWN 17.0s; 200-2_0-yes1-3 timeout; 200-2_0-yes1-4 timeout; 200-3_4-yes1-3 UNKNOWN 11.6s; 200-3_4-yes1-4 UNKNOWN 31.5s. None solved.
+For comparison, goc.3 m=10 (50s cap): 200-1_6-yes1-4 SAT 5.0s; 200-3_4-yes1-3 SAT 3.8s; 200-3_4-yes1-4 SAT 1.7s; 200-2_0-yes1-3 UNKNOWN 31.2s; 200-2_0-yes1-4 timeout.
+
+### Conclusions
+
+- Dissolver is sound but nearly inert on AIM random 3-SAT: after ~8-10 assignments there are almost no clause pairs identical except the pivot literal, so resolution rarely fires; it only prunes where closure already nearly conflicts (small n).
+- No SAT gain over goc.3 at m=4, 8-12x cost. Raising m on goc.3 is the better lever.
+- Not tried: acid.3's vote-driven (warmup baddymove) value ordering for candidates; chain length is ~uninformative for ranking (section 5), votes might not be.
+- Not done: acidic.goc m=8 on all 48 (est. >10 min), m>=12.
+
+## 11. Can a wrong round-1 branch have fewer rogues than the correct one? (tools/goc_trace.c)
+
+Rogue = clause unsatisfied under the variant's chain. Two counts per non-dead round-1 variant: **partial** (clause has no true literal among known values) and **filled** (unknowns set false). "Correct" = the variant an exact DPLL says extends to the unique model. Instances = satisfiable ones where round 1 is not already SAT.
+
+| m | instances | filled: some wrong branch has FEWER rogues | filled: correct strictly fewest | filled: mean share of wrong branches beating correct | partial: some wrong fewer | partial: correct strictly fewest | partial: mean share beating |
+|--:|--:|--:|--:|--:|--:|--:|--:|
+| 4 | 30 | 22 | 3 | 0.31 | 24 | 4 | 0.36 |
+| 8 | 21 | 19 | 1 | 0.34 | 18 | 3 | 0.43 |
+| 12 | 12 | 11 | 0 | 0.27 | 12 | 0 | 0.41 |
+
+Reading: yes, wrong branches routinely have fewer rogues, so rogue count cannot prune or pick a branch. As an ordering signal, filled rogues is weakly informative (correct sits in the top ~30% on average vs ~48% for chain length, section 5); partial rogues tracks chain length and is no better. Single example: aim-200-2_0-yes1-3 m=4 has the correct branch strictly best on filled rogues (60, no ties) but 8 wrong branches beat it on partial rogues (correct 387).
+Caveat: m=12 covers only 12 instances (the rest were round-1 SAT or exceeded the 40s trace cap and were skipped, count not recorded).
+Side finding (aborted gray-block probe): default knots on all 72 AIM instances never calls mark_gray (0 gray blocks, every instance one pool, 50/72 loop until a 300k-iteration cap).
+
+### 11b. Correction: rogues vs unset clauses (same tracer, m=4 / 8 / 12; 30 / 21 / 12 instances)
+
+Section 11's "partial" and "filled" counts conflated falsified clauses with unset ones (and "filled" with an arbitrary unknown=false fill). Split per variant by clause state under the chain:
+
+| class | wrong has fewer than correct (instances) | correct <= all wrong | mean share of wrong beating correct |
+|---|---|---|---|
+| falsified (all literals false) | 0/30, 0/21, 0/12 (all ties) | 30/30, 21/21, 12/12 | 0.00 / 0.00 / 0.00 |
+| unset, 1 open literal | 0/30, 0/21, 0/12 (all ties) | all | 0.00 / 0.00 / 0.00 |
+| unset, 2 open literals (residual binary) | 21/30, 18/21, 12/12 | 9/30, 3/21, 0/12 | 0.35 / 0.43 / 0.62 |
+| unset, 3 open literals (untouched ternary) | 23/30, 18/21, 12/12 | 7/30, 3/21, 0/12 | 0.32 / 0.41 / 0.40 |
+
+- True rogues (falsified clauses) are 0 for every variant that survives closure, correct or wrong: closure kills a variant at the first falsified clause. A rogue count therefore cannot discriminate branches; wrong branches show no rogue yet.
+- Unset-ternary count tracks chain length; unset-binary count is ~chance (worse at m=12).
+- **Section 11's conclusion that filled rogues is a weak useful ordering signal is withdrawn**: it is not reproduced by the clean breakdown. Likely a fill artifact (unknown=false), cause not investigated.
+- Single example aim-200-2_0-yes1-3 m=4: falsified 0, unit 0 for all 16 variants; binary residual correct 13 (nothing fewer, 7 ties); ternary 374 (8 wrong fewer).
+
+### 11c. Pure rogues only (falsified clauses of a COMPLETE assignment), at each branch's end state
+
+Method (tools/goc_trace.c `final`): for every non-dead round-1 candidate, continue plain GOC (rounds 2+); take the assignment it ends with, unknowns set false (what the solver would output); pure rogues = clauses with every literal false. Unset clauses are not counted. Correct = the candidate DPLL says extends to the unique model. Instances: satisfiable, round 1 not already SAT.
+
+| m | instances | correct branch ends SAT | correct branch ends STUCK | wrong branches that reach SAT | STUCK: wrong has fewer pure rogues | STUCK: correct <= all wrong | mean share of wrong beating correct |
+|--:|--:|--:|--:|--:|--:|--:|--:|
+| 4 | 30 | 12 | 18 | 0 | 13/18 | 5/18 (strictly fewest 1) | 0.31 |
+| 8 | 21 | 16 | 5 | 0 | 5/5 | 0/5 | 0.32 |
+
+(consistency: m=4 SAT total 30 = 18 round-1 + 12; m=8 total 43 = 27 + 16.)
+Correct-branch rogues / best wrong-branch rogues, m=4 (STUCK cases): 100-2_0-yes1-1 9/8, 100-2_0-yes1-2 21/13, 100-2_0-yes1-3 24/18, 100-2_0-yes1-4 24/15, 200-1_6-yes1-3 20/18, 200-1_6-yes1-4 24/26, 200-2_0-yes1-1 42/30, 200-2_0-yes1-2 14/14, 200-2_0-yes1-3 36/30, 200-2_0-yes1-4 39/39, 200-3_4-yes1-1 70/66, 200-3_4-yes1-2 82/66, 200-3_4-yes1-3 82/67, 200-3_4-yes1-4 86/72, 200-6_0-yes1-1 143/135, 200-6_0-yes1-2 142/142, 200-6_0-yes1-3 141/135, 200-6_0-yes1-4 134/134.
+m=8 (STUCK cases): 200-1_6-yes1-4 17/16, 200-2_0-yes1-3 34/20, 200-2_0-yes1-4 38/8, 200-3_4-yes1-3 82/58, 200-3_4-yes1-4 80/68.
+
+Reading: rogues cannot identify the correct branch (a winning branch has 0, so it is only "fewest" when already won). Wrong branches regularly end with fewer rogues than a stuck correct branch, so a least-rogue stuck branch is a better fallback starting assignment than goc.3's current "longest candidate's state". Not yet tested for effect on final solve rate.
+
+### 11d. Why a correct start can end with MORE rogues (tools/goc_trace.c `branches`, true model from exact DPLL)
+
+Per branch end state: known = assigned vars, mistakes = known vars whose value differs from the unique model, rogues = pure rogues (unknowns filled false).
+
+| m | instances | stuck branches: mean Spearman(rogues, #known) | mean Spearman(rogues, #mistakes) | correct branch stuck in | wrong values among its known vars | same, wrong branches | share of wrong branches with fewer mistakes than correct |
+|--:|--:|--:|--:|--:|--:|--:|--:|
+| 4 | 30 | -0.61 | -0.37 | 18 | 36% | 52% | 0.33 |
+| 8 | 21 | -0.73 | -0.44 | 5 | 31% | 53% | 0.40 |
+
+- Good start does mean less wrongdoing by RATE (36% / 31% vs 52% / 53%, near coin-flip for wrong branches; the correct round-1 chain is all-right and dilutes its own rate).
+- But the correct branch ends stuck because round 2 adopted a wrong chain; implications of a wrong assumption are not forced by the formula, so they are mostly wrong.
+- Rogue count is dominated by depth (fewer unknowns filled with false), not by correctness; it correlates negatively with mistakes. A deeper wrong branch can beat a shallower correct one.
+- Example aim-200-2_0-yes1-3 m=4 (16 branches): correct branch known 88, mistakes 66, rogues 36; deepest branch known 112, mistakes 57, rogues 30. (Outlier vs the 36% mean for the correct branch.)
+- Consequence for 11c: "least-rogue stuck branch" = deepest branch; still a plausible local-search start (fewer falsified clauses) but NOT evidence of being closer to the model. Untested.
+
+## 11e. Round 1 only (no continuation) — supersedes the withdrawal in 11b
+
+Per non-dead round-1 variant (tools/goc_trace.c `round`): known = chain length, mistakes = known values differing from the unique model (exact DPLL), rogues = pure rogues with unknowns filled false. Unique solutions are balanced (mean 0.49 true, range 0.40-0.58 over 30 instances), so the false-fill gives no free agreement.
+
+Wrong branches: mean mistakes 3.0 / 5.9 / 8.8 (m=4/8/12), always >= 1 by definition. Correct branch: 0 mistakes.
+
+| m | instances | wrong branches beating correct on rogues, depth uncontrolled | same-length wrong branches | wrong fewer | tie | correct fewer |
+|--:|--:|--:|--:|--:|--:|--:|
+| 4 | 29 | 106/349 (0.30) | 146 in 23 inst | 43 | 34 | 69 |
+| 8 | 20 | 1501/3722 (0.40) | 806 in 17 inst | 259 | 110 | 437 |
+| 12 | 12 | 4158/19716 (0.21) | 2038 in 12 inst | 247 | 166 | 1625 |
+
+Expected fraction of WRONG candidates tried before the correct one (ties split):
+
+| m | chain length (goc.3 now) | rogues asc | rogues asc, tie -> longer |
+|--:|--:|--:|--:|
+| 4 | 0.50 | 0.42 | 0.43 |
+| 8 | 0.50 | 0.43 | 0.44 |
+| 12 | 0.42 | 0.32 | 0.34 |
+
+- Round-1 depth confound confirmed as the culprit in 11c/11d: end states include the round-2 mistake and depth-driven fill effects; at round 1 with equal chain length the correct branch wins on rogues in 47% / 54% / 80% of comparisons (m=4/8/12).
+- Mechanism (likely, not isolated): each wrong value satisfies fewer clauses than the true value. Unset-class counts (11b) carry no signal, which is why 11b looked like "no signal"; its "fill artifact" explanation was never tested and is now rejected.
+- Still unusable as a filter/pruner: in nearly every instance some wrong branch has fewer rogues than the correct one. Usable only as an ordering: ~15-25% fewer candidates tried on average. Orderings only; results unchanged.
+- Not done: wiring the rogue ordering into goc.3 and timing it; m>=16.

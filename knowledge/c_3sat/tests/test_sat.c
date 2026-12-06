@@ -796,6 +796,21 @@ static void test_init_goc(void) {
     solver_free(s);
     cnf_free(&u);
 
+    /* acidic.goc: satisfiable formula gets a model; UNSAT formula never claims SAT. */
+    Cnf ag = must_parse("p cnf 3 3\n1 2 0\n-1 3 0\n-2 -3 0\n");
+    cfg.init = INIT_ACIDIC_GOC;
+    s = must_solver(&ag, 1);
+    CHECK(solver_init_acidic_goc(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&ag, solver_assignment(s), ag.n_vars));
+    solver_free(s);
+    cnf_free(&ag);
+    Cnf au = must_parse("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n");
+    s = must_solver(&au, 1);
+    CHECK(solver_init_acidic_goc(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) > 0);
+    solver_free(s);
+    cnf_free(&au);
+
     /* A small satisfiable case exercises the popularity + 2^m variant path. */
     Cnf d = must_parse("p cnf 4 4\n1 2 3 0\n-1 2 4 0\n1 -2 4 0\n-3 -4 2 0\n");
     cfg.max_steps = 2000;
