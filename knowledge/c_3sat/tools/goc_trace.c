@@ -165,6 +165,62 @@ static void round1_mode(void){
     }
     free(val);free(sol);free(none);
 }
+
+/* follow the CORRECT path round by round; per round compare the correct candidate with the wrong ones */
+static void path_mode(void){
+    int8_t*known=malloc(NV),*val=malloc(NV),*sol=malloc(NV),*nxt=malloc(NV),*none=malloc(NV); memset(none,-1,NV);
+    if(!dpll_sol(none,sol)){ printf("  NOSOL\n"); return; }
+    memset(known,-1,NV);
+    size_t*occ=calloc(NV,sizeof*occ); size_t*order=malloc(NV*sizeof*order);
+    for(size_t ci=0;ci<C->n_clauses;ci++){const Lit*cl=cnf_clause(C,ci);size_t n=cnf_clause_len(C,ci);for(size_t k=0;k<n;k++)occ[cl[k].var]++;}
+    GV*gv=malloc(NV*sizeof*gv);
+    for(int round=1;round<=40;round++){
+        for(size_t v=0;v<NV;v++){gv[v].v=v;gv[v].occ=occ[v];} qsort(gv,NV,sizeof*gv,cmp);
+        size_t nu=0; for(size_t i=0;i<NV;i++) if(known[gv[i].v]<0) order[nu++]=gv[i].v;
+        if(!nu) break; size_t take=nu<M?nu:M; int have=0; size_t crog=0,cknown=0,cmist=0; int nw=0,less=0,tie=0,sameN=0,sameLess=0,sameTie=0; double exc=0; int sat=0;
+        /* pass 1: locate correct */
+        size_t ccombo=(size_t)-1;
+        for(size_t combo=0;combo<((size_t)1<<take)&&!sat;combo++){
+            memcpy(val,known,NV); for(size_t i=0;i<take;i++)val[order[i]]=(combo>>i)&1u;
+            if(solver_2sat_closure(C,NV,val)<=0) continue;
+            if(allsat(val)){sat=1;break;}
+            if(ext_dpll(val)){ ccombo=combo; have=1; crog=pure_rogues(val); cknown=0; cmist=0; for(size_t v=0;v<NV;v++) if(val[v]>=0){cknown++; if(val[v]!=sol[v])cmist++;} memcpy(nxt,val,NV);} }
+        if(sat){ printf("  P round=%d SAT\n",round); break; }
+        if(!have){ printf("  P round=%d NOCORRECT\n",round); break; }
+        for(size_t combo=0;combo<((size_t)1<<take);combo++){
+            if(combo==ccombo) continue;
+            memcpy(val,known,NV); for(size_t i=0;i<take;i++)val[order[i]]=(combo>>i)&1u;
+            if(solver_2sat_closure(C,NV,val)<=0) continue;
+            if(allsat(val)) continue;
+            size_t rg=pure_rogues(val), kn=0; for(size_t v=0;v<NV;v++) kn+=val[v]>=0;
+            nw++; exc+=(double)rg-(double)crog; if(rg<crog)less++; else if(rg==crog)tie++;
+            if(kn==cknown){ sameN++; if(rg<crog)sameLess++; else if(rg==crog)sameTie++; }
+        }
+        printf("  P round=%d cand=%d correct_known=%zu correct_mist=%zu correct_rog=%zu wrong=%d wrong_fewer=%d wrong_tie=%d mean_excess=%.2f same_len=%d same_fewer=%d same_tie=%d\n",
+            round,nw+1,cknown,cmist,crog,nw,less,tie,nw?exc/nw:0.0,sameN,sameLess,sameTie);
+        memcpy(known,nxt,NV);
+    }
+    free(known);free(val);free(sol);free(nxt);free(none);free(occ);free(order);free(gv);
+}
+
+/* lookahead: advance every round-1 branch t more plain-GOC rounds; report rogues/known at each t */
+static void look_mode(void){
+    size_t take=M<NV?M:NV; int8_t*val=malloc(NV),*k=malloc(NV); Round R={malloc(NV),malloc(NV)};
+    for(size_t combo=0;combo<((size_t)1<<take);combo++){
+        memset(val,-1,NV); for(size_t i=0;i<take;i++)val[G_ORD[i]]=(combo>>i)&1u;
+        if(solver_2sat_closure(C,NV,val)<=0) continue;
+        if(allsat(val)) continue;
+        int ext=ext_dpll(val); memcpy(k,val,NV);
+        printf("  L ext=%d",ext); int state=0; /* 0 alive, 1 stuck, 2 sat */
+        for(int tt=0;tt<=4;tt++){
+            if(tt>0 && state==0){ do_round(k,&R,0); if(R.sat){ memcpy(k,R.best,NV); state=2; } else if(R.bc==0) state=1; else memcpy(k,R.best,NV); }
+            size_t kn=0; for(size_t v=0;v<NV;v++) kn+=k[v]>=0;
+            if(state==1) printf(" t%d=X",tt); else printf(" t%d=%zu/%zu",tt,state==2?0:pure_rogues(k),kn);
+        }
+        printf("\n");
+    }
+    free(val);free(k);
+}
 int main(int argc,char**argv){
     ResultCnf rc=cnf_from_dimacs_file(argv[1]); if(!rc.ok){fprintf(stderr,"parse\n");return 1;}
     C=&rc.val; NV=C->n_vars; M=atoi(argv[2]);
@@ -183,5 +239,5 @@ int main(int argc,char**argv){
     if(!out && fbready){ memcpy(known,fb,NV); int bad2,r2; out2=run_plain(known,2,&bad2,&r2);
         printf(" | fallback_ext=%d goc2=%s fb_bad_round=%d",fb_ext,out2?"SAT":"FAIL",fb_ext?bad2:1);}
     else if(!out) printf(" | no_fallback goc2=FAIL");
-    printf("\n"); if(argc>3){ if(argv[3][0]=='f') final_mode(); else if(argv[3][0]=='b') branches_mode(); else if(argv[3][0]=='r') round1_mode(); else deep(known0); } return 0;
+    printf("\n"); if(argc>3){ if(argv[3][0]=='f') final_mode(); else if(argv[3][0]=='b') branches_mode(); else if(argv[3][0]=='r') round1_mode(); else if(argv[3][0]=='p') path_mode(); else if(argv[3][0]=='l') look_mode(); else deep(known0); } return 0;
 }

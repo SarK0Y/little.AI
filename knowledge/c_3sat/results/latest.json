@@ -1,0 +1,8 @@
+{
+  "status": "SAT",
+  "variables": 50,
+  "clauses": 79,
+  "steps": 0,
+  "restart": 0,
+  "assignment": [false, true, true, true, false, true, true, true, true, true, true, true, false, true, false, false, false, false, true, false, false, false, true, false, true, true, true, false, true, true, true, false, true, true, true, true, false, true, true, true, true, true, false, true, false, true, false, true, false, true]
+}

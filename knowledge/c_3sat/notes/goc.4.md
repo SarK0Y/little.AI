@@ -1,25 +1,30 @@
-# Gold/Good Chain (goc.4.c)
+# GOC.4 (src/goc.4.c) — implementation of notes/goc.4.spec.md
 
-1. Set all vars randomly.  
-2. Take var x randomly & make two branches to compute where, for 1st branch, x \= 0 &, for 2nd one, x \= 1\.  
-3. Reduce CNF for each branch.  
-4. Verify() the result, then SAT or return Dead\_Branch or Grow\_Branch\_Further.  
-5. If Grow\_Branch\_Further, goto \#2.  
-6. If all branches get Dead\_Branch, return UNSAT or Timeout or Out-of-Memory.
+Replaces the earlier goc.3-ladder version of goc.4.
 
-# Verify().
+How the spec's terms are implemented:
+- Set all vars randomly: random base assignment (seeded from the solver seed).
+- Take var x randomly, two branches x=0 then x=1: random static variable order; the first
+  unhit variable is branched. `-DG4_FOCUS=1` instead takes a random unhit variable of a random
+  rogue clause (still complete; off by default to stay literal).
+- Hit: the variable is fixed (by a branch or by a reduction) -> counted on every clause holding it.
+- Rogue: clause false under (base + hits). Tracked incrementally (ntrue per clause, rogue set).
+- Reduction: all hits but one, every hit making its literal false -> the last literal is forced true.
+  (3-SAT: two hits both false.)
+- Verify: all variables of a clause hit and clause still false -> Dead_Branch (sound: a model
+  satisfies every clause); no rogue clause -> SAT; else Grow_Branch_Further.
+- All branches dead -> UNSAT; work budget (G4_BUDGET = 5e7 clause visits) spent -> Timeout and the
+  fewest-rogue assignment seen is handed to local search.
+- Clauses are normalised first (duplicate literals merged, tautologies dropped); unit clauses are
+  reducible with zero hits; an empty clause is UNSAT.
 
-1. # If at least one clause has gotten three hits & has remained the rogue \- return Dead\_Branch.
+Restarts: the DFS is restarted from a fresh random base/order with Luby-scheduled slices
+(unit G4_SLICE0 = 1e4 clause visits, grow <= 0 selects Luby; grow > 1 geometric; grow == 1 fixed slice,
+which is NOT complete). Slices grow without bound, so UNSAT proofs stay complete. Memory is flat
+(one frame per variable; the structures are built once and only reset on restart).
 
-2. If all clauses SAT \- return SAT.  
-3. Otherwise return Grow\_Branch\_Further.
+Interface: solver_init_goc4 returns -1 OOM, 0 UNSAT proven (solver reports SOLVE_UNSAT), 1 assignment set.
 
-#  Definitions.
-
-- “Hit” means that flipped var belongs to a given clause.  
-- “Rogue” means clause \== false.  
-- “Reduction” \- clause can be reduced, iff it gets two hits & every hit sets 0\.
-
-# Core Conception.
-
-Good steps cannot break a clause three times in a row for 3sat.
+Measured on AIM (playground/goc.3.md sections 14-15): sound and complete, exponential without
+restarts; with Luby restarts 31/48 satisfiable (25 without), 6/24 UNSAT proofs. Random branching with unit
+propagation only has no pruning beyond the 3-hit rule.

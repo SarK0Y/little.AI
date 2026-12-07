@@ -1,7 +1,7 @@
 CC      ?= gcc
 CFLAGS  ?= -std=gnu11 -O2 -Wall -Wextra -pthread
 BUILD   := build
-SRC     := src/sat.c src/groups.c src/knots.c src/north.c src/m_plus.c src/dissolver.c src/pad.c src/pad_glowest.c src/casino.c src/casino.glowest.swcr.c src/acid.c src/acid.2.c src/acid.3.c src/acid.4.c src/acid.v.c src/goc.c src/goc.2.c src/goc.3.c src/acidic.goc.c src/mademoiselle_entropia.c src/phase.c src/spree.c src/glowest.swcr.c
+SRC     := src/sat.c src/groups.c src/knots.c src/north.c src/m_plus.c src/dissolver.c src/pad.c src/pad_glowest.c src/casino.c src/casino.glowest.swcr.c src/acid.c src/acid.2.c src/acid.3.c src/acid.4.c src/acid.v.c src/goc.c src/goc.2.c src/goc.3.c src/goc.4.c src/acidic.goc.c src/mademoiselle_entropia.c src/phase.c src/spree.c src/glowest.swcr.c
 
 .PHONY: build test bench bench-rarest probe clean
 

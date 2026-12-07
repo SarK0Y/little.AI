@@ -811,6 +811,42 @@ static void test_init_goc(void) {
     solver_free(s);
     cnf_free(&au);
 
+    /* goc.4 (branching): returns 1 with a model, 0 when every branch is dead (UNSAT proven). */
+    cfg.init = INIT_GOC_4; cfg.seed = 7;
+    Cnf g4 = must_parse("p cnf 3 3\n1 2 0\n-1 3 0\n-2 -3 0\n");
+    s = must_solver(&g4, 1);
+    CHECK(solver_init_goc4(s, &cfg) == 1);
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&g4, solver_assignment(s), g4.n_vars));
+    solver_free(s);
+    cnf_free(&g4);
+    Cnf g4u = must_parse("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n");
+    s = must_solver(&g4u, 1);
+    CHECK(solver_init_goc4(s, &cfg) == 0);
+    solver_free(s);
+    cnf_free(&g4u);
+    /* tautology, duplicate literals and a unit clause (forces reduction) */
+    Cnf g4n = must_parse("p cnf 3 4\n1 -1 2 0\n2 2 3 0\n-2 0\n1 3 0\n");
+    s = must_solver(&g4n, 1);
+    CHECK(solver_init_goc4(s, &cfg) == 1);
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&g4n, solver_assignment(s), g4n.n_vars));
+    solver_free(s);
+    cnf_free(&g4n);
+    Cnf g4c = must_parse("p cnf 1 2\n1 0\n-1 0\n");           /* contradictory units */
+    s = must_solver(&g4c, 1);
+    CHECK(solver_init_goc4(s, &cfg) == 0);
+    solver_free(s);
+    cnf_free(&g4c);
+    /* every seed: SAT formula always solved, UNSAT formula always refuted */
+    for (uint64_t sd = 1; sd <= 25; sd++) {
+        cfg.seed = sd;
+        Cnf f = must_parse("p cnf 4 6\n1 2 3 0\n-1 -2 0\n-2 -3 0\n-1 -3 0\n4 1 0\n-4 2 0\n");
+        s = must_solver(&f, sd);
+        int r = solver_init_goc4(s, &cfg);
+        CHECK(r == 1 && solver_unsatisfied_count(s) == 0);
+        solver_free(s);
+        cnf_free(&f);
+    }
+
     /* A small satisfiable case exercises the popularity + 2^m variant path. */
     Cnf d = must_parse("p cnf 4 4\n1 2 3 0\n-1 2 4 0\n1 -2 4 0\n-3 -4 2 0\n");
     cfg.max_steps = 2000;
