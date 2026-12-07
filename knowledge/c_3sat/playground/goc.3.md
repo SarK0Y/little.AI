@@ -368,3 +368,40 @@ Decisions ~= conflicts in every run: almost every decision dies at once, i.e. th
 - Not competitive with goc.3's 43/48 init-only on satisfiable instances (29/48), and it cannot finish n>=100 unsatisfiable ones within 5e7 visits.
 - Old goc.4 (ladder/rogue ordering/fallback) is gone from src; its results remain in sections 12-13 for reference.
 - Unit tests: 184,161 checks, 0 failures (goc.4 cases: SAT model, UNSAT refuted, tautology/duplicates/unit, contradictory units, 25 seeds).
+
+## 15. goc.4 with restarts (random base + order redrawn, Luby/geometric/fixed slices)
+
+Structures are built once; `g4_reset` redraws the base assignment and `g4_run` the variable order. Total work budget fixed at 5e7 clause visits per instance; probe = tools/goc4_probe.c (args: budget seed slice0 grow; grow = 0 means Luby, 1 = fixed slice). Solved counts of the 48 satisfiable instances, per seed; UNSAT proofs of the 24 unsatisfiable instances (seed 1 only).
+
+| schedule | SAT per seed | mean SAT | UNSAT proven | complete? |
+|---|---|--:|--:|---|
+| no restarts | 25, 25, 27, 24 | 25.3 | 6 | yes |
+| geometric x2 from 1e5 | 25, 27 | 26.0 | - | yes |
+| geometric x2 from 1e6 | 25, 31, 24, 25 | 26.3 | - | yes |
+| geometric x2 from 5e6 | 26, 28 | 27.0 | - | yes |
+| geometric x1.5 from 1e6 | 26, 29 | 27.5 | - | yes |
+| geometric x1.3 from 3e5 | 27, 27 | 27.0 | - | yes |
+| geometric x1.1 from 3e5 | 27, 25, 29, 29 | 27.5 | - | yes |
+| geometric x1.1 from 1e4 | 26, 28, 24 | 26.0 | 7 | yes |
+| geometric x1.2 from 1e4 | 27, 26, 31 | 28.0 | 5 | yes |
+| fixed 1e6 | 28, 27 | 27.5 | - | no |
+| fixed 3e5 | 30, 29, 29, 29 | 29.3 | - | no |
+| fixed 1e5 | 31, 33, 32, 32 | 32.0 | - | no |
+| fixed 5e4 | 34, 33, 32 | 33.0 | - | no |
+| fixed 3e4 | 35, 32, 34 | 33.7 | - | no |
+| fixed 1e4 | 33, 34, 35 | 34.0 | 3 | no |
+| **Luby, unit 1e4 (default)** | 32, 30, 33 | **31.7** | **6** | yes |
+| Luby, unit 3e4 | 30, 30, 29 | 29.7 | 6 | yes |
+
+Seed noise is about +-2 solves, so differences under ~2 are not meaningful. Heavy-tailed cost: many short runs beat one long run (fixed slices 1e4-5e4 plateau at 33-34), but a fixed slice cannot refute a tree bigger than itself (UNSAT proofs fall from 6 to 3). Luby keeps the short runs and unbounded growth, so it keeps all 6 proofs.
+Luby sequence verified: 1 1 2 1 1 2 4 1 1 2 1 1 2 4 8 1 1 2 1 1 2 4 1 1 2 1 1 2 4 8 16.
+
+### End-to-end, shipped default (Luby, unit 1e4, total 5e7 visits), `--init goc.4 --steps 0 --restarts 0`, default seed, SAT verified independently
+
+| set | SAT | UNSAT proven | UNKNOWN | invalid | wrong verdicts |
+|---|--:|--:|--:|--:|--:|
+| 48 satisfiable | 31 | 0 | 17 | 0 | 0 |
+| 24 unsatisfiable | 0 | 6 | 18 | - | 0 |
+
+By size: n=50 sat 16/16, n=50 unsat 6 proven of 8; n=100 sat 12/16, unsat 0/8; n=200 sat 3/16, unsat 0/8. (Without restarts: n=100 sat 9/16, n=200 sat 4/16, 29 SAT and 5 UNSAT in total.) Total 14.2s for 72 runs, worst 0.69s. Unit suite: 184,161 checks, 0 failures. Memory flat (8 MB peak at 13M decisions).
+Still below goc.3's 43/48 init-only on satisfiable instances; n=200 remains out of reach for random-order branching.

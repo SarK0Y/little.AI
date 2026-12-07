@@ -18,8 +18,13 @@ How the spec's terms are implemented:
 - Clauses are normalised first (duplicate literals merged, tautologies dropped); unit clauses are
   reducible with zero hits; an empty clause is UNSAT.
 
+Restarts: the DFS is restarted from a fresh random base/order with Luby-scheduled slices
+(unit G4_SLICE0 = 1e4 clause visits, grow <= 0 selects Luby; grow > 1 geometric; grow == 1 fixed slice,
+which is NOT complete). Slices grow without bound, so UNSAT proofs stay complete. Memory is flat
+(one frame per variable; the structures are built once and only reset on restart).
+
 Interface: solver_init_goc4 returns -1 OOM, 0 UNSAT proven (solver reports SOLVE_UNSAT), 1 assignment set.
 
-Measured on AIM (playground/goc.3.md section 14): sound and complete but exponential. n=50 fully
-solved; about half of n=100 satisfiable; almost nothing at n=200. Random branching with unit
+Measured on AIM (playground/goc.3.md sections 14-15): sound and complete, exponential without
+restarts; with Luby restarts 31/48 satisfiable (25 without), 6/24 UNSAT proofs. Random branching with unit
 propagation only has no pruning beyond the 3-hit rule.
