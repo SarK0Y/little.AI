@@ -280,3 +280,91 @@ Expected fraction of WRONG candidates tried before the correct one (ties split):
 - Mechanism (likely, not isolated): each wrong value satisfies fewer clauses than the true value. Unset-class counts (11b) carry no signal, which is why 11b looked like "no signal"; its "fill artifact" explanation was never tested and is now rejected.
 - Still unusable as a filter/pruner: in nearly every instance some wrong branch has fewer rogues than the correct one. Usable only as an ordering: ~15-25% fewer candidates tried on average. Orderings only; results unchanged.
 - Not done: wiring the rogue ordering into goc.3 and timing it; m>=16.
+
+## 12. Does the rogue gap grow with each round? (tools/goc_trace.c `path`, `look`)
+
+Tested two readings of "gap grows with each next round". Neither is confirmed.
+
+**(a) Round by round on the CORRECT path** (compare the correct candidate with the wrong ones at each round; expected share of wrong candidates tried before the correct one if ordered by fewest rogues, ties split):
+
+| m | round 1 | round 2 | round 3 | round 4 |
+|--:|--:|--:|--:|--:|
+| 4 | 0.42 (n=29) | 0.49 (n=20) | 0.35 (n=11) | 0.58 (n=5) |
+| 8 | 0.43 (n=20) | 0.42 (n=6) | - | - |
+
+Flat. Mean rogue excess of wrong candidates over the correct one (m=4): 1.65, 0.62, 0.93, -0.48 (shrinks).
+
+**(b) Lookahead**: advance every round-1 branch t more plain-GOC rounds, compare rogues among branches still alive (correct branch already SAT excluded, since 0 rogues is trivial):
+
+| m | t=0 | t=1 | t=2 | t=3 | t=4 |
+|--:|--:|--:|--:|--:|--:|
+| 4 | 0.42 (n=29) | 0.47 (n=20) | 0.53 (n=15) | 0.51 (n=10) | 0.43 (n=5) |
+| 8 | 0.43 (n=20) | 0.28 (n=6) | 0.07 (n=2) | 0.07 (n=2) | - |
+
+m=4 flat; m=8 falls but rests on 6 then 2 instances (by t=1 the correct branch is usually SAT: 15 of 21). Not enough to claim a growing gap. Including SAT-reaching correct branches inflates it (0.43 -> 0.09 -> 0.01), a trivial effect. No lookahead gear was built.
+
+## 13. [SUPERSEDED — goc.4.c was overridden by the spec in section 14] old goc.4: ladder + rogue-ordered candidates + least-rogue fallback
+
+Init-only, all 72 instances, every SAT independently verified (0 bad, 0 false SAT):
+
+| | SAT of 48 | worst | total | unsolved |
+|---|--:|--:|--:|---|
+| goc.3 m=8 | 43 | 7.45s | 78.9s | 200-1_6-yes1-4, 200-2_0-yes1-3, 200-2_0-yes1-4, 200-3_4-yes1-3, 200-3_4-yes1-4 |
+| goc.4 cap 8 | 43 | 6.85s | 68.6s | same five (no gains, no losses) |
+
+Cap 10 on the five (50s limit): goc.4: 200-1_6-yes1-4 SAT 5.0s; 200-2_0-yes1-3 UNKNOWN 37.4s; 200-2_0-yes1-4 timeout; 200-3_4-yes1-3 SAT 10.7s; 200-3_4-yes1-4 SAT 25.9s. goc.3 m=10: 5.0s / UNKNOWN 31.2s / timeout / 3.8s / 1.7s. The ladder pays for the failed lower levels (and the rogue order may rank the correct branch later than longest-first did in those cases).
+
+Fallback assignment (unsatisfied clauses in the output assignment, init-only m=8, unsolved instances):
+
+| set | goc.3 mean | goc.4 mean | goc.4 better / equal / worse |
+|---|--:|--:|--:|
+| 24 unsatisfiable | 15.9 | 4.4 | 22 / 2 / 0 |
+| 5 satisfiable, unsolved | 56.4 | 34.0 | 5 / 0 / 0 |
+
+Per instance (goc.3 -> goc.4): 200-1_6-yes1-4 28->16, 200-2_0-yes1-3 54->20, 200-2_0-yes1-4 38->8, 200-3_4-yes1-3 81->58, 200-3_4-yes1-4 81->68. This is partly by construction (minimum over all branches).
+
+Full solver with default local search on the five (init m=8, 40s limit): outcomes and step counts identical for goc.3 and goc.4 (SAT at 128,589 and 102,073 steps for 200-3_4-yes1-3/4, the other three UNKNOWN after 2.1M steps). Cause: those SAT results come from restart 1, and restarts after 0 do not use the goc init. So no measurable benefit of the better fallback start on these five; restart 0 failed from both starts.
+
+Unit tests: 184,134 checks, 0 failures (goc.4 cases added: SAT model; UNSAT formula returns an assignment with exactly 1 unsatisfied clause).
+
+## 14. goc.4 rewritten from notes/goc.4.spec.md (src/goc.4.c overridden)
+
+Algorithm (details and term mapping in notes/goc.4.md): random base assignment; branch on a variable (x=0, then x=1; random static order); a *hit* = variable fixed; reduction = all-but-one hit and all hits false -> last literal forced; Verify: all vars of a clause hit and clause still false -> Dead_Branch, no rogue clause -> SAT, else grow; all branches dead -> UNSAT; work budget (5e7 clause visits) spent -> Timeout with the fewest-rogue assignment. Complete and sound by construction (a model satisfies every clause). Interface: -1 OOM / 0 UNSAT proven (solver reports UNSAT) / 1 assignment set.
+
+### End-to-end, AIM, init-only (`--init goc.4 --steps 0 --restarts 0`, default seed, every SAT verified independently)
+
+| set | SAT | UNSAT proven | UNKNOWN (budget) | invalid models | wrong verdicts |
+|---|--:|--:|--:|--:|--:|
+| 48 satisfiable | 29 | 0 | 19 | 0 | 0 |
+| 24 unsatisfiable | 0 | 5 | 19 | - | 0 |
+
+By size: n=50 sat 16/16; n=50 unsat 5 proven, 3 unknown; n=100 sat 9/16, n=100 unsat 0/8; n=200 sat 4/16, n=200 unsat 0/8. Total 13.1s for 72 runs, worst 0.53s.
+
+### Probe (tools/goc4_probe.c, seed 1, same budget): literal vs `-DG4_FOCUS=1`
+
+| variant | satisfiable SAT | unsatisfiable UNSAT proven | soundness violations |
+|---|--:|--:|--:|
+| literal (random var, default) | 25 | 7 | 0 |
+| focus (random unhit var of a random rogue clause) | 25 | 8 | 0 |
+
+Seeds 1-4, satisfiable solved of 48 at budget 5e7: literal [25, 27, 26, 25] mean 25.8; focus [25, 28, 28, 26] mean 26.8. Focus is a marginal gain, so it stays off (literal spec).
+Note: probe seed 1 and the CLI's default seed give different counts (25 vs 29 SAT): the random base/order matters by about +-2-4 solves.
+
+### Scaling (large budgets, probe, seed 1)
+
+| instance | variant | result | decisions | clause visits | time |
+|---|---|---|--:|--:|--:|
+| aim-50-1_6-no-1 | literal | UNSAT | 71,290 | 2.5e6 | 0.02s |
+| aim-100-2_0-no-2 | literal | TIMEOUT at 2e9 | 33.8M | 2e9 | 9.2s |
+| aim-100-2_0-yes1-1 | literal | TIMEOUT at 2e9 | 15.1M | 2e9 | 15.0s |
+| aim-100-2_0-yes1-1 | focus | SAT at 5e8 limit | 282,108 | 3.4e7 | - |
+| aim-200-2_0-yes1-3 | literal | TIMEOUT at 2e9 | 13.3M | 2e9 | 11.1s |
+| aim-200-2_0-yes1-3 | focus | TIMEOUT at 5e8 | 4.5M | 5e8 | - |
+
+Decisions ~= conflicts in every run: almost every decision dies at once, i.e. the tree is leaf-dominated. Random-order branching with unit propagation and the 3-hit rule is exponential on n=100/200 AIM.
+
+### Conclusions
+- Sound (0 invalid models, 0 wrong UNSAT/SAT verdicts over 144 probe runs + 72 CLI runs) and complete in principle; first goc variant that can PROVE UNSAT (5/24 here, all n=50 + 3 more at n=50 within budget).
+- Not competitive with goc.3's 43/48 init-only on satisfiable instances (29/48), and it cannot finish n>=100 unsatisfiable ones within 5e7 visits.
+- Old goc.4 (ladder/rogue ordering/fallback) is gone from src; its results remain in sections 12-13 for reference.
+- Unit tests: 184,161 checks, 0 failures (goc.4 cases: SAT model, UNSAT refuted, tautology/duplicates/unit, contradictory units, 25 seeds).
