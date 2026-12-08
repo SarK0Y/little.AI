@@ -2091,6 +2091,10 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
             int dr = solver_init_goc4(s, cfg);
             if (dr < 0) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
             if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
+        } else if (restart == 0 && cfg->init == INIT_LIHA) {
+            int dr = solver_init_liha(s, cfg);
+            if (dr < 0) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+            if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
         } else if (restart == 0 && cfg->init == INIT_ACIDIC_GOC) {
             if (!solver_init_acidic_goc(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_CASINO_GLOWEST_SWCR) {

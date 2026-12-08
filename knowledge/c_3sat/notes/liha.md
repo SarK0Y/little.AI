@@ -21,3 +21,6 @@
 
 - SAT/UNSAT/Timeout/OOM.
 
+# Valuable Remark..
+
+- algo can miserably fail due to round-off errors.

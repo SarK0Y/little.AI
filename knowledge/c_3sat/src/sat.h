@@ -145,6 +145,7 @@ typedef enum {
     INIT_GOC_2,     /* GOC with one first-round runner-up restart */
     INIT_GOC_3,     /* GOC trying every first-round chain, longest first (notes/goc.3.md) */
     INIT_GOC_4,     /* Gold/Good Chain branching: random base, hits, 3-hit Dead_Branch, reduction (notes/goc.4.md) */
+    INIT_LIHA,      /* Linear Harmony: CNF->linear system, baseline scan 0..3n, round (notes/liha.md) */
     INIT_ACIDIC_GOC, /* goc.3 + acid.3 dissolver on every variant (notes/acidic.goc.md) */
     INIT_PHASE,     /* pair literals into big vars, solve 2-SAT phases */
     INIT_SPREE,     /* split clauses to 2-SAT, collect sat vars */
@@ -296,6 +297,7 @@ bool solver_init_goc(Solver *s, const SolverConfig *cfg);
 bool solver_init_goc2(Solver *s, const SolverConfig *cfg);
 bool solver_init_goc3(Solver *s, const SolverConfig *cfg);
 int solver_init_goc4(Solver *s, const SolverConfig *cfg);   /* -1 OOM, 0 UNSAT proven, 1 assignment set */
+int solver_init_liha(Solver *s, const SolverConfig *cfg);   /* -1 OOM, 0 UNSAT (note's rule), 1 assignment set */
 bool solver_init_acidic_goc(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_glowest_swcr(Solver *s, const SolverConfig *cfg);
 bool solver_init_phase(Solver *s, const SolverConfig *cfg);

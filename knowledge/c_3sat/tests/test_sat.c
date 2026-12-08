@@ -859,6 +859,25 @@ static void test_init_goc(void) {
     cnf_free(&d);
 }
 
+static void test_init_liha(void) {
+    /* Units: the baseline scan must find the model 1=true, 2=false. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.init = INIT_LIHA; cfg.max_steps = 0; cfg.restarts = 0;
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_liha(s, &cfg) == 1);
+    CHECK(verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+    cnf_free(&c);
+
+    /* Contradictory units end the 0..3n scan with the note's UNSAT rule. */
+    Cnf d = must_parse("p cnf 1 2\n1 0\n-1 0\n");
+    s = must_solver(&d, 1);
+    CHECK(solver_init_liha(s, &cfg) == 0);
+    solver_free(s);
+    cnf_free(&d);
+}
+
 static void test_init_pad_glowest_resolves_parents(void) {
     /* (1 2)(-1 2) resolves to (2), which propagates through (-2 3). */
     Cnf c = must_parse("p cnf 3 3\n1 2 0\n-1 2 0\n-2 3 0\n");
@@ -1885,6 +1904,7 @@ int main(void) {
     test_init_acid4();
     test_init_acidv();
     test_init_goc();
+    test_init_liha();
     test_init_pad_glowest_resolves_parents();
     test_init_yanus();
     test_init_knots();
