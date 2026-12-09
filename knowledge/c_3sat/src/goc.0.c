@@ -82,11 +82,8 @@ static int g0_lit_cmp(const void *a, const void *b) {
     return (int)x->positive - (int)y->positive;
 }
 
-/* Re-file clause c in the level lists after nhit/nfalse changed. */
-static inline void g0_rekey(G0 *g, uint32_t c) {
-    size_t len = g->coff[c + 1] - g->coff[c];
-    int nl = (g->nhit[c] == g->nfalse[c] && g->nhit[c] < len)
-             ? (int)(g->nfalse[c] < G0_LV - 1 ? g->nfalse[c] : G0_LV - 1) : -1;
+/* Level list primitives: file clause c at level nl (>= 0), or take it out (-1). */
+static inline void g0_lv_set(G0 *g, uint32_t c, int nl) {
     int ol = g->lvl[c];
     if (nl == ol) return;
     if (ol >= 0) {
@@ -96,6 +93,25 @@ static inline void g0_rekey(G0 *g, uint32_t c) {
     if (nl >= 0) { g->lpos[c] = (uint32_t)g->lcnt[nl]; g->lst[(size_t)nl * g->nc + g->lcnt[nl]++] = c; }
     g->lvl[c] = (int8_t)nl;
 }
+/* level 0 (no false hit yet) is not indexed: it is the random fallback of g0_pick */
+static inline int g0_cap(uint32_t nfalse) { return nfalse == 0 ? -1 : nfalse < G0_LV - 1 ? (int)nfalse : G0_LV - 1; }
+
+/* Hit on c just counted (nhit/nfalse already updated).  Candidate = all hits false and an unhit var
+ * left; a non-candidate can never become one by a hit, so only candidates are touched. */
+static inline void g0_rekey_hit(G0 *g, uint32_t c, int made_false) {
+    if (g->lvl[c] < 0) {                       /* level 0 -> 1 on the first false hit */
+        if (made_false && g->nhit[c] == g->nfalse[c] && g->nfalse[c] == 1 && g->nhit[c] < g->coff[c + 1] - g->coff[c]) g0_lv_set(g, c, 1);
+        return;
+    }
+    if (!made_false || g->nhit[c] == g->coff[c + 1] - g->coff[c]) g0_lv_set(g, c, -1);
+    else g0_lv_set(g, c, g0_cap(g->nfalse[c]));
+}
+/* A hit on c just undone (counters already decremented): a candidate loses one false hit; a
+ * non-candidate becomes one again iff every remaining hit is false. */
+static inline void g0_rekey_unhit(G0 *g, uint32_t c) {
+    if (g->lvl[c] >= 0) g0_lv_set(g, c, g0_cap(g->nfalse[c]));
+    else if (g->nhit[c] == g->nfalse[c]) g0_lv_set(g, c, g0_cap(g->nfalse[c]));
+}
 
 /* Step 1 again: fresh random base assignment, no hits.  Used for the first run and every restart. */
 static void g0_reset(G0 *g, Rng *rng) {
@@ -104,9 +120,7 @@ static void g0_reset(G0 *g, Rng *rng) {
     memset(g->nfalse, 0, g->nc * sizeof *g->nfalse);
     g->nrogue = 0;
     for (int l = 0; l < G0_LV; l++) g->lcnt[l] = 0;
-    for (size_t c = 0; c < g->nc; c++) {                 /* no hits yet: every clause is a level-0 candidate */
-        g->lvl[c] = 0; g->lpos[c] = (uint32_t)g->lcnt[0]; g->lst[g->lcnt[0]++] = (uint32_t)c;
-    }
+    for (size_t c = 0; c < g->nc; c++) g->lvl[c] = -1;   /* no hits yet: nothing indexed */
     for (size_t c = 0; c < g->nc; c++) {
         uint32_t t = 0;
         for (size_t i = g->coff[c]; i < g->coff[c + 1]; i++) t += g->base[g->cv[i]] == g->cp[i];
@@ -208,7 +222,7 @@ static void g0_assign(G0 *g, uint32_t v, int val) {
         g->nhit[c]++;
         if (val != sign) g->nfalse[c]++;
         g0_truth(g, c, b == sign, val == sign);
-        g0_rekey(g, c);
+        g0_rekey_hit(g, c, val != sign);
     }
 }
 
@@ -220,7 +234,7 @@ static void g0_undo_last(G0 *g) {
         g->nhit[c]--;
         if (val != sign) g->nfalse[c]--;
         g0_truth(g, c, val == sign, b == sign);
-        g0_rekey(g, c);
+        g0_rekey_unhit(g, c);
     }
     g->fixed[v] = -1;
 }
@@ -245,9 +259,10 @@ static bool g0_propagate(G0 *g) {
 
 /* DoU pick: clause of the highest level (most hits that made their literal 0) with an unhit
  * variable left; random clause within the level, random unhit variable within the clause.
- * *first = value of the first branch.  false = no candidate clause. */
+ * *first = value of the first branch.  false = no clause has a false hit (caller falls back to the
+ * random variable order). */
 static bool g0_pick(G0 *g, Rng *rng, uint32_t *x, int *first) {
-    for (int l = G0_LV - 1; l >= 0; l--) {
+    for (int l = G0_LV - 1; l >= 1; l--) {
         if (!g->lcnt[l]) continue;
         uint32_t c = g->lst[(size_t)l * g->nc + rng_index(rng, g->lcnt[l])];
         size_t cnt = 0; int sign = 0; *x = UINT32_MAX;
