@@ -1,0 +1,22 @@
+CC ?= gcc
+CFLAGS ?= -O2 -Wall -Wextra
+
+all: chessy perft
+
+chessy: chess.c coen.c chessy.c chess.h coen.h
+	$(CC) $(CFLAGS) -o $@ chess.c coen.c chessy.c
+
+perft: chess.c perft_main.c chess.h
+	$(CC) $(CFLAGS) -o $@ chess.c perft_main.c
+
+test: all
+	@test "$$(./perft 4)" = 197281 && echo "perft startpos d4 ok"
+	@test "$$(./perft 3 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1')" = 97862 && echo "perft kiwipete d3 ok"
+	@test "$$(./perft 4 '8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1')" = 43238 && echo "perft pos3 d4 ok"
+	@test "$$(./perft 3 'r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1')" = 9467 && echo "perft pos4 d3 ok"
+	@test "$$(./perft 3 'rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8')" = 62379 && echo "perft pos5 d3 ok"
+	./chessy vsrandom 20
+
+clean:
+	rm -f chessy perft
+.PHONY: all test clean
