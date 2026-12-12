@@ -8,6 +8,7 @@ First CoEn application: a chess engine in C whose move choice is a context query
 | `coen.c/.h` | CoEn core: atoms with `v`/`e`, rule atoms grouped in modules, LCM L1 (on/off), L2 (polarity flip), L3 (emptiness setting), compile to 3-CNF, built-in DPLL |
 | `chessy.c` | detectors (seed reflexes), seed rules, context selector, move choice, game memory, UCI loop |
 | `match.py` | plays two UCI engines against each other (`pip install chess`) |
+| `lichess_bot.py` | streams Lichess bot events and plays standard-chess games through the UCI engine |
 
 ## How a move is chosen
 1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the two rules below and the memory atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
@@ -98,6 +99,16 @@ The engine plays book moves directly (for the learned side). `./chessy book` pri
     ./chessy memory
     CHESSY_MEM=trained.games ./chessy      # start from the shipped trained log (copy it first: UCI games are appended)
     python3 match.py ./chessy /path/to/other_uci_engine 30
+
+### Play on Lichess
+
+Use a Lichess bot account and create an API token with the `bot:play` scope. Build Chessy, then run the bot from this directory:
+
+    make chessy
+    export LICHESS_TOKEN='your-token'
+    python3 lichess_bot.py ./chessy
+
+The runner accepts standard-chess challenges and plays games with the existing UCI engine. It uses no third-party Python packages and sets `CHESSY_MEM=none` for its engine process so bot games do not modify local learning data. Keep the token out of source control; stop the runner with Ctrl-C.
 
 ## Measured
 - Perft: 5 standard positions exact. Versus a random mover: 40/40 wins.
