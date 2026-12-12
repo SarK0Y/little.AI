@@ -20,12 +20,21 @@ First CoEn application: a chess engine in C whose move choice is a context query
 - **PROTECT / LOOSE, pieces protect each other:** counts non-pawn pieces defended by a friendly piece. A move that raises the count triggers PROTECT (GOOD when safe); a move that creates an undefended piece triggers LOOSE (BAD). Module COHESION, opening and middlegame only.
 - Within a tier, moves are ranked by net material, then by the number of independent positive reasons (phase-aware), then position.
 
+## Reading a decision: `./chessy why [fen]`
+Prints the whole path for one position: (1) the context and the modules it switched on, (2) the decision path: book move / STRONG move / workable set and which branch it took, with the brute-force search depth by depth, (3) the move played, (4) its atoms, numbers (material, Poc, support), forced outputs and the rules that fired (`[MODULE] antecedent -> output`), (5) the ranking table of the top moves. `explain [fen]` lists every move with its atoms and forced outputs.
+Example, back-rank check (2 workable moves): the tier ranking prefers `e1d2` (Poc 0.50, support 2), the brute force finds it loses more at depth 5 (-600 vs -500) and plays `e1e2`:
+    workable set: 2 legal moves, 2 not NOGO, 2 after dropping soft-bad ones; policy bf, small = 4 -> brute force
+      depth 4: e1d2:-500 e1e2:<=-500   [733 nodes]
+      depth 5: e1d2:-600 e1e2:-500   [4637 nodes]
+      depth 6: node budget (6000) exhausted, keeping the result of depth 5
+    engine plays: e1e2
+
 ## Policy: the workable set narrows with every move
 Chess is a game of prefixes: stay on a workable line or collapse. For each position CoEn derives the **workable set** W: legal moves not marked NOGO (loses material by static exchange, or forbidden), and not soft-BAD if that leaves anything. Then:
 1. a STRONG move (mate, free material) is always taken;
 2. **W small** (at most `CHESSY_SMALL`, default 4): **brute force**: iterative-deepening alpha-beta (full width for the replies, quiescence on captures, node budget `CHESSY_NODES` default 6000, depth `CHESSY_DEPTH` default 6) over the workable moves only;
 3. **W large**: the CoEn tier ranking (tiers, net material, support, position).
-Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `bf`); `./chessy duel N POL_A POL_B` plays two policies against each other.
+Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `bf`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC and CHESSY_NARROW apply to side A only there).
 
 Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
 | Policy A | Score vs base |
@@ -37,6 +46,11 @@ Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
 | rng: uniform over W | 19.5% |
 | bf with a narrowing bonus in the ranking (side A only, 10 / 30 per reply removed) | 58.5% / 63.0% (no gain over plain bf) |
 So brute force on the narrowed set is what pays off; replacing the tier ranking with RNG or with a kill rate costs strength, and the violent idea gave nothing as a ranking term at this level. Complementary with learning (arena vs the plain memoryless base engine, 200 games): brute force only 62.0%, trained memory + statistics only 62.5%, both 70.2%.
+
+## Poc: positional coefficient
+`Poc = (free moves of the player) / (free moves of the opponent)`, measured after the move: the player's legal moves as if it were to move again, over the opponent's legal replies. Rule: the move(s) with the maximal Poc (within 3%) fire the atom POCMAX (`-POCMAX -e:HANG GOOD`, module POC), and Poc is added to the ranking inside each tier right after net material (`CHESSY_POC` = weight, default 10, 0 = off). It favours moves that open lines and restrict the opponent (after 1.e4: 30 vs 20 moves, Poc 1.50).
+Measured with rules only (no memory), same `bf` policy on both sides, Poc for side A only, 100 games each: weight 3: 57.5%, 10: 59.5% and 51.5% (second seed), 30: 56.0%; about 56% over 400 games (about +6 points, 2.4 sigma).
+Caveat: memory, statistics and the book are learned from the games the engine plays, so they belong to the policy that produced them. The shipped `trained.games` was learned before Poc existed: with it, Poc on gives 63.2% vs the plain base engine, Poc off (`CHESSY_POC=0`) 70.2%, because under Poc the memory fires on 1% of moves instead of 7%. For the best combination, retrain under the final policy (`./chessy train ...` with Poc on, starting from an empty log).
 
 ## Learning
 Raw data = a game log (`$CHESSY_MEM`, default `chessy.games`, `none` disables): one line per game, result, optional `@k`, then UCI moves. Everything learned is rebuilt from the log at startup, so the log is the only state. Delete it to forget.
@@ -65,6 +79,7 @@ The engine plays book moves directly (for the learned side). `./chessy book` pri
     make test                 # perft suite + 20 games vs a random mover
     ./chessy                  # UCI (cutechess-cli, Arena, ...)
     ./chessy explain [fen]    # context, modules, and every move with its atoms and forced outputs
+    ./chessy why [fen]        # the decision path, rules fired, ranking
     ./chessy bestmove [fen]
     ./chessy duel 100 bf base  # policy against policy (CHESSY_MEM=none CHESSY_BOOK=none for rules only)
     ./chessy vsrandom N

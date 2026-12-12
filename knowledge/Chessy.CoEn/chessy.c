@@ -12,13 +12,15 @@
 #include <string.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_POCMAX, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
-enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, N_MOD };
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "POCMAX", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_POC, N_MOD };
 
 static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
+static int trace;                      /* ./chessy why: print the decision path */
+static int poc_cur = 10, poc_env = 10;          /* Poc weight in the ranking (0 = rule off); poc_env = configured ($CHESSY_POC) */
 
 /* ---------- seed rules ---------- */
 static void seed(Co *co) {
@@ -48,6 +50,7 @@ static void seed(Co *co) {
     co_rule(co, M_COHESION,   "-LOOSE BAD");
     co_rule(co, M_MEMORY,     "-MEMGOOD -e:HANG GOOD");        /* remembered games */
     co_rule(co, M_MEMORY,     "-MEMBAD BAD");
+    co_rule(co, M_POC,        "-POCMAX -e:HANG GOOD");         /* Poc = free moves of the player / free moves of the opponent, maximal */
     co_rule(co, M_STATS,      "-PSGOOD -e:HANG GOOD");         /* learned: this piece with this support tends to win */
     co_rule(co, M_STATS,      "-PSBAD BAD");
     co_rule(co, M_STATS,      "-KEEPLOW BAD");                 /* learned: a piece this attacked and supported rarely keeps the position */
@@ -80,6 +83,7 @@ static Ctx set_context(Co *co, const Pos *p) {
     co->module_on[M_COHESION] = c.phase < 2;
     co->module_on[M_MEMORY] = 1;
     co->module_on[M_STATS] = 1;
+    co->module_on[M_POC] = poc_cur > 0;
     if (c.bal < 0) co->mask[A_TRADE].flip = 1;                   /* behind: trading reads reversed */
     return c;
 }
@@ -358,7 +362,7 @@ static void cohesion(const Pos *p, int color, int *loose, int *prot) {
 }
 
 /* ---------- detectors ---------- */
-typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves; int obs[N_INPUT]; } Eval;
+typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc; int obs[N_INPUT]; } Eval;   /* poc x1000 */
 
 static int cheb(int sq, int tr, int tf) { int dr = abs((sq >> 3) - tr), df = abs((sq & 7) - tf); return dr > df ? dr : df; }
 static int center_dist(int sq) {
@@ -395,6 +399,13 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev)
     int cdist_from = center_dist(from), cdist_to = center_dist(to);
     int r = to >> 3, f = to & 7;
     ev->gain = gain; ev->threat = threat; ev->net = net; ev->oppmoves = cnt;
+    ev->ourmob = 0; ev->poc = 0; ev->obs[A_POCMAX] = 0;
+    if (poc_cur > 0) {                                         /* Poc: free moves of the player / free moves of the opponent */
+        Pos q = n; q.side ^= 1; q.ep = -1; Move tl[256];
+        ev->ourmob = gen_legal(&q, tl);
+        ev->poc = cnt > 0 ? 1000 * ev->ourmob / cnt : ((cnt == 0 && chk) ? 5000 : 0);
+        if (ev->poc > 5000) ev->poc = 5000;
+    }
     ev->obs[A_MATE]   = cnt == 0 && chk;
     ev->obs[A_STALE]  = cnt == 0 && !chk;
     ev->obs[A_CHECK]  = chk;
@@ -442,7 +453,7 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev)
 
 /* ---------- decision ---------- */
 static int narrow_w_g = 0, narrow_env = 0;                         /* CHESSY_NARROW: bonus per opponent reply removed */
-typedef struct { Move m; int tier, key; Eval ev; int f[5]; } Cand;
+typedef struct { Move m; int tier, key, support; Eval ev; int f[5]; } Cand;
 
 static int cmp_desc(const void *a, const void *b) { return ((const Cand *)b)->key - ((const Cand *)a)->key; }
 
@@ -451,9 +462,15 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     *ctx = set_context(co, p);
     int nullmob = 0;
     if (narrow_w_g) { Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; nullmob = gen_legal(&q, tl); }
+    int maxp = 0;
+    for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
+        cs[i].m = lm[i];
+        detect(p, lm[i], hist, nh, &cs[i].ev);
+        if (cs[i].ev.poc > maxp) maxp = cs[i].ev.poc;
+    }
     for (int i = 0; i < n; i++) {
-        Cand *c = &cs[i]; c->m = lm[i];
-        detect(p, lm[i], hist, nh, &c->ev);
+        Cand *c = &cs[i];
+        c->ev.obs[A_POCMAX] = poc_cur > 0 && maxp > 0 && c->ev.poc * 100 >= maxp * 97;
         for (int a = 0; a < N_INPUT; a++) co->obs[a] = c->ev.obs[a];
         CoCnf f; co_compile(co, &f);
         for (int k = 0; k < 5; k++) c->f[k] = co_forced(&f, O_STRONG + k);
@@ -462,10 +479,12 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         int support = 0;                                          /* independent reasons in favour */
         static const struct { int atom, phases; } PRO[] = {            /* phases: bit0 opening, bit1 middle, bit2 end */
             {A_DEVELOP, 3}, {A_CENTER, 3}, {A_CASTLE, 3}, {A_CTRSTEP, 3}, {A_PROTECT, 3},
-            {A_CHECK, 7}, {A_KINGACT, 4}, {A_MEMGOOD, 7}, {A_PSGOOD, 7}};
+            {A_CHECK, 7}, {A_KINGACT, 4}, {A_MEMGOOD, 7}, {A_PSGOOD, 7}, {A_POCMAX, 7}};
         for (unsigned k = 0; k < sizeof PRO / sizeof *PRO; k++)
             if (PRO[k].phases & (1 << ctx->phase)) support += c->ev.obs[PRO[k].atom];
+        c->support = support;
         c->key = c->tier * 100000000 + c->ev.net * 1000 + support * 20 + c->ev.pst;
+        c->key += c->ev.poc * poc_cur / 10;                        /* each move must have max Poc */
         if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;     /* violent style: shrink the opponent's set */
     }
     return n;
@@ -531,12 +550,17 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
     Move best = cand[0], order[256]; memcpy(order, cand, sizeof(Move) * (size_t)nc);
     nodes = 0; bf_calls++;
     for (int d = 1; d <= max_depth; d++) {
-        int alpha = -32000, bi = -1, ok = 1;
+        int alpha = -32000, bi = -1, ok = 1; char line[640]; line[0] = 0;
         for (int i = 0; i < nc; i++) {
             Pos c = make_move(p, order[i]);
             int v = -negamax(&c, d - 1, -32000, -alpha, 1);
             if (nodes > node_limit) { ok = 0; break; }
+            if (trace) { char ms[8]; move_to_str(order[i], ms); size_t L = strlen(line); if (L < 560) snprintf(line + L, sizeof line - L, " %s:%s%d", ms, v > alpha ? "" : "<=", v); }
             if (v > alpha) { alpha = v; bi = i; }
+        }
+        if (trace) {
+            if (!ok) printf("    depth %d: node budget (%ld) exhausted, keeping the result of depth %d\n", d, node_limit, d - 1);
+            else printf("    depth %d:%s   [%ld nodes]\n", d, line, nodes);
         }
         if (!ok || bi < 0) break;
         best = order[bi];
@@ -564,7 +588,10 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
         BookE *e = book_slot(pos_hash(p), 0);
         if (e && e->stable) {
             Move l[256]; int n = gen_legal(p, l);
-            for (int i = 0; i < n; i++) if (l[i] == e->m) { mem_moves++; mem_active++; book_hits++; return e->m; }
+            for (int i = 0; i < n; i++) if (l[i] == e->m) {
+                if (trace) { char b[8]; move_to_str(e->m, b); printf("  path: inside the stable prefix (book): %s, n=%u, mover score %.0f%%\n", b, e->n, 50.0 * e->pts2 / (e->n ? e->n : 1)); }
+                mem_moves++; mem_active++; book_hits++; return e->m;
+            }
         }
     }
     Cand cs[256]; Ctx ctx;
@@ -572,6 +599,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     if (!n) return 0;
     int best = 0;
     for (int i = 1; i < n; i++) if (cs[i].key > cs[best].key) best = i;
+    if (trace && cs[best].tier == 3) printf("  path: a STRONG move exists (mate or free material): the best of them is played\n");
     if (cur_policy != P_BASE && cs[best].tier < 3) {                 /* STRONG (mate, free material) is always taken */
         int W0[256], n0 = 0, W[256], nw = 0;
         for (int i = 0; i < n; i++) if (cs[i].f[4] != 1) W0[n0++] = i;                  /* not NOGO */
@@ -579,6 +607,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
         if (!nw) { memcpy(W, W0, sizeof(int) * (size_t)n0); nw = n0; }
         if (!nw) { for (int i = 0; i < n; i++) W[nw++] = i; }
         int pol = cur_policy, brute = (pol == P_BF || pol == P_RNGBF || pol == P_VIOLENT) && nw <= small_set;
+        if (trace) printf("  workable set: %d legal moves, %d not NOGO, %d after dropping soft-bad ones; policy %s, small = %d -> %s\n", n, n0, nw, POLNAME[pol], small_set, brute ? "brute force over the workable moves" : "tier ranking");
         if (brute) {
             Move cand[256] = {0};                                                              /* CoEn order: best key first */
             for (int i = 0; i < nw; i++) cand[i] = cs[W[i]].m;
@@ -599,7 +628,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
             }
             return cs[bi].m;
         }
-        if (pol == P_BF) { /* base choice outside the small set */ }
+
     }
     if (mem_on) {
         int act = 0;
@@ -614,13 +643,76 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     return cs[best].m;
 }
 
+static const char *MODNAMES[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "POC"};
+
+static void print_derivation(Co *co, const Cand *c) {
+    for (int a = 0; a < N_INPUT; a++) co->obs[a] = c->ev.obs[a];
+    printf("  rules that fired for it (antecedent -> derived output):\n");
+    int any = 0;
+    for (int i = 0; i < co->nrules; i++) {
+        CoRule *r = &co->rules[i];
+        if (!co->module_on[r->module]) continue;
+        char cond[200] = ""; int ok = 1, cons = -1;
+        for (int k = 0; k < r->n && ok; k++) {
+            CoLit *l = &r->l[k];
+            if (l->atom >= N_INPUT) { if (!l->neg) cons = l->atom; else ok = 0; continue; }
+            int val = l->e ? (c->ev.obs[l->atom] == 0) : (c->ev.obs[l->atom] == 1);
+            int eff_neg = l->neg ^ co->mask[l->atom].flip;
+            if (eff_neg ? !val : val) { ok = 0; break; }               /* literal true: nothing is derived */
+            char part[64]; const char *nm = NAMES[l->atom];
+            if (l->e) snprintf(part, sizeof part, eff_neg ? "silent(%s)" : "%s triggered", nm);
+            else      snprintf(part, sizeof part, eff_neg ? "%s" : "not %s", nm);
+            if (co->mask[l->atom].flip) strncat(part, "[flipped]", sizeof part - strlen(part) - 1);
+            if (*cond) strncat(cond, " and ", sizeof cond - strlen(cond) - 1);
+            strncat(cond, part, sizeof cond - strlen(cond) - 1);
+        }
+        if (ok && cons >= 0) { printf("    [%s] %s -> %s\n", MODNAMES[r->module], cond, NAMES[cons]); any = 1; }
+    }
+    if (!any) printf("    (none: neutral move)\n");
+}
+
+static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
+    Cand cs[256]; Ctx ctx; char fen[100], ms[8];
+    int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
+    pos_to_fen(p, fen);
+    const char *ph[] = {"opening", "middlegame", "endgame"}, *bl[] = {"behind", "even", "ahead"};
+    printf("position: %s\n", fen);
+    printf("1. context (LCM): %s, material %s; modules on:", ph[ctx.phase], bl[ctx.bal + 1]);
+    for (int i = 0; i < N_MOD; i++) if (co->module_on[i]) printf(" %s", MODNAMES[i]);
+    printf("%s\n", ctx.bal < 0 ? "; TRADE polarity flipped" : "");
+    printf("2. decision path (policy %s, brute force budget %ld nodes, depth <= %d):\n", POLNAME[cur_policy], node_limit, max_depth);
+    trace = 1;
+    Move m = choose(p, hist, nh, co);
+    trace = 0;
+    if (!m) { printf("   no legal move\n"); return; }
+    move_to_str(m, ms);
+    printf("3. engine plays: %s\n", ms);
+    int ci = 0; for (int i = 0; i < n; i++) if (cs[i].m == m) ci = i;
+    Cand *c = &cs[ci];
+    printf("4. why it looks like this to CoEn:\n");
+    printf("  observed atoms:"); for (int a = 0; a < N_INPUT; a++) if (c->ev.obs[a]) printf(" %s", NAMES[a]);
+    printf("\n  numbers: wins %d material, can lose %d next move (net %d); Poc %.2f = %d free moves for us / %d for the opponent; support %d\n",
+           c->ev.gain, c->ev.threat, c->ev.net, c->ev.poc / 1000.0, c->ev.ourmob, c->ev.oppmoves, c->support);
+    printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
+    print_derivation(co, c);
+    qsort(cs, n, sizeof *cs, cmp_desc);
+    printf("5. ranking by CoEn (key = tier*1e8 + net*1000 + Poc*w/10 + narrow + support*20 + position):\n");
+    printf("   %-6s %4s %6s %5s %8s %7s %4s\n", "move", "tier", "net", "poc", "support", "pos", "NOGO");
+    for (int i = 0; i < n && i < 8; i++) {
+        move_to_str(cs[i].m, ms);
+        printf("   %-6s %4d %6d %5.2f %8d %7d %4s%s\n", ms, cs[i].tier, cs[i].ev.net, cs[i].ev.poc / 1000.0, cs[i].support, cs[i].ev.pst,
+               cs[i].f[4] == 1 ? "yes" : "no", cs[i].m == m ? "   <- played" : "");
+    }
+    if (n > 8) printf("   ... %d more moves\n", n - 8);
+}
+
 static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     Cand cs[256]; Ctx ctx; char fen[100], ms[8];
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     pos_to_fen(p, fen);
     const char *ph[] = {"opening", "middlegame", "endgame"}, *bl[] = {"behind", "even", "ahead"};
     printf("%s\ncontext: %s, %s  (modules on:", fen, ph[ctx.phase], bl[ctx.bal + 1]);
-    const char *mn[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS"};
+    const char *mn[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "POC"};
     for (int i = 0; i < N_MOD; i++) if (co->module_on[i]) printf(" %s", mn[i]);
     printf(")%s\n", ctx.bal < 0 ? "  [TRADE flipped]" : "");
     { BookE *be = book_slot(pos_hash(p), 0);
@@ -628,7 +720,7 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     qsort(cs, n, sizeof *cs, cmp_desc);
     for (int i = 0; i < n; i++) {
         move_to_str(cs[i].m, ms);
-        printf("%-6s tier %2d  gain %4d threat %4d  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.memn, cs[i].ev.mempct);
+        printf("%-6s tier %2d  gain %4d threat %4d  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
         for (int k = 0; k < 5; k++) if (cs[i].f[k] == 1) printf(" %s", NAMES[O_STRONG + k]);
         printf("  atoms:");
         for (int a = 0; a < N_INPUT; a++) if (cs[i].ev.obs[a]) printf(" %s", NAMES[a]);
@@ -840,10 +932,11 @@ static void arena(Co *co, int games, double *score, int *w, int *d, int *l) {
             if (!n || g.pos.half >= 100) break;
             mem_on = g.pos.side == mem_side;
             cur_policy = mem_on ? arena_pol : P_BASE;                    /* the policy belongs to the learned side */
+            poc_cur = mem_on ? poc_env : 0;
             Move m = choose(&g.pos, g.hist, g.nh, co);
             char s[8]; move_to_str(m, s); game_move(&g, s);
         }
-        mem_on = 1; cur_policy = arena_pol;
+        mem_on = 1; cur_policy = arena_pol; poc_cur = poc_env;
         int res = game_result(&g);
         int mine = res < 0 ? 1 : (mem_side == WHITE ? res : 2 - res);   /* x2 points */
         if (mine == 2) (*w)++; else if (mine == 0) (*l)++; else (*d)++;
@@ -867,6 +960,7 @@ int main(int argc, char **argv) {
     if (getenv("CHESSY_BOOK_OFF")) book_on = 0;
     book_load();
     if (getenv("CHESSY_POLICY")) { int pi = policy_from_name(getenv("CHESSY_POLICY")); if (pi >= 0) cur_policy = pi; }
+    if (getenv("CHESSY_POC")) poc_env = poc_cur = atoi(getenv("CHESSY_POC"));
     if (getenv("CHESSY_NARROW")) narrow_env = narrow_w_g = atoi(getenv("CHESSY_NARROW"));
     arena_pol = cur_policy;
     if (getenv("CHESSY_SMALL")) small_set = atoi(getenv("CHESSY_SMALL"));
@@ -878,6 +972,8 @@ int main(int argc, char **argv) {
     if (argc < 2) { uci_loop(&co); return 0; }
     if (!strcmp(mode, "explain")) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN); explain(&g.pos, g.hist, g.nh, &co);
+    } else if (!strcmp(mode, "why")) {
+        game_set(&g, argc > 2 ? argv[2] : START_FEN); why(&g.pos, g.hist, g.nh, &co);
     } else if (!strcmp(mode, "bestmove")) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN);
         Move m = choose(&g.pos, g.hist, g.nh, &co); char ms[8]; move_to_str(m, ms); puts(ms);
@@ -935,10 +1031,11 @@ int main(int argc, char **argv) {
                 if (!n || g.pos.half >= 100) break;
                 cur_policy = g.pos.side == a_side ? pa : pb;
                 narrow_w_g = g.pos.side == a_side ? narrow_env : 0;           /* the narrowing term belongs to side A only */
+                poc_cur = g.pos.side == a_side ? poc_env : 0;                  /* so does Poc */
                 Move m = choose(&g.pos, g.hist, g.nh, &co);
                 char sm[8]; move_to_str(m, sm); game_move(&g, sm);
             }
-            cur_policy = P_BASE; narrow_w_g = narrow_env;
+            cur_policy = P_BASE; narrow_w_g = narrow_env; poc_cur = poc_env;
             int res = game_result(&g), mine = res < 0 ? 1 : (a_side == WHITE ? res : 2 - res);
             if (mine == 2) w++; else if (mine == 0) l++; else d++;
             sc += mine / 2.0; plies += g.nm;
@@ -971,8 +1068,8 @@ int main(int argc, char **argv) {
         printf("games in memory: %ld (decided %ld), positions: %ld, file: %s\n",
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
-        fprintf(stderr, "usage: chessy [explain [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
+        fprintf(stderr, "usage: chessy [explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
+                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_POC=<weight of the Poc rule, 0 = off> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }
     return 0;
