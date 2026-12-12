@@ -6,20 +6,85 @@ First CoEn application: a chess engine in C whose move choice is a context query
 |---|---|
 | `chess.c/.h` | board, legal movegen, castling/ep/promotion, FEN, perft (verified on 5 standard positions) |
 | `coen.c/.h` | CoEn core: atoms with `v`/`e`, rule atoms grouped in modules, LCM L1 (on/off), L2 (polarity flip), L3 (emptiness setting), compile to 3-CNF, built-in DPLL |
-| `chessy.c` | detectors (seed reflexes), seed rules, context selector, move choice, UCI loop |
+| `chessy.c` | detectors (seed reflexes), seed rules, context selector, move choice, game memory, UCI loop |
+| `match.py` | plays two UCI engines against each other (`pip install chess`) |
 
 ## How a move is chosen
-1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
+1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the two rules below and the memory atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
 2. **Seed rules** (3-CNF) derive the output atoms STRONG / GOOD / BAD / FORBID.
 3. **Context (LCM)** from phase and material switches rule modules (opening / middlegame / endgame, draw-avoid vs draw-seek, trades) and flips the polarity of TRADE when behind.
 4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Ranking: tier, then net material, then a small positional term.
+
+## Rules added in 1.0
+- **CTRSTEP, min steps to attack the center:** for N/B/R/Q a table gives the minimal number of moves (empty board) to reach a square that attacks d4/e4/d5/e5. A move that strictly reduces it for the moved piece triggers CTRSTEP, which is GOOD when nothing hangs (opening, middlegame).
+- **PROTECT / LOOSE, pieces protect each other:** counts non-pawn pieces defended by a friendly piece. A move that raises the count triggers PROTECT (GOOD when safe); a move that creates an undefended piece triggers LOOSE (BAD). Module COHESION, opening and middlegame only.
+- Within a tier, moves are ranked by net material, then by the number of independent positive reasons (phase-aware), then position.
+
+## Policy: the workable set narrows with every move
+Chess is a game of prefixes: stay on a workable line or collapse. For each position CoEn derives the **workable set** W: legal moves not marked NOGO (loses material by static exchange, or forbidden), and not soft-BAD if that leaves anything. Then:
+1. a STRONG move (mate, free material) is always taken;
+2. **W small** (at most `CHESSY_SMALL`, default 4): **brute force**: iterative-deepening alpha-beta (full width for the replies, quiescence on captures, node budget `CHESSY_NODES` default 6000, depth `CHESSY_DEPTH` default 6) over the workable moves only;
+3. **W large**: the CoEn tier ranking (tiers, net material, support, position).
+Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `bf`); `./chessy duel N POL_A POL_B` plays two policies against each other.
+
+Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
+| Policy A | Score vs base |
+|---|---|
+| bf: brute force on small W, tiers otherwise | 59.5-67% |
+| rngbf: RNG over W when large, brute force when small | 33% |
+| violent: kill-rate ranking when large (captures, checks, opponent replies removed), brute force when small | 46.5% |
+| kill: kill-rate ranking always | 35% |
+| rng: uniform over W | 19.5% |
+| bf with a narrowing bonus in the ranking (side A only, 10 / 30 per reply removed) | 58.5% / 63.0% (no gain over plain bf) |
+So brute force on the narrowed set is what pays off; replacing the tier ranking with RNG or with a kill rate costs strength, and the violent idea gave nothing as a ranking term at this level. Complementary with learning (arena vs the plain memoryless base engine, 200 games): brute force only 62.0%, trained memory + statistics only 62.5%, both 70.2%.
+
+## Learning
+Raw data = a game log (`$CHESSY_MEM`, default `chessy.games`, `none` disables): one line per game, result, optional `@k`, then UCI moves. Everything learned is rebuilt from the log at startup, so the log is the only state. Delete it to forget.
+
+**1. Self-play and failure replay** (`./chessy train ROUNDS GAMES ARENA [ALTS [DECISIONS]]`, or `selfplay N` with `CHESSY_REPLAY=<alts>`)
+- Chessy plays itself with random choice among near-equal moves (`CHESSY_SEED`, default 1 in selfplay).
+- Every lost game is **replayed counterfactually**: at the last `DECISIONS` own moves before the collapse (material falling for good, or the mate), the best `ALTS` alternatives are played out to the end. The decision whose alternatives improved the result most is the one that mattered; there the original move and its alternatives get the **lesson weight** (`CHESSY_LESSON`, default 5) and the game lines are marked `@k`. All branches are logged. (Blaming the material-collapse move itself did not work: the side that lost lost again 69% of the time from there.)
+
+**2. Position memory.** Counts per position (n, points). A position seen at least `CHESSY_MINN` times (default 5, the confidence) with >=75% for the mover fires MEMGOOD, <=25% MEMBAD.
+
+**3. Statistics of pieces and support** (`./chessy stats` prints them). Generalizes across positions:
+- *Moves:* piece type x net support of the destination (defenders - attackers) x phase -> how the mover's game ended. Cells with n >= `CHESSY_PSN` (300) and a score >= 50+`CHESSY_PSMARGIN`% (6) fire PSGOOD, <= 50-margin fire PSBAD ("good moves with the best support").
+- *Losses:* piece type lost x its defenders -> was the position kept (material after the reply no worse than -50)? A moved piece that is attacked and sits in a low-keep cell fires KEEPLOW. Typical learned values: a knight lost undefended keeps the position 3% of the time, with one defender 32%, with two 86%.
+Rules (`-PSGOOD -e:HANG GOOD`, `-PSBAD BAD`, `-KEEPLOW BAD`, MEMGOOD/MEMBAD likewise) live in modules STATS and MEMORY, so the context can switch them like everything else.
+
+**4. The prefix: stable moves, grown by replay.** A game's *prefix* is its stable part, like an opening: moves that both sides keep playing because they stay good enough. `chessy.book` (`CHESSY_BOOK`, `none` disables, `CHESSY_BOOK_OFF=1` ignores it) maps a position to its stable move with `n` playouts and the mover's score. Each replay (`./chessy prefix ITER [ARENA EVERY ALTS ROLLS]`):
+1. walks the book from the start (with probability `CHESSY_PFX_EPS`, default 25%, it samples another line, so the book becomes a tree) until the first position without a stable move: the frontier;
+2. tries the top `ALTS` candidates there with `ROLLS` playouts each, and commits the best one, so the prefix grows by one ply (limit `CHESSY_PFX_MAXPLY`, default 16);
+3. credits those playouts to every stable move above (cumulative score over everything that went through it), and demotes the first one that fell below 38% after n >= 48 (re-explored later; demotions persist);
+4. logs the playouts as games with the lesson weight on the frontier decision, so position memory and piece statistics keep learning from them.
+The engine plays book moves directly (for the learned side). `./chessy book` prints the main line; `explain` shows the book move of the position.
+
+`./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
 
 ## Use
     make test                 # perft suite + 20 games vs a random mover
     ./chessy                  # UCI (cutechess-cli, Arena, ...)
     ./chessy explain [fen]    # context, modules, and every move with its atoms and forced outputs
     ./chessy bestmove [fen]
+    ./chessy duel 100 bf base  # policy against policy (CHESSY_MEM=none CHESSY_BOOK=none for rules only)
     ./chessy vsrandom N
+    ./chessy train 6 100 400 2 4   # self-play + failure replay, measures each round (about 40 s/round)
+    ./chessy prefix 40 300 20  # grow the stable-move prefix by replay, measure every 20 replays
+    ./chessy book             # the learned opening line
+    ./chessy stats            # learned piece/support tables
+    ./chessy memory
+    CHESSY_MEM=trained.games ./chessy      # start from the shipped trained log (copy it first: UCI games are appended)
+    python3 match.py ./chessy /path/to/other_uci_engine 30
+
+## Measured
+- Perft: 5 standard positions exact. Versus a random mover: 40/40 wins.
+- Learning curve, fresh log, 100 self-play games per round + counterfactual replay (2 alternatives at 4 decisions per loss), arena 400 games per round vs the memoryless engine: round 0 (nothing learned) 47.0%, then 62.2, 57.9, 58.2, 64.1% (3250 logged games). Standard error about 2.4%.
+- Ablation on that log (600 games, same random stream; identical engines score 46.2% here): memory + statistics 63.7%, statistics alone 41.2% (many draws), position memory alone 51.1%. The parts only work together.
+- Independent check over UCI, 30 games each, 0.1 s/move, against the earlier engine v0: trained 22-8, same engine without memory 16.5-13.5 (about +18 points; samples are small, +-8%).
+- Prefix book alone (no memory, empty start): 60 replays grew a coherent opening on its own (`g1f3 b8c6 d2d4 g8f6 b1c3 d7d5 c1e3 c8f5 ...`, every move scoring about 50%), arena 48-54%: no measurable gain, the book was used on 3.5% of moves.
+- Prefix on top of the learned log (6136 games, 58 stable moves; 600 games, same random stream): memory + statistics + book 58.8%, memory + statistics without book 63.0%, book alone 50.4%, nothing 46.2%. So the book does not add strength yet. Likely reasons: coverage (the opponent leaves the book by move 2-3, 3-7% of moves), and 12 playouts cannot tell apart opening moves that differ by a point or two at this playing strength. It needs far more replays, or an engine for which the opening matters.
+- Earlier attempts that did not work: whole-game results on exact positions (flat at about 50% after 5000 games), blaming the material-collapse move (flat).
+- Bug found on the way: the position table (4M entries now, no inserts above 70% load) had silently filled up at 524k positions, which made everything slow.
 
 ## Limits (honest)
-No search: one ply plus a static threat check. It never gives away a piece to a one-move capture it can see, takes mates in one and free material, but will lose to any engine that looks two moves ahead. Masks are fixed per query (context chosen in C); free mask bits, nested atoms, maybe atoms with counted `P`, and emptied clauses as objects are not implemented yet.
+Search only on narrowed sets (at most 4 workable moves, 6000 nodes); on larger sets it is one ply plus a static threat check, so any engine that searches every move two plies deep will beat it. COHESION also marks natural moves like Bc4 as BAD because the bishop is not yet defended; that is what the rule says. The learned effect is measured against the engine itself and one older engine, not against outside engines. Masks are fixed per query (context chosen in C); free mask bits, nested atoms, emptied clauses as objects, and the statistics as proper maybe atoms `A |- B (P)` with `n` kept per atom are not implemented yet (the tables are their first form).
