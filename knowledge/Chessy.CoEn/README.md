@@ -34,7 +34,7 @@ Chess is a game of prefixes: stay on a workable line or collapse. For each posit
 1. a STRONG move (mate, free material) is always taken;
 2. **W small** (at most `CHESSY_SMALL`, default 4): **brute force**: iterative-deepening alpha-beta (full width for the replies, quiescence on captures, node budget `CHESSY_NODES` default 6000, depth `CHESSY_DEPTH` default 6) over the workable moves only;
 3. **W large**: the CoEn tier ranking (tiers, net material, support, position).
-Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `bf`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC and CHESSY_NARROW apply to side A only there).
+Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `bf`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC, CHESSY_FATAL and CHESSY_NARROW apply to side A only there; CHESSY_B_POC=1 gives side B Poc too).
 
 Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
 | Policy A | Score vs base |
@@ -46,6 +46,11 @@ Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
 | rng: uniform over W | 19.5% |
 | bf with a narrowing bonus in the ranking (side A only, 10 / 30 per reply removed) | 58.5% / 63.0% (no gain over plain bf) |
 So brute force on the narrowed set is what pays off; replacing the tier ranking with RNG or with a kill rate costs strength, and the violent idea gave nothing as a ranking term at this level. Complementary with learning (arena vs the plain memoryless base engine, 200 games): brute force only 62.0%, trained memory + statistics only 62.5%, both 70.2%.
+
+## fatal_move_checker: can the opponent run an offensive on the next move?
+For every candidate move the checker looks at all replies of the opponent in the position after it. A reply is **fatal** if it (1) mates, (2) wins at least 300 by capture (static exchange), or (3) gives check and every escape still loses at least 300 (royal fork). It also counts the offensive replies (captures and checks). The atom FATAL fires when any reply is fatal; module GUARD turns it into NOGO (not a workable move) and BAD. The ranking additionally subtracts the severity of the worst fatal reply and 5 per offensive reply, so the preventive position wins, and when every move is fatal the least bad one is played. Among the preventive moves Poc (default on) is the main positional term, so the result is the preventive move with maximal Poc. **Off by default** (deep checkers are avoided on purpose); `CHESSY_FATAL=1` switches it on, `./chessy why` shows its verdict for the played move when it is on.
+Examples: after 1.f3 e5, `g2g4` is FATAL (mate in 1: Qh4#); with a black knight on b4 aiming at c2, every move that ignores it is FATAL (royal fork of Ke1 and Ra1) while `e1d1`, `a1c1`, `a1b1` stay workable.
+Measured when switched on (`CHESSY_FATAL=1` for side A only in `duel`), same `bf` policy and Poc on both sides, 100 games per seed: 58.5% and 59.5% (about +9 points over 200 games). Games get longer (fewer quick collapses).
 
 ## Poc: positional coefficient
 `Poc = (free moves of the player) / (free moves of the opponent)`, measured after the move: the player's legal moves as if it were to move again, over the opponent's legal replies. Rule: the move(s) with the maximal Poc (within 3%) fire the atom POCMAX (`-POCMAX -e:HANG GOOD`, module POC), and Poc is added to the ranking inside each tier right after net material (`CHESSY_POC` = weight, default 10, 0 = off). It favours moves that open lines and restrict the opponent (after 1.e4: 30 vs 20 moves, Poc 1.50).

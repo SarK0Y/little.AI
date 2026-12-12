@@ -12,14 +12,15 @@
 #include <string.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_POCMAX, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_POCMAX, A_FATAL, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "POCMAX", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
-enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_POC, N_MOD };
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "POCMAX", "FATAL", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_POC, M_GUARD, N_MOD };
 
 static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
 static int trace;                      /* ./chessy why: print the decision path */
+static int fatal_cur = 0, fatal_env = 0;   /* fatal_move_checker on/off ($CHESSY_FATAL) */
 static int poc_cur = 10, poc_env = 10;          /* Poc weight in the ranking (0 = rule off); poc_env = configured ($CHESSY_POC) */
 
 /* ---------- seed rules ---------- */
@@ -50,6 +51,8 @@ static void seed(Co *co) {
     co_rule(co, M_COHESION,   "-LOOSE BAD");
     co_rule(co, M_MEMORY,     "-MEMGOOD -e:HANG GOOD");        /* remembered games */
     co_rule(co, M_MEMORY,     "-MEMBAD BAD");
+    co_rule(co, M_GUARD,      "-FATAL NOGO");                  /* the opponent has a fatal reply: not a workable move */
+    co_rule(co, M_GUARD,      "-FATAL BAD");
     co_rule(co, M_POC,        "-POCMAX -e:HANG GOOD");         /* Poc = free moves of the player / free moves of the opponent, maximal */
     co_rule(co, M_STATS,      "-PSGOOD -e:HANG GOOD");         /* learned: this piece with this support tends to win */
     co_rule(co, M_STATS,      "-PSBAD BAD");
@@ -84,6 +87,7 @@ static Ctx set_context(Co *co, const Pos *p) {
     co->module_on[M_MEMORY] = 1;
     co->module_on[M_STATS] = 1;
     co->module_on[M_POC] = poc_cur > 0;
+    co->module_on[M_GUARD] = fatal_cur > 0;
     if (c.bal < 0) co->mask[A_TRADE].flip = 1;                   /* behind: trading reads reversed */
     return c;
 }
@@ -362,12 +366,66 @@ static void cohesion(const Pos *p, int color, int *loose, int *prot) {
 }
 
 /* ---------- detectors ---------- */
-typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc; int obs[N_INPUT]; } Eval;   /* poc x1000 */
+typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense; int obs[N_INPUT]; } Eval;   /* poc x1000 */
 
 static int cheb(int sq, int tr, int tf) { int dr = abs((sq >> 3) - tr), df = abs((sq & 7) - tf); return dr > df ? dr : df; }
 static int center_dist(int sq) {
     int a = cheb(sq, 3, 3), b = cheb(sq, 3, 4), c = cheb(sq, 4, 3), d = cheb(sq, 4, 4);
     int m = a; if (b < m) m = b; if (c < m) m = c; if (d < m) m = d; return m;
+}
+
+/* ---------- fatal_move_checker: can the opponent run an offensive on the very next move? ----------
+ * Looks at every reply of the opponent in the position after our move. A reply is fatal if it
+ *   (1) mates, (2) wins at least FATAL_GAIN by capture (static exchange), or
+ *   (3) gives check and every escape still loses at least FATAL_GAIN (royal fork).
+ * Also counts the offensive replies (captures and checks): the fewer, the more preventive the position. */
+#define FATAL_GAIN 300
+typedef struct { int nfatal, loss, kind, offense; } Fatal;                 /* kind: 1 wins material, 2 royal fork, 3 mate in 1 */
+static const char *FATALKIND[] = {"-", "wins material", "royal fork (check, then every escape loses material)", "mate in 1"};
+
+static int threat_of(const Pos *p, int victim_side) {                      /* best static gain of the side to move */
+    Move l[256]; int n = gen_legal(p, l), best = 0;
+    for (int i = 0; i < n; i++) {
+        int f = MFROM(l[i]), t = MTO(l[i]), pr = MPROMO(l[i]), mt = PTYPE(p->sq[f]), v = PTYPE(p->sq[t]);
+        if (mt == PAWN && !p->sq[t] && (f & 7) != (t & 7)) v = PAWN;
+        int g = VAL[v] + (pr ? VAL[pr] - 100 : 0);
+        if (!g) continue;
+        Pos q = make_move(p, l[i]);
+        if (attacked(&q, t, victim_side)) g -= VAL[pr ? pr : mt];
+        if (g > best) best = g;
+    }
+    return best;
+}
+
+static void fatal_move_checker(const Pos *n, const Move *lm, int cnt, int us, Fatal *fi) {
+    fi->nfatal = fi->loss = fi->kind = fi->offense = 0;
+    for (int i = 0; i < cnt; i++) {
+        int f = MFROM(lm[i]), t = MTO(lm[i]), pr = MPROMO(lm[i]), mt = PTYPE(n->sq[f]), v = PTYPE(n->sq[t]);
+        if (mt == PAWN && !n->sq[t] && (f & 7) != (t & 7)) v = PAWN;
+        int g = VAL[v] + (pr ? VAL[pr] - 100 : 0);
+        Pos q = make_move(n, lm[i]);
+        int gives_check = in_check(&q, us);
+        if (g > 0 || gives_check) fi->offense++;
+        int kind = 0, loss = 0;
+        if (g > 0) {
+            int gg = g; if (attacked(&q, t, us)) gg -= VAL[pr ? pr : mt];
+            if (gg >= FATAL_GAIN) { kind = 1; loss = gg; }
+        }
+        if (gives_check) {
+            Move rl[256]; int rn = gen_legal(&q, rl);
+            if (rn == 0) { kind = 3; loss = 30000; }
+            else if (!kind) {
+                int worst = 100000;
+                for (int r = 0; r < rn && worst >= FATAL_GAIN; r++) {      /* is there any escape that keeps the material? */
+                    Pos q2 = make_move(&q, rl[r]);
+                    int tg = threat_of(&q2, us);
+                    if (tg < worst) worst = tg;
+                }
+                if (worst >= FATAL_GAIN) { kind = 2; loss = worst; }
+            }
+        }
+        if (kind) { fi->nfatal++; if (loss > fi->loss) { fi->loss = loss; fi->kind = kind; } }
+    }
 }
 
 static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev) {
@@ -399,6 +457,12 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev)
     int cdist_from = center_dist(from), cdist_to = center_dist(to);
     int r = to >> 3, f = to & 7;
     ev->gain = gain; ev->threat = threat; ev->net = net; ev->oppmoves = cnt;
+    ev->nfatal = ev->fatal_loss = ev->fatal_kind = ev->offense = 0; ev->obs[A_FATAL] = 0;
+    if (fatal_cur > 0) {
+        Fatal fi; fatal_move_checker(&n, lm, cnt, s, &fi);
+        ev->nfatal = fi.nfatal; ev->fatal_loss = fi.loss; ev->fatal_kind = fi.kind; ev->offense = fi.offense;
+        ev->obs[A_FATAL] = fi.nfatal > 0;
+    }
     ev->ourmob = 0; ev->poc = 0; ev->obs[A_POCMAX] = 0;
     if (poc_cur > 0) {                                         /* Poc: free moves of the player / free moves of the opponent */
         Pos q = n; q.side ^= 1; q.ep = -1; Move tl[256];
@@ -484,6 +548,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
             if (PRO[k].phases & (1 << ctx->phase)) support += c->ev.obs[PRO[k].atom];
         c->support = support;
         c->key = c->tier * 100000000 + c->ev.net * 1000 + support * 20 + c->ev.pst;
+        c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;   /* preventive: fewer and smaller opponent offensives */
         c->key += c->ev.poc * poc_cur / 10;                        /* each move must have max Poc */
         if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;     /* violent style: shrink the opponent's set */
     }
@@ -643,7 +708,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     return cs[best].m;
 }
 
-static const char *MODNAMES[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "POC"};
+static const char *MODNAMES[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "POC", "GUARD"};
 
 static void print_derivation(Co *co, const Cand *c) {
     for (int a = 0; a < N_INPUT; a++) co->obs[a] = c->ev.obs[a];
@@ -693,6 +758,11 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     printf("  observed atoms:"); for (int a = 0; a < N_INPUT; a++) if (c->ev.obs[a]) printf(" %s", NAMES[a]);
     printf("\n  numbers: wins %d material, can lose %d next move (net %d); Poc %.2f = %d free moves for us / %d for the opponent; support %d\n",
            c->ev.gain, c->ev.threat, c->ev.net, c->ev.poc / 1000.0, c->ev.ourmob, c->ev.oppmoves, c->support);
+    if (fatal_cur > 0) {
+        printf("  fatal_move_checker: opponent has %d offensive replies (captures/checks), %d fatal", c->ev.offense, c->ev.nfatal);
+        if (c->ev.nfatal) printf(" (worst: %s, loses %d)", FATALKIND[c->ev.fatal_kind], c->ev.fatal_loss);
+        printf("\n");
+    }
     printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
     print_derivation(co, c);
     qsort(cs, n, sizeof *cs, cmp_desc);
@@ -712,7 +782,7 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     pos_to_fen(p, fen);
     const char *ph[] = {"opening", "middlegame", "endgame"}, *bl[] = {"behind", "even", "ahead"};
     printf("%s\ncontext: %s, %s  (modules on:", fen, ph[ctx.phase], bl[ctx.bal + 1]);
-    const char *mn[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "POC"};
+    const char *mn[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "POC", "GUARD"};
     for (int i = 0; i < N_MOD; i++) if (co->module_on[i]) printf(" %s", mn[i]);
     printf(")%s\n", ctx.bal < 0 ? "  [TRADE flipped]" : "");
     { BookE *be = book_slot(pos_hash(p), 0);
@@ -932,11 +1002,11 @@ static void arena(Co *co, int games, double *score, int *w, int *d, int *l) {
             if (!n || g.pos.half >= 100) break;
             mem_on = g.pos.side == mem_side;
             cur_policy = mem_on ? arena_pol : P_BASE;                    /* the policy belongs to the learned side */
-            poc_cur = mem_on ? poc_env : 0;
+            poc_cur = mem_on ? poc_env : 0; fatal_cur = mem_on ? fatal_env : 0;
             Move m = choose(&g.pos, g.hist, g.nh, co);
             char s[8]; move_to_str(m, s); game_move(&g, s);
         }
-        mem_on = 1; cur_policy = arena_pol; poc_cur = poc_env;
+        mem_on = 1; cur_policy = arena_pol; poc_cur = poc_env; fatal_cur = fatal_env;
         int res = game_result(&g);
         int mine = res < 0 ? 1 : (mem_side == WHITE ? res : 2 - res);   /* x2 points */
         if (mine == 2) (*w)++; else if (mine == 0) (*l)++; else (*d)++;
@@ -960,6 +1030,7 @@ int main(int argc, char **argv) {
     if (getenv("CHESSY_BOOK_OFF")) book_on = 0;
     book_load();
     if (getenv("CHESSY_POLICY")) { int pi = policy_from_name(getenv("CHESSY_POLICY")); if (pi >= 0) cur_policy = pi; }
+    if (getenv("CHESSY_FATAL")) fatal_env = fatal_cur = atoi(getenv("CHESSY_FATAL"));
     if (getenv("CHESSY_POC")) poc_env = poc_cur = atoi(getenv("CHESSY_POC"));
     if (getenv("CHESSY_NARROW")) narrow_env = narrow_w_g = atoi(getenv("CHESSY_NARROW"));
     arena_pol = cur_policy;
@@ -1031,11 +1102,12 @@ int main(int argc, char **argv) {
                 if (!n || g.pos.half >= 100) break;
                 cur_policy = g.pos.side == a_side ? pa : pb;
                 narrow_w_g = g.pos.side == a_side ? narrow_env : 0;           /* the narrowing term belongs to side A only */
-                poc_cur = g.pos.side == a_side ? poc_env : 0;                  /* so does Poc */
+                poc_cur = (g.pos.side == a_side || getenv("CHESSY_B_POC")) ? poc_env : 0;     /* so does Poc (CHESSY_B_POC=1: side B has it too) */
+                fatal_cur = g.pos.side == a_side ? fatal_env : 0;              /* and the fatal_move_checker */
                 Move m = choose(&g.pos, g.hist, g.nh, &co);
                 char sm[8]; move_to_str(m, sm); game_move(&g, sm);
             }
-            cur_policy = P_BASE; narrow_w_g = narrow_env; poc_cur = poc_env;
+            cur_policy = P_BASE; narrow_w_g = narrow_env; poc_cur = poc_env; fatal_cur = fatal_env;
             int res = game_result(&g), mine = res < 0 ? 1 : (a_side == WHITE ? res : 2 - res);
             if (mine == 2) w++; else if (mine == 0) l++; else d++;
             sc += mine / 2.0; plies += g.nm;
@@ -1069,7 +1141,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_POC=<weight of the Poc rule, 0 = off> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
+                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_POC=<weight of the Poc rule, 0 = off> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }
     return 0;
