@@ -480,7 +480,7 @@ static long long assault_potential(const Pos *p, int us, int *pkt) {
             long long contribution = (long long)n * 80 / d;
             if (knight_attacks_to(p, sq, us ^ 1)) {
                 *pkt = 1;
-                contribution *= 80000000LL;
+                contribution *= 8000000000LL;
             }
             ap += contribution;
         }
