@@ -87,6 +87,8 @@ The engine plays book moves directly (for the learned side). `./chessy book` pri
 `./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
 
 ## Use
+Toggle CoEn atoms with repeatable CLI flags: `--atom-off AP` masks an atom and `--atom-on AP` re-enables it. Flags can appear before or after the command; atom names are case-sensitive (for example `./chessy --atom-off AP why`). All atoms are enabled by default.
+
     make test                 # perft suite + 20 games vs a random mover
     ./chessy                  # UCI (cutechess-cli, Arena, ...)
     ./chessy explain [fen]    # context, modules, and every move with its atoms and forced outputs

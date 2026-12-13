@@ -21,6 +21,50 @@ static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", 
     "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, N_MOD };
 
+static int atom_enabled[N_ATOMS];
+
+static int parse_atom_flags(int *argc, char **argv) {
+    for (int i = 0; i < N_ATOMS; i++) atom_enabled[i] = 1;
+    int out = 1;
+    for (int i = 1; i < *argc; i++) {
+        const char *arg = argv[i], *name = NULL;
+        int enabled = 0, consumed = 0;
+        if (!strcmp(arg, "--atom-on") || !strcmp(arg, "--atom-off")) {
+            enabled = !strcmp(arg, "--atom-on");
+            if (++i >= *argc) {
+                fprintf(stderr, "chessy: %s requires an atom name\n", arg);
+                return 0;
+            }
+            name = argv[i];
+            consumed = 1;
+        } else if (!strncmp(arg, "--atom-on=", 10)) {
+            name = arg + 10;
+            enabled = 1;
+        } else if (!strncmp(arg, "--atom-off=", 11)) {
+            name = arg + 11;
+        }
+        if (name) {
+            int atom = -1;
+            for (int j = 0; j < N_ATOMS; j++)
+                if (!strcmp(name, NAMES[j])) { atom = j; break; }
+            if (atom < 0) {
+                fprintf(stderr, "chessy: unknown atom '%s'\n", name);
+                return 0;
+            }
+            atom_enabled[atom] = enabled;
+            if (consumed) continue;
+        } else if (!strcmp(arg, "--")) {
+            for (i++; i < *argc; i++) argv[out++] = argv[i];
+            break;
+        } else {
+            argv[out++] = argv[i];
+        }
+    }
+    *argc = out;
+    argv[out] = NULL;
+    return 1;
+}
+
 static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
 static int trace;                      /* ./chessy why: print the decision path */
 static int fatal_cur = 0, fatal_env = 0;   /* fatal_move_checker on/off ($CHESSY_FATAL) */
@@ -85,6 +129,7 @@ static Ctx set_context(Co *co, const Pos *p) {
     c.phase = total <= 3000 ? 2 : (p->full <= 10 ? 0 : 1);
     c.bal = bal >= 200 ? 1 : (bal <= -200 ? -1 : 0);
     co_reset(co);
+    for (int i = 0; i < N_ATOMS; i++) co->mask[i].on = atom_enabled[i];
     co->module_on[M_CORE] = 1;
     co->module_on[c.phase == 0 ? M_OPENING : c.phase == 1 ? M_MIDDLE : M_ENDGAME] = 1;
     co->module_on[c.bal < 0 ? M_DRAW_SEEK : M_DRAW_AVOID] = 1;
@@ -1148,6 +1193,7 @@ static void arena(Co *co, int games, double *score, int *w, int *d, int *l) {
 
 int main(int argc, char **argv) {
     Co co; seed(&co); init_steps();
+    if (!parse_atom_flags(&argc, argv)) return 2;
     if (argc == 3 && !strcmp(argv[1], "-recording")) {
         if (mkdir(argv[2], 0777) != 0) {
             /* EEXIST is fine; other filesystem errors are reported when the log is opened. */
@@ -1283,6 +1329,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
+                        "flags: --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_AP=<weight of Assault Potential, 0 = off>  CHESSY_POC=<weight of the Poc rule, 0 = off> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }
