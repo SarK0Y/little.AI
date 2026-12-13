@@ -49,7 +49,7 @@ Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
 So brute force on the narrowed set is what pays off; replacing the tier ranking with RNG or with a kill rate costs strength, and the violent idea gave nothing as a ranking term at this level. Complementary with learning (arena vs the plain memoryless base engine, 200 games): brute force only 62.0%, trained memory + statistics only 62.5%, both 70.2%.
 
 ## fatal_move_checker: can the opponent run an offensive on the next move?
-For every candidate move the checker looks at all replies of the opponent in the position after it. A reply is **fatal** if it (1) mates, (2) wins at least 300 by capture (static exchange), or (3) gives check and every escape still loses at least 300 (royal fork). It also counts the offensive replies (captures and checks). The atom FATAL fires when any reply is fatal; module GUARD turns it into NOGO (not a workable move) and BAD. The ranking additionally subtracts the severity of the worst fatal reply and 5 per offensive reply, so the preventive position wins, and when every move is fatal the least bad one is played. Among the preventive moves AP (default on) is applied first as a danger penalty; Poc (default on) is the next positional term, so the result is the preventive move with maximal Poc. **Off by default** (deep checkers are avoided on purpose); `CHESSY_FATAL=1` switches it on, `./chessy why` shows its verdict for the played move when it is on.
+For every candidate move the checker looks at all replies of the opponent in the position after it. A reply is **fatal** if it (1) mates, (2) wins at least 300 by capture (static exchange), or (3) gives check and every escape still loses at least 300 (royal fork). It also counts the offensive replies (captures and checks). The atom FATAL fires when any reply is fatal; module GUARD turns it into NOGO (not a workable move) and BAD. The ranking additionally subtracts the severity of the worst fatal reply and 5 per offensive reply, so the preventive position wins, and when every move is fatal the least bad one is played. Among the preventive moves AP (default on) is applied first as a danger penalty; Poc is off by default and can be enabled as the next positional term. **Off by default** (deep checkers are avoided on purpose); `CHESSY_FATAL=1` switches it on, `./chessy why` shows its verdict for the played move when it is on.
 Examples: after 1.f3 e5, `g2g4` is FATAL (mate in 1: Qh4#); with a black knight on b4 aiming at c2, every move that ignores it is FATAL (royal fork of Ke1 and Ra1) while `e1d1`, `a1c1`, `a1b1` stay workable.
 Measured when switched on (`CHESSY_FATAL=1` for side A only in `duel`), same `bf` policy and Poc on both sides, 100 games per seed: 58.5% and 59.5% (about +9 points over 200 games). Games get longer (fewer quick collapses).
 
@@ -57,7 +57,7 @@ Measured when switched on (`CHESSY_FATAL=1` for side A only in `duel`), same `bf
 AP measures attacking pressure against the player's occupied squares after a candidate move. For each friendly piece, it counts the opponent's geometrically attacking vectors (sliding vectors count only with a clear path). The king square contributes `n * 80`; every other occupied square contributes `n * 80 / D`, where `D` is its Chebyshev distance from the king (minimum 1). Contributions are summed into the move's AP score. Any positive AP triggers the AP atom and the AP module marks that move BAD; the ranking also subtracts `AP * CHESSY_AP / 10` (default weight 10, `0` disables AP). AP is evaluated and applied before Poc; Poc's existing calculation and rule are unchanged. `./chessy explain` and `./chessy why` show the AP value.
 
 ## Poc: positional coefficient
-`Poc = (free moves of the player) / (free moves of the opponent)`, measured after the move: the player's legal moves as if it were to move again, over the opponent's legal replies. Rule: the move(s) with the maximal Poc (within 3%) fire the atom POCMAX (`-POCMAX -e:HANG GOOD`, module POC), and Poc is added to the ranking inside each tier right after net material (`CHESSY_POC` = weight, default 10, 0 = off). It favours moves that open lines and restrict the opponent (after 1.e4: 30 vs 20 moves, Poc 1.50).
+`Poc = (free moves of the player) / (free moves of the opponent)`, measured after the move: the player's legal moves as if it were to move again, over the opponent's legal replies. Rule: the move(s) with the maximal Poc (within 3%) fire the atom POCMAX (`-POCMAX -e:HANG GOOD`, module POC), and Poc is added to the ranking inside each tier right after net material (`CHESSY_POC` = weight, default 0/off). Set `CHESSY_POC=10` to enable the rule. It favours moves that open lines and restrict the opponent (after 1.e4: 30 vs 20 moves, Poc 1.50).
 Measured with rules only (no memory), same `bf` policy on both sides, Poc for side A only, 100 games each: weight 3: 57.5%, 10: 59.5% and 51.5% (second seed), 30: 56.0%; about 56% over 400 games (about +6 points, 2.4 sigma).
 Caveat: memory, statistics and the book are learned from the games the engine plays, so they belong to the policy that produced them. The shipped `trained.games` was learned before Poc existed: with it, Poc on gives 63.2% vs the plain base engine, Poc off (`CHESSY_POC=0`) 70.2%, because under Poc the memory fires on 1% of moves instead of 7%. For the best combination, retrain under the final policy (`./chessy train ...` with Poc on, starting from an empty log).
 
@@ -108,7 +108,15 @@ Use a Lichess bot account and create an API token with the `bot:play` scope. Bui
     export LICHESS_TOKEN='your-token'
     python3 lichess_bot.py ./chessy
 
-The runner accepts standard-chess challenges and plays games with the existing UCI engine. It uses no third-party Python packages and sets `CHESSY_MEM=none` for its engine process so bot games do not modify local learning data. Keep the token out of source control; stop the runner with Ctrl-C.
+To record bot games, pass `-recording` and a directory:
+
+    python3 lichess_bot.py ./chessy -recording /path/to/dir
+
+Chessy writes each game to a separate `<game-id>.game` file in that directory
+using its raw game-log format. Recorded games are available to Chessy's memory.
+Without `-recording`, bot games do not modify local learning data.
+
+The runner accepts standard-chess challenges and plays games with the existing UCI engine. It uses no third-party Python packages. Without `-recording`, it sets `CHESSY_MEM=none` so bot games do not modify local learning data. Keep the token out of source control; stop the runner with Ctrl-C.
 
 ## Measured
 - Perft: 5 standard positions exact. Versus a random mover: 40/40 wins.

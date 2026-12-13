@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
        A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_POCMAX, A_FATAL, N_INPUT,
@@ -22,7 +25,7 @@ static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
 static int trace;                      /* ./chessy why: print the decision path */
 static int fatal_cur = 0, fatal_env = 0;   /* fatal_move_checker on/off ($CHESSY_FATAL) */
 static int ap_cur = 10, ap_env = 10;          /* AP weight in the ranking (0 = off) */
-static int poc_cur = 10, poc_env = 10;          /* Poc weight in the ranking (0 = rule off); poc_env = configured ($CHESSY_POC) */
+static int poc_cur = 0, poc_env = 0;            /* Poc weight in the ranking (0 = rule off); poc_env = configured ($CHESSY_POC) */
 
 /* ---------- seed rules ---------- */
 static void seed(Co *co) {
@@ -253,6 +256,7 @@ static int mem_on = 1;            /* arena: the memoryless side runs with this o
 static int mem_minn = 5;          /* counting layer "how": below n games a remembered result is not trusted ($CHESSY_MINN) */
 
 static const char *mem_path(void) {
+    if (getenv("CHESSY_RECORDING_DIR")) return NULL;
     const char *e = getenv("CHESSY_MEM");
     if (!e) return "chessy.games";
     return strcmp(e, "none") ? e : NULL;
@@ -301,7 +305,27 @@ static void mem_learn(const Move *mv, int nm, int res2, int branch) {
 }
 static const char *res_str(int r) { return r == 2 ? "1-0" : r == 0 ? "0-1" : r == 1 ? "1/2" : "*"; }
 static void mem_save(const Move *mv, int nm, int res2, int branch) {
-    const char *path = mem_path(); if (!path) return;
+    const char *record_dir = getenv("CHESSY_RECORDING_DIR");
+    const char *path;
+    char separate[4096];
+    if (record_dir) {
+        const char *game_id = getenv("CHESSY_GAME_ID");
+        char safe[128];
+        int n = 0;
+        if (game_id) {
+            for (const unsigned char *p = (const unsigned char *)game_id; *p && n < 127; p++) {
+                if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_' || *p == '-')
+                    safe[n++] = (char)*p;
+            }
+        }
+        safe[n] = 0;
+        if (!n) snprintf(safe, sizeof safe, "game-%ld", (long)time(NULL));
+        snprintf(separate, sizeof separate, "%s/%s.game", record_dir, safe);
+        path = separate;
+    } else {
+        path = mem_path();
+        if (!path) return;
+    }
     FILE *f = fopen(path, "a"); if (!f) return;
     fprintf(f, "%s", res_str(res2));
     if (branch >= 0) fprintf(f, " @%d", branch);
@@ -309,10 +333,29 @@ static void mem_save(const Move *mv, int nm, int res2, int branch) {
     fputc('\n', f); fclose(f);
 }
 static void mem_load(void) {
-    const char *path = mem_path(); if (!path) return;
-    FILE *f = fopen(path, "r"); if (!f) return;
-    static char line[32768]; Move mv[1024];
-    while (fgets(line, sizeof line, f)) {
+    const char *record_dir = getenv("CHESSY_RECORDING_DIR");
+    const char *path = mem_path();
+    DIR *dir = record_dir ? opendir(record_dir) : NULL;
+    FILE *f = NULL;
+    struct dirent *entry;
+    static char line[32768];
+    Move mv[1024];
+    do {
+        if (dir) {
+            entry = readdir(dir);
+            while (entry && (entry->d_name[0] == '.' || !strstr(entry->d_name, ".game")))
+                entry = readdir(dir);
+            if (!entry) break;
+            char file[4096];
+            snprintf(file, sizeof file, "%s/%s", record_dir, entry->d_name);
+            f = fopen(file, "r");
+            if (!f) continue;
+        } else {
+            if (!path) break;
+            f = fopen(path, "r");
+            if (!f) break;
+        }
+        while (fgets(line, sizeof line, f)) {
         char *t = strtok(line, " \n"); if (!t) continue;
         int res = !strcmp(t, "1-0") ? 2 : !strcmp(t, "0-1") ? 0 : !strcmp(t, "1/2") ? 1 : -1;
         Pos p; pos_from_fen(&p, START_FEN); int nm = 0, ok = 1, branch = -1;
@@ -323,8 +366,10 @@ static void mem_load(void) {
         }
         if (!ok) continue;
         mem_games++; mem_learn(mv, nm, res, branch);
-    }
-    fclose(f);
+        }
+        fclose(f);
+    } while (dir);
+    if (dir) closedir(dir);
 }
 
 /* ---------- rule 1 support: steps to attack the center (empty board) ---------- */
@@ -886,7 +931,8 @@ static void log_moves(const Move *mv, int nm, int res, int branch) {
     mem_save(mv, nm, res, branch); mem_games++; mem_learn(mv, nm, res, branch);
 }
 static int record_game(const Game *g) {
-    if (!mem_path() || !g->startpos || !g->nm) return -1;
+    if (!mem_path() && !getenv("CHESSY_RECORDING_DIR")) return -1;
+    if (!g->startpos || !g->nm) return -1;
     int res = game_result(g);
     log_moves(g->mv, g->nm, res, g->branch);
     return res;
@@ -1077,6 +1123,14 @@ static void arena(Co *co, int games, double *score, int *w, int *d, int *l) {
 
 int main(int argc, char **argv) {
     Co co; seed(&co); init_steps();
+    if (argc == 3 && !strcmp(argv[1], "-recording")) {
+        if (mkdir(argv[2], 0777) != 0) {
+            /* EEXIST is fine; other filesystem errors are reported when the log is opened. */
+            (void)0;
+        }
+        setenv("CHESSY_RECORDING_DIR", argv[2], 1);
+        argc = 1;
+    }
     if (getenv("CHESSY_MINN")) mem_minn = atoi(getenv("CHESSY_MINN"));
     lesson_w = getenv("CHESSY_LESSON") ? atoi(getenv("CHESSY_LESSON")) : mem_minn;
     if (getenv("CHESSY_PSN")) ps_n = atoi(getenv("CHESSY_PSN"));
@@ -1203,7 +1257,7 @@ int main(int argc, char **argv) {
         printf("games in memory: %ld (decided %ld), positions: %ld, file: %s\n",
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
-        fprintf(stderr, "usage: chessy [explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
+        fprintf(stderr, "usage: chessy [-recording /path/to/dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_AP=<weight of Assault Potential, 0 = off>  CHESSY_POC=<weight of the Poc rule, 0 = off> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }

@@ -51,11 +51,19 @@ def our_turn(state, white):
 
 
 class UciEngine:
-    def __init__(self, path):
+    def __init__(self, path, recording_dir=None, game_id=None):
         env = os.environ.copy()
-        env["CHESSY_MEM"] = "none"
+        args = [path]
+        if recording_dir:
+            os.makedirs(recording_dir, exist_ok=True)
+            env["CHESSY_RECORDING_DIR"] = recording_dir
+            if game_id:
+                env["CHESSY_GAME_ID"] = game_id
+            args.extend(["-recording", recording_dir])
+        else:
+            env["CHESSY_MEM"] = "none"
         self.process = subprocess.Popen(
-            [path],
+            args,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -104,10 +112,10 @@ class UciEngine:
         self.close()
 
 
-def play_game(token, engine_path, game_id, user_id):
+def play_game(token, engine_path, recording_dir, game_id, user_id):
     backoff = 1
     last_played_position = None
-    with UciEngine(engine_path) as engine:
+    with UciEngine(engine_path, recording_dir, game_id) as engine:
         while True:
             try:
                 with api_request(token, "/api/bot/game/stream/" + game_id) as response:
@@ -147,7 +155,7 @@ def play_game(token, engine_path, game_id, user_id):
             backoff = min(backoff * 2, 30)
 
 
-def run(token, engine_path):
+def run(token, engine_path, recording_dir=None):
     with api_request(token, "/api/account") as response:
         user_id = json.load(response)["id"].lower()
     print("Connected to Lichess as {}".format(user_id), file=sys.stderr)
@@ -190,7 +198,7 @@ def run(token, engine_path):
 
                             def run_and_forget(current_game):
                                 try:
-                                    play_game(token, engine_path, current_game, user_id)
+                                    play_game(token, engine_path, recording_dir, current_game, user_id)
                                 except (OSError, RuntimeError, urllib.error.URLError) as error:
                                     print("{}: {}".format(current_game, error), file=sys.stderr)
                                 finally:
@@ -209,9 +217,23 @@ def run(token, engine_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2:
-        sys.exit("Usage: LICHESS_TOKEN=... python3 lichess_bot.py [./chessy]")
+    args = sys.argv[1:]
+    recording_dir = None
+    engine_args = []
+    i = 0
+    while i < len(args):
+        if args[i] == "-recording" and i + 1 < len(args):
+            recording_dir = os.path.abspath(os.path.expanduser(args[i + 1]))
+            i += 2
+        elif args[i].startswith("-recording="):
+            recording_dir = os.path.abspath(os.path.expanduser(args[i].split("=", 1)[1]))
+            i += 1
+        else:
+            engine_args.append(args[i])
+            i += 1
+    if len(engine_args) > 1:
+        sys.exit("Usage: LICHESS_TOKEN=... python3 lichess_bot.py [./chessy] [-recording /path/to/dir]")
     token = os.environ.get("LICHESS_TOKEN")
     if not token:
         sys.exit("Set LICHESS_TOKEN to a Lichess bot-play token.")
-    run(token, sys.argv[1] if len(sys.argv) == 2 else "./chessy")
+    run(token, engine_args[0] if engine_args else "./chessy", recording_dir)
