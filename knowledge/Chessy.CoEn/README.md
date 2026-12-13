@@ -6,7 +6,8 @@ First CoEn application: a chess engine in C whose move choice is a context query
 |---|---|
 | `chess.c/.h` | board, legal movegen, castling/ep/promotion, FEN, perft (verified on 5 standard positions) |
 | `coen.c/.h` | CoEn core: atoms with `v`/`e`, rule atoms grouped in modules, LCM L1 (on/off), L2 (polarity flip), L3 (emptiness setting), compile to 3-CNF, built-in DPLL |
-| `chessy.c` | detectors (seed reflexes), seed rules, context selector, move choice, game memory, UCI loop |
+| `chessy.c` | detectors (seed reflexes), context selector, move choice, game memory, UCI loop |
+| `kaa/` | bootstrap atom rules and the home for acquired knowledge |
 | `match.py` | plays two UCI engines against each other (`pip install chess`) |
 | `lichess_bot.py` | streams Lichess bot events and plays standard-chess games through the UCI engine |
 
@@ -14,9 +15,11 @@ First CoEn application: a chess engine in C whose move choice is a context query
 1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the two rules below and the memory atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
 2. **Seed rules** (3-CNF) derive the output atoms STRONG / GOOD / BAD / FORBID.
 3. **Context (LCM)** from phase and material switches rule modules (opening / middlegame / endgame, draw-avoid vs draw-seek, trades) and flips the polarity of TRADE when behind.
-4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Ranking: tier, then net material, then a small positional term.
+4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. The default bootstrap ranks only by derived tier and net material; additional policies and positional knowledge are opt-in.
 
-## Rules added in 1.0
+## Legacy hand-written knowledge
+The older full rule set is preserved in `kaa/legacy.rules` for comparison. Load it with `KAA_RULES=kaa/legacy.rules`; it is not the default seed.
+
 - **CTRSTEP, min steps to attack the center:** for N/B/R/Q a table gives the minimal number of moves (empty board) to reach a square that attacks d4/e4/d5/e5. A move that strictly reduces it for the moved piece triggers CTRSTEP, which is GOOD when nothing hangs (opening, middlegame).
 - **PROTECT / LOOSE, pieces protect each other:** counts non-pawn pieces defended by a friendly piece. A move that raises the count triggers PROTECT (GOOD when safe); a move that creates an undefended piece triggers LOOSE (BAD). Module COHESION, opening and middlegame only.
 - Within a tier, moves are ranked by net material, then by the number of independent positive reasons (phase-aware), then position.
@@ -35,7 +38,7 @@ Chess is a game of prefixes: stay on a workable line or collapse. For each posit
 1. a STRONG move (mate, free material) is always taken;
 2. **W small** (at most `CHESSY_SMALL`, default 4): **brute force**: iterative-deepening alpha-beta (full width for the replies, quiescence on captures, node budget `CHESSY_NODES` default 6000, depth `CHESSY_DEPTH` default 6) over the workable moves only;
 3. **W large**: the CoEn tier ranking (tiers, net material, support, position).
-Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `bf`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC, CHESSY_FATAL and CHESSY_NARROW apply to side A only there; CHESSY_B_POC=1 gives side B Poc too).
+Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `base`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC, CHESSY_FATAL and CHESSY_NARROW apply to side A only there; CHESSY_B_POC=1 gives side B Poc too). `CHESSY_AP`, `CHESSY_POC`, `CHESSY_FATAL`, and `CHESSY_NARROW` default to off.
 
 Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
 | Policy A | Score vs base |
@@ -64,7 +67,7 @@ Measured with rules only (no memory), same `bf` policy on both sides, Poc for si
 Caveat: memory, statistics and the book are learned from the games the engine plays, so they belong to the policy that produced them. The shipped `trained.games` was learned before Poc existed: with it, Poc on gives 63.2% vs the plain base engine, Poc off (`CHESSY_POC=0`) 70.2%, because under Poc the memory fires on 1% of moves instead of 7%. For the best combination, retrain under the final policy (`./chessy train ...` with Poc on, starting from an empty log).
 
 ## Learning
-Raw data = a game log (`$CHESSY_MEM`, default `chessy.games`, `none` disables): one line per game, result, optional `@k`, then UCI moves. Everything learned is rebuilt from the log at startup, so the log is the only state. Delete it to forget.
+Bootstrap decision rules are loaded from `kaa/seed.rules` at startup (`KAA_RULES` selects another file). The default seed is deliberately minimal: checkmate/free material, avoid material-losing moves, and honor explicit FORBID. Chessy does not yet invent or validate new CNF rules. Game observations are still stored separately in the `$CHESSY_MEM` log (`chessy.games` by default; `none` disables it): one line per game, result, optional `@k`, then UCI moves. Position memory and piece statistics are rebuilt from this log.
 
 **1. Self-play and failure replay** (`./chessy train ROUNDS GAMES ARENA [ALTS [DECISIONS]]`, or `selfplay N` with `CHESSY_REPLAY=<alts>`)
 - Chessy plays itself with random choice among near-equal moves (`CHESSY_SEED`, default 1 in selfplay).
@@ -82,12 +85,15 @@ Rules (`-PSGOOD -e:HANG GOOD`, `-PSBAD BAD`, `-KEEPLOW BAD`, MEMGOOD/MEMBAD like
 2. tries the top `ALTS` candidates there with `ROLLS` playouts each, and commits the best one, so the prefix grows by one ply (limit `CHESSY_PFX_MAXPLY`, default 16);
 3. credits those playouts to every stable move above (cumulative score over everything that went through it), and demotes the first one that fell below 38% after n >= 48 (re-explored later; demotions persist);
 4. logs the playouts as games with the lesson weight on the frontier decision, so position memory and piece statistics keep learning from them.
-The engine plays book moves directly (for the learned side). `./chessy book` prints the main line; `explain` shows the book move of the position.
+The engine plays book moves directly (for the learned side). `./chessy book` prints the main line; `explain` shows the book move of the position. The existing book-growth command remains self-play; use the Kaa trial runner below for opponent-specific alternating-color frontier experiments.
+
+For an external-opponent experiment, run `python3 kaa/prefix_trial.py ./chessy "/path/to/opponent" 2 --prefix "e2e4 e7e5" --frontier`. The runner tests every legal next move after the supplied prefix, plays each continuation against the named UCI opponent for the requested even number of games (Chessy white, then black, repeated), and appends one JSONL record per game to `kaa/prefix-trials.jsonl`. Chessy's game log defaults to `kaa/prefix-games.log` and is reloaded between games. The frontier is called empirically draw-stable only when every tested game is an actual draw; ply-limit unfinished games do not count as draws. This makes the current frontier trial visible and opponent-specific, but does not yet crystallize observations into CNF atoms or automatically extend the prefix.
 
 `./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
 
 ## Use
 Toggle CoEn atoms with repeatable CLI flags: `--atom-off AP` masks an atom and `--atom-on AP` re-enables it. Flags can appear before or after the command; atom names are case-sensitive (for example `./chessy --atom-off AP why`). All atoms are enabled by default.
+Set `KAA_RULES=path` to load a different bootstrap rule file; its format is documented in `kaa/README.md`.
 
     make test                 # perft suite + 20 games vs a random mover
     ./chessy                  # UCI (cutechess-cli, Arena, ...)
@@ -123,6 +129,7 @@ Without `-recording`, bot games do not modify local learning data.
 The runner accepts standard-chess challenges and plays games with the existing UCI engine. It uses no third-party Python packages. Without `-recording`, it sets `CHESSY_MEM=none` so bot games do not modify local learning data. Keep the token out of source control; stop the runner with Ctrl-C.
 
 ## Measured
+- The measurements below describe the previous full-rule, brute-force-default configuration, not the new minimal bootstrap. Reproduce it with `KAA_RULES=kaa/legacy.rules CHESSY_POLICY=bf CHESSY_AP=10`.
 - Perft: 5 standard positions exact. Versus a random mover: 40/40 wins.
 - Learning curve, fresh log, 100 self-play games per round + counterfactual replay (2 alternatives at 4 decisions per loss), arena 400 games per round vs the memoryless engine: round 0 (nothing learned) 47.0%, then 62.2, 57.9, 58.2, 64.1% (3250 logged games). Standard error about 2.4%.
 - Ablation on that log (600 games, same random stream; identical engines score 46.2% here): memory + statistics 63.7%, statistics alone 41.2% (many draws), position memory alone 51.1%. The parts only work together.

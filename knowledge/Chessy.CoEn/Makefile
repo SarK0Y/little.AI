@@ -3,7 +3,7 @@ CFLAGS ?= -O2 -Wall -Wextra
 
 all: chessy perft
 
-chessy: chess.c coen.c chessy.c chess.h coen.h
+chessy: chess.c coen.c chessy.c chess.h coen.h kaa/seed.rules
 	$(CC) $(CFLAGS) -o $@ chess.c coen.c chessy.c
 
 perft: chess.c perft_main.c chess.h

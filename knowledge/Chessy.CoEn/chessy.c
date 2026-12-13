@@ -20,6 +20,7 @@ enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
     "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, N_MOD };
+static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
 
 static int atom_enabled[N_ATOMS];
 
@@ -68,45 +69,84 @@ static int parse_atom_flags(int *argc, char **argv) {
 static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
 static int trace;                      /* ./chessy why: print the decision path */
 static int fatal_cur = 0, fatal_env = 0;   /* fatal_move_checker on/off ($CHESSY_FATAL) */
-static int ap_cur = 10, ap_env = 10;          /* AP weight in the ranking (0 = off) */
+static int ap_cur = 0, ap_env = 0;            /* AP is optional knowledge; off in the minimal bootstrap */
 static int poc_cur = 0, poc_env = 0;            /* Poc weight in the ranking (0 = rule off); poc_env = configured ($CHESSY_POC) */
 
-/* ---------- seed rules ---------- */
-static void seed(Co *co) {
+/* ---------- bootstrap knowledge from kaa ---------- */
+static int seed(Co *co) {
     co_init(co);
     for (int i = 0; i < N_ATOMS; i++) co_atom(co, NAMES[i]);   /* fixed atom ids */
-    co_rule(co, M_CORE,       "-MATE STRONG");
-    co_rule(co, M_CORE,       "-WINS STRONG");
-    co_rule(co, M_CORE,       "-LOSES BAD");
-    co_rule(co, M_CORE,       "-LOSES NOGO");                  /* collapse: loses material by static exchange */
-    co_rule(co, M_CORE,       "-FORBID NOGO");
-    co_rule(co, M_CORE,       "-CHECK -e:HANG GOOD");          /* check, and silence of HANG = safe */
-    co_rule(co, M_DRAW_AVOID, "-STALE FORBID");
-    co_rule(co, M_DRAW_AVOID, "-REPEAT BAD");
-    co_rule(co, M_DRAW_SEEK,  "-STALE STRONG");                /* behind: a draw is a good result */
-    co_rule(co, M_DRAW_SEEK,  "-REPEAT -e:HANG GOOD");
-    co_rule(co, M_OPENING,    "-DEVELOP -e:HANG GOOD");
-    co_rule(co, M_OPENING,    "-CENTER -e:HANG GOOD");
-    co_rule(co, M_OPENING,    "-CASTLE -e:HANG GOOD");
-    co_rule(co, M_OPENING,    "-CTRSTEP -e:HANG GOOD");        /* rule 1: fewer steps to attack the center */
-    co_rule(co, M_MIDDLE,     "-CTRSTEP -e:HANG GOOD");
-    co_rule(co, M_MIDDLE,     "-CASTLE -e:HANG GOOD");
-    co_rule(co, M_MIDDLE,     "-DEVELOP -e:HANG GOOD");
-    co_rule(co, M_ENDGAME,    "-KINGACT -e:HANG GOOD");
-    co_rule(co, M_ENDGAME,    "-PUSH -e:HANG GOOD");
-    co_rule(co, M_TRADES,     "-TRADE -e:HANG GOOD");          /* L2 flips TRADE when behind */
-    co_rule(co, M_COHESION,   "-PROTECT -e:HANG GOOD");        /* rule 2: pieces protect each other */
-    co_rule(co, M_COHESION,   "-LOOSE BAD");
-    co_rule(co, M_MEMORY,     "-MEMGOOD -e:HANG GOOD");        /* remembered games */
-    co_rule(co, M_MEMORY,     "-MEMBAD BAD");
-    co_rule(co, M_GUARD,      "-FATAL NOGO");                  /* the opponent has a fatal reply: not a workable move */
-    co_rule(co, M_GUARD,      "-FATAL BAD");
-    co_rule(co, M_AP,         "-AP BAD");                         /* Assault Potential is evaluated before Poc */
-    co_rule(co, M_PKT,        "-PKT BAD");                        /* Prevent Knight's Threat */
-    co_rule(co, M_POC,        "-POCMAX -e:HANG GOOD");         /* Poc = free moves of the player / free moves of the opponent, maximal */
-    co_rule(co, M_STATS,      "-PSGOOD -e:HANG GOOD");         /* learned: this piece with this support tends to win */
-    co_rule(co, M_STATS,      "-PSBAD BAD");
-    co_rule(co, M_STATS,      "-KEEPLOW BAD");                 /* learned: a piece this attacked and supported rarely keeps the position */
+    const char *path = getenv("KAA_RULES");
+    if (!path) path = "kaa/seed.rules";
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "chessy: cannot read kaa rules '%s'\n", path);
+        return 0;
+    }
+
+    char line[256], module[32], rule[192];
+    int lineno = 0;
+    while (fgets(line, sizeof line, f)) {
+        lineno++;
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '\n' || *p == '\r' || *p == '#') continue;
+        if (!strchr(p, '\n') && !feof(f)) {
+            fprintf(stderr, "chessy: kaa rule line too long at %s:%d\n", path, lineno);
+            fclose(f);
+            return 0;
+        }
+        p[strcspn(p, "\r\n")] = 0;
+        if (sscanf(p, "%31s %191[^\n]", module, rule) != 2) {
+            fprintf(stderr, "chessy: invalid kaa rule at %s:%d\n", path, lineno);
+            fclose(f);
+            return 0;
+        }
+        int mod = -1;
+        for (int i = 0; i < N_MOD; i++) if (!strcmp(module, MODNAMES[i])) { mod = i; break; }
+        if (mod < 0) {
+            fprintf(stderr, "chessy: unknown kaa module '%s' at %s:%d\n", module, path, lineno);
+            fclose(f);
+            return 0;
+        }
+        char check[sizeof rule];
+        snprintf(check, sizeof check, "%s", rule);
+        int literals = 0, valid = 1;
+        for (char *token = strtok(check, " \t"); token; token = strtok(NULL, " \t")) {
+            if (++literals > 3) { valid = 0; break; }
+            if (*token == '-') token++;
+            if (token[0] == 'e' && token[1] == ':') token += 2;
+            if (co_find(co, token) < 0) { valid = 0; break; }
+        }
+        if (!valid || !literals) {
+            fprintf(stderr, "chessy: invalid atom clause at %s:%d\n", path, lineno);
+            fclose(f);
+            return 0;
+        }
+        if (co->nrules >= CO_MAXRULE) {
+            fprintf(stderr, "chessy: too many kaa rules in '%s'\n", path);
+            fclose(f);
+            return 0;
+        }
+        int before = co->nrules;
+        co_rule(co, mod, rule);
+        if (co->nrules != before + 1) {
+            fprintf(stderr, "chessy: failed to load kaa rule at %s:%d\n", path, lineno);
+            fclose(f);
+            return 0;
+        }
+    }
+    if (ferror(f)) {
+        fprintf(stderr, "chessy: error reading kaa rules '%s'\n", path);
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    if (!co->nrules) {
+        fprintf(stderr, "chessy: no rules found in kaa file '%s'\n", path);
+        return 0;
+    }
+    return 1;
 }
 
 /* ---------- context (LCM) ---------- */
@@ -722,11 +762,11 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         for (unsigned k = 0; k < sizeof PRO / sizeof *PRO; k++)
             if (PRO[k].phases & (1 << ctx->phase)) support += c->ev.obs[PRO[k].atom];
         c->support = support;
-        c->key = (long long)c->tier * 100000000LL + (long long)c->ev.net * 1000LL + support * 20LL + c->ev.pst;
-        c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;   /* preventive: fewer and smaller opponent offensives */
-        c->key -= c->ev.ap * ap_cur / 10;                    /* AP pressure is applied before Poc; PKT amplifies threatened non-king squares */
-        c->key += c->ev.poc * poc_cur / 10;                        /* each move must have max Poc */
-        if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;     /* violent style: shrink the opponent's set */
+        c->key = (long long)c->tier * 100000000LL + (long long)c->ev.net * 1000LL;
+        c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
+        c->key -= c->ev.ap * ap_cur / 10;
+        c->key += c->ev.poc * poc_cur / 10;
+        if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;
     }
     return n;
 }
@@ -815,7 +855,7 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
 /* ---------- policies: the workable set narrows with every move ---------- */
 enum { P_BASE, P_RNG, P_BF, P_RNGBF, P_VIOLENT, P_KILL, N_POL };
 static const char *POLNAME[N_POL] = {"base", "rng", "bf", "rngbf", "violent", "kill"};
-static int cur_policy = P_BF, small_set = 4;                      /* "small enough" = at most this many workable moves */
+static int cur_policy = P_BASE, small_set = 4;
 
 static int policy_from_name(const char *n) { for (int i = 0; i < N_POL; i++) if (!strcmp(n, POLNAME[i])) return i; return -1; }
 
@@ -884,8 +924,6 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     return cs[best].m;
 }
 
-static const char *MODNAMES[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
-
 static void print_derivation(Co *co, const Cand *c) {
     for (int a = 0; a < N_INPUT; a++) co->obs[a] = c->ev.obs[a];
     printf("  rules that fired for it (antecedent -> derived output):\n");
@@ -942,7 +980,7 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
     print_derivation(co, c);
     qsort(cs, n, sizeof *cs, cmp_desc);
-    printf("5. ranking by CoEn (key = tier*1e8 + net*1000 - AP*w/10 + Poc*w/10 + narrow + support*20 + position):\n");
+    printf("5. ranking (bootstrap key = tier*1e8 + net*1000; optional configured terms may also apply):\n");
     printf("   %-6s %4s %6s %8s %5s %8s %7s %4s\n", "move", "tier", "net", "AP", "poc", "support", "pos", "NOGO");
     for (int i = 0; i < n && i < 8; i++) {
         move_to_str(cs[i].m, ms);
@@ -1192,7 +1230,9 @@ static void arena(Co *co, int games, double *score, int *w, int *d, int *l) {
 }
 
 int main(int argc, char **argv) {
-    Co co; seed(&co); init_steps();
+    Co co;
+    if (!seed(&co)) return 1;
+    init_steps();
     if (!parse_atom_flags(&argc, argv)) return 2;
     if (argc == 3 && !strcmp(argv[1], "-recording")) {
         if (mkdir(argv[2], 0777) != 0) {
