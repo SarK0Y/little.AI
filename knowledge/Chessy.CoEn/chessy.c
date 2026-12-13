@@ -15,11 +15,11 @@
 #include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_POCMAX, A_FATAL, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "POCMAX", "FATAL", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
-enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_POC, M_GUARD, N_MOD };
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, N_MOD };
 
 static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
 static int trace;                      /* ./chessy why: print the decision path */
@@ -58,6 +58,7 @@ static void seed(Co *co) {
     co_rule(co, M_GUARD,      "-FATAL NOGO");                  /* the opponent has a fatal reply: not a workable move */
     co_rule(co, M_GUARD,      "-FATAL BAD");
     co_rule(co, M_AP,         "-AP BAD");                         /* Assault Potential is evaluated before Poc */
+    co_rule(co, M_PKT,        "-PKT BAD");                        /* Prevent Knight's Threat */
     co_rule(co, M_POC,        "-POCMAX -e:HANG GOOD");         /* Poc = free moves of the player / free moves of the opponent, maximal */
     co_rule(co, M_STATS,      "-PSGOOD -e:HANG GOOD");         /* learned: this piece with this support tends to win */
     co_rule(co, M_STATS,      "-PSBAD BAD");
@@ -92,6 +93,7 @@ static Ctx set_context(Co *co, const Pos *p) {
     co->module_on[M_MEMORY] = 1;
     co->module_on[M_STATS] = 1;
     co->module_on[M_AP] = ap_cur > 0;
+    co->module_on[M_PKT] = ap_cur > 0;
     co->module_on[M_POC] = poc_cur > 0;
     co->module_on[M_GUARD] = fatal_cur > 0;
     if (c.bal < 0) co->mask[A_TRADE].flip = 1;                   /* behind: trading reads reversed */
@@ -446,30 +448,48 @@ static int attack_vectors_to(const Pos *p, int target, int by) {
     }
     return count;
 }
-static int assault_potential(const Pos *p, int us) {
-    int king = -1, ap = 0;
+static int knight_attacks_to(const Pos *p, int target, int by) {
+    int tr = target >> 3, tf = target & 7, count = 0;
+    for (int from = 0; from < 64; from++) {
+        int pc = p->sq[from];
+        if (!pc || PCOL(pc) != by || PTYPE(pc) != KNIGHT) continue;
+        int dr = abs(tr - (from >> 3)), df = abs(tf - (from & 7));
+        if ((dr == 1 && df == 2) || (dr == 2 && df == 1)) count++;
+    }
+    return count;
+}
+static long long assault_potential(const Pos *p, int us, int *pkt) {
+    int king = -1;
+    long long ap = 0;
+    *pkt = 0;
     for (int sq = 0; sq < 64; sq++)
         if (p->sq[sq] == (KING | (us << 3))) { king = sq; break; }
     if (king < 0) return 0;
+    if (in_check(p, us)) return 0;                              /* direct threat to the king suppresses PKT/AP */
     for (int sq = 0; sq < 64; sq++) {
         int pc = p->sq[sq];
         if (!pc || PCOL(pc) != us) continue;
         int n = attack_vectors_to(p, sq, us ^ 1);
         if (!n) continue;
-        if (sq == king) ap += n * 80;
+        if (sq == king) ap += (long long)n * 80;
         else {
             int dr = abs((sq >> 3) - (king >> 3));
             int df = abs((sq & 7) - (king & 7));
             int d = dr > df ? dr : df;
             if (d < 1) d = 1;
-            ap += n * 80 / d;
+            long long contribution = (long long)n * 80 / d;
+            if (knight_attacks_to(p, sq, us ^ 1)) {
+                *pkt = 1;
+                contribution *= 80000000LL;
+            }
+            ap += contribution;
         }
     }
     return ap;
 }
 
 /* ---------- detectors ---------- */
-typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense, ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
+typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
 
 static int cheb(int sq, int tr, int tf) { int dr = abs((sq >> 3) - tr), df = abs((sq & 7) - tf); return dr > df ? dr : df; }
 static int center_dist(int sq) {
@@ -566,8 +586,10 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev)
         ev->nfatal = fi.nfatal; ev->fatal_loss = fi.loss; ev->fatal_kind = fi.kind; ev->offense = fi.offense;
         ev->obs[A_FATAL] = fi.nfatal > 0;
     }
-    ev->ap = ap_cur > 0 ? assault_potential(&n, s) : 0;
+    int pkt = 0;
+    ev->ap = ap_cur > 0 ? assault_potential(&n, s, &pkt) : 0;
     ev->obs[A_AP] = ev->ap > 0;
+    ev->obs[A_PKT] = pkt;
     ev->ourmob = 0; ev->poc = 0; ev->obs[A_POCMAX] = 0;
     if (poc_cur > 0) {                                         /* Poc: free moves of the player / free moves of the opponent */
         Pos q = n; q.side ^= 1; q.ep = -1; Move tl[256];
@@ -622,9 +644,12 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev)
 
 /* ---------- decision ---------- */
 static int narrow_w_g = 0, narrow_env = 0;                         /* CHESSY_NARROW: bonus per opponent reply removed */
-typedef struct { Move m; int tier, key, support; Eval ev; int f[5]; } Cand;
+typedef struct { Move m; int tier, support; long long key; Eval ev; int f[5]; } Cand;
 
-static int cmp_desc(const void *a, const void *b) { return ((const Cand *)b)->key - ((const Cand *)a)->key; }
+static int cmp_desc(const void *a, const void *b) {
+    const Cand *x = (const Cand *)a, *y = (const Cand *)b;
+    return (y->key > x->key) - (y->key < x->key);
+}
 
 static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Cand *cs, Ctx *ctx) {
     Move lm[256]; int n = gen_legal(p, lm);
@@ -652,9 +677,9 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         for (unsigned k = 0; k < sizeof PRO / sizeof *PRO; k++)
             if (PRO[k].phases & (1 << ctx->phase)) support += c->ev.obs[PRO[k].atom];
         c->support = support;
-        c->key = c->tier * 100000000 + c->ev.net * 1000 + support * 20 + c->ev.pst;
+        c->key = (long long)c->tier * 100000000LL + (long long)c->ev.net * 1000LL + support * 20LL + c->ev.pst;
         c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;   /* preventive: fewer and smaller opponent offensives */
-        c->key -= c->ev.ap * ap_cur / 10;                    /* AP pressure is applied before Poc */
+        c->key -= c->ev.ap * ap_cur / 10;                    /* AP pressure is applied before Poc; PKT amplifies threatened non-king squares */
         c->key += c->ev.poc * poc_cur / 10;                        /* each move must have max Poc */
         if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;     /* violent style: shrink the opponent's set */
     }
@@ -814,7 +839,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     return cs[best].m;
 }
 
-static const char *MODNAMES[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "POC", "GUARD"};
+static const char *MODNAMES[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
 
 static void print_derivation(Co *co, const Cand *c) {
     for (int a = 0; a < N_INPUT; a++) co->obs[a] = c->ev.obs[a];
@@ -862,7 +887,7 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     Cand *c = &cs[ci];
     printf("4. why it looks like this to CoEn:\n");
     printf("  observed atoms:"); for (int a = 0; a < N_INPUT; a++) if (c->ev.obs[a]) printf(" %s", NAMES[a]);
-    printf("\n  numbers: wins %d material, can lose %d next move (net %d); Poc %.2f = %d free moves for us / %d for the opponent; AP %d; support %d\n",
+    printf("\n  numbers: wins %d material, can lose %d next move (net %d); Poc %.2f = %d free moves for us / %d for the opponent; AP %lld; support %d\n",
            c->ev.gain, c->ev.threat, c->ev.net, c->ev.poc / 1000.0, c->ev.ourmob, c->ev.oppmoves, c->ev.ap, c->support);
     if (fatal_cur > 0) {
         printf("  fatal_move_checker: opponent has %d offensive replies (captures/checks), %d fatal", c->ev.offense, c->ev.nfatal);
@@ -873,10 +898,10 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     print_derivation(co, c);
     qsort(cs, n, sizeof *cs, cmp_desc);
     printf("5. ranking by CoEn (key = tier*1e8 + net*1000 - AP*w/10 + Poc*w/10 + narrow + support*20 + position):\n");
-    printf("   %-6s %4s %6s %4s %5s %8s %7s %4s\n", "move", "tier", "net", "AP", "poc", "support", "pos", "NOGO");
+    printf("   %-6s %4s %6s %8s %5s %8s %7s %4s\n", "move", "tier", "net", "AP", "poc", "support", "pos", "NOGO");
     for (int i = 0; i < n && i < 8; i++) {
         move_to_str(cs[i].m, ms);
-        printf("   %-6s %4d %6d %4d %5.2f %8d %7d %4s%s\n", ms, cs[i].tier, cs[i].ev.net, cs[i].ev.ap, cs[i].ev.poc / 1000.0, cs[i].support, cs[i].ev.pst,
+        printf("   %-6s %4d %6d %8lld %5.2f %8d %7d %4s%s\n", ms, cs[i].tier, cs[i].ev.net, cs[i].ev.ap, cs[i].ev.poc / 1000.0, cs[i].support, cs[i].ev.pst,
                cs[i].f[4] == 1 ? "yes" : "no", cs[i].m == m ? "   <- played" : "");
     }
     if (n > 8) printf("   ... %d more moves\n", n - 8);
@@ -888,7 +913,7 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     pos_to_fen(p, fen);
     const char *ph[] = {"opening", "middlegame", "endgame"}, *bl[] = {"behind", "even", "ahead"};
     printf("%s\ncontext: %s, %s  (modules on:", fen, ph[ctx.phase], bl[ctx.bal + 1]);
-    const char *mn[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "POC", "GUARD"};
+    const char *mn[] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
     for (int i = 0; i < N_MOD; i++) if (co->module_on[i]) printf(" %s", mn[i]);
     printf(")%s\n", ctx.bal < 0 ? "  [TRADE flipped]" : "");
     { BookE *be = book_slot(pos_hash(p), 0);
@@ -896,7 +921,7 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     qsort(cs, n, sizeof *cs, cmp_desc);
     for (int i = 0; i < n; i++) {
         move_to_str(cs[i].m, ms);
-        printf("%-6s tier %2d  gain %4d threat %4d  AP %4d  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.ap, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
+        printf("%-6s tier %2d  gain %4d threat %4d  AP %8lld  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.ap, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
         for (int k = 0; k < 5; k++) if (cs[i].f[k] == 1) printf(" %s", NAMES[O_STRONG + k]);
         printf("  atoms:");
         for (int a = 0; a < N_INPUT; a++) if (cs[i].ev.obs[a]) printf(" %s", NAMES[a]);
