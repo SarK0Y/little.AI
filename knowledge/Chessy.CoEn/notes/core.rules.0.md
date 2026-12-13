@@ -9,4 +9,4 @@
 
 1. How to chase king when almost all pieces of both players killed: king must push king to dead zone (in given direction), other pieces have to cut area where rival king can escape.  
 2. Before chasing the king, kill all pawns.  
-3. PKT \- Prevent Knight’s Threat: for non-king square, AP \= AP \* 80 000 000 or AP \= 0 if a direct threat to king is going on.
+3. PKT - Prevent Knight's Threat: for a non-king square, set AP = AP * 80,000,000. If a direct threat to the king is going on, set AP = 0 instead.
