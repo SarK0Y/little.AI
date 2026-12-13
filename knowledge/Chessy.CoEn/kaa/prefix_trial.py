@@ -2,6 +2,7 @@
 """Play a fixed UCI prefix against an opponent, alternating Chessy's color."""
 
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -12,7 +13,8 @@ try:
     import chess
     import chess.engine
 except ImportError:
-    sys.exit("prefix_trial.py requires python-chess (pip install chess)")
+    chess = None
+    chess_engine = None
 
 
 def parse_args():
@@ -25,7 +27,13 @@ def parse_args():
     parser.add_argument("--seconds", type=float, default=0.1, help="thinking time per move (default: 0.1)")
     parser.add_argument("--max-plies", type=int, default=400, help="stop after this many plies (default: 400)")
     parser.add_argument("--output", default="kaa/prefix-trials.jsonl", help="append trial records here")
+    parser.add_argument("--extend-prefix", action="store_true", help="extend a draw-stable frontier with its first lexicographic continuation")
+    parser.add_argument("--max-prefix-plies", type=int, default=16, help="maximum prefix length when --extend-prefix is used (default: 16)")
+    parser.add_argument("--crystallize", action="store_true", help="write observed results as unit-CNF atoms")
+    parser.add_argument("--crystallize-output", default="kaa/prefix-atoms.cnf", help="DIMACS output for --crystallize")
     args = parser.parse_args()
+    if chess is None:
+        parser.error("prefix_trial.py requires python-chess (pip install chess)")
     if args.games < 1:
         parser.error("games must be positive")
     if args.frontier and (args.games < 2 or args.games % 2):
@@ -34,6 +42,8 @@ def parse_args():
         parser.error("seconds must be positive")
     if args.max_plies < 1:
         parser.error("max-plies must be positive")
+    if args.max_prefix_plies < 1:
+        parser.error("max-prefix-plies must be positive")
     args.chessy_cmd = shlex.split(args.chessy)
     args.opponent_cmd = shlex.split(args.opponent)
     if not args.chessy_cmd or not args.opponent_cmd:
@@ -46,6 +56,64 @@ def parse_args():
         except ValueError as exc:
             parser.error(f"illegal prefix move {move!r}: {exc}")
     return args
+
+
+def prefix_atom_name(prefix_moves, candidate, result, termination, chessy_points=None):
+    """Return a deterministic, CNF-safe name for one prefix observation."""
+    tested = list(prefix_moves)
+    if candidate:
+        tested.append(candidate)
+    key = " ".join(tested) or "start"
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+    if chessy_points == 0.5 or (result == "1/2-1/2" and termination != "ply_limit"):
+        outcome = "DRAW"
+    elif chessy_points == 1.0:
+        outcome = "WIN"
+    elif chessy_points == 0.0:
+        outcome = "LOSS"
+    elif result == "1-0" or result == "0-1":
+        outcome = "DECIDED"
+    else:
+        outcome = "UNFINISHED"
+    return "PFX_%s_%s" % (digest, outcome)
+
+
+def crystallize_records(records, output_path):
+    """Crystallize observations into unit clauses; one clause is one CNF atom."""
+    atoms = {}
+    clauses = []
+    for record in records:
+        name = prefix_atom_name(
+            record["prefix"],
+            record["candidate"],
+            record["result"],
+            record["termination"],
+            record.get("chessy_points"),
+        )
+        if name not in atoms:
+            atoms[name] = len(atoms) + 1
+        literal = atoms[name]
+        clauses.append(literal)
+
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    unique_clauses = sorted(set(clauses), key=lambda literal: abs(literal))
+    comments = {variable: name for name, variable in atoms.items()}
+    with open(output_path, "w", encoding="utf-8") as cnf:
+        cnf.write("c prefix observations crystallized into CNF atoms\n")
+        for variable in sorted(comments):
+            cnf.write("c atom %d %s\n" % (variable, comments[variable]))
+        cnf.write("p cnf %d %d\n" % (len(atoms), len(unique_clauses)))
+        for literal in unique_clauses:
+            cnf.write("%d 0\n" % literal)
+    return len(atoms), len(unique_clauses)
+
+
+def candidate_is_draw_stable(records):
+    """A continuation is stable only for actual, completed draws."""
+    return bool(records) and all(
+        record["result"] == "1/2-1/2" and record["termination"] != "ply_limit"
+        for record in records
+    )
 
 
 def play_one(args, game_number, prefix_moves, candidate, scores):
@@ -108,52 +176,76 @@ def play_one(args, game_number, prefix_moves, candidate, scores):
 def main():
     args = parse_args()
     os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
-    frontier = chess.Board()
-    for move in args.prefix_moves:
-        frontier.push_uci(move)
-    if args.frontier:
-        if frontier.is_game_over(claim_draw=True):
-            sys.exit("cannot test frontier continuations from a terminal position")
-        candidates = sorted((move.uci() for move in frontier.legal_moves))
-    else:
-        candidates = [None]
-
     totals = {"wins": 0, "draws": 0, "losses": 0}
-    all_draws = True
+    all_records = []
     started = time.monotonic()
+    game_number = 0
+
     with open(args.output, "a", encoding="utf-8") as records:
-        game_number = 0
-        for candidate in candidates:
-            tested_prefix = args.prefix_moves + ([candidate] if candidate else [])
-            group = {"wins": 0, "draws": 0, "losses": 0}
-            for _ in range(args.games):
-                trial = play_one(args, game_number, tested_prefix, candidate, group)
-                game_number += 1
-                if trial["result"] != "1/2-1/2":
-                    all_draws = False
-                if trial["chessy_points"] == 1.0:
-                    totals["wins"] += 1
-                elif trial["chessy_points"] == 0.0:
-                    totals["losses"] += 1
-                elif trial["chessy_points"] == 0.5:
-                    totals["draws"] += 1
-                records.write(json.dumps(trial, sort_keys=True) + "\n")
-                records.flush()
+        while True:
+            frontier = chess.Board()
+            for move in args.prefix_moves:
+                frontier.push_uci(move)
+            if args.frontier:
+                if frontier.is_game_over(claim_draw=True):
+                    print("frontier: terminal position; prefix not extended")
+                    break
+                candidates = sorted(move.uci() for move in frontier.legal_moves)
+            else:
+                candidates = [None]
+
+            candidate_records = {}
+            for candidate in candidates:
+                tested_prefix = args.prefix_moves + ([candidate] if candidate else [])
+                candidate_trials = []
+                group = {"wins": 0, "draws": 0, "losses": 0}
+                for _ in range(args.games):
+                    trial = play_one(args, game_number, tested_prefix, candidate, group)
+                    game_number += 1
+                    candidate_trials.append(trial)
+                    all_records.append(trial)
+                    if trial["chessy_points"] == 1.0:
+                        totals["wins"] += 1
+                    elif trial["chessy_points"] == 0.0:
+                        totals["losses"] += 1
+                    elif trial["chessy_points"] == 0.5:
+                        totals["draws"] += 1
+                    records.write(json.dumps(trial, sort_keys=True) + "\n")
+                    records.flush()
+                    print(
+                        f"game {trial['game']}: Chessy {trial['chessy_color']}, "
+                        f"result {trial['result']} ({trial['termination']}), "
+                        f"{trial['plies']} plies; tested prefix: "
+                        f"{' '.join(tested_prefix) or '(startpos)'}",
+                        flush=True,
+                    )
+                candidate_records[candidate] = candidate_trials
                 print(
-                    f"game {trial['game']}: Chessy {trial['chessy_color']}, "
-                    f"result {trial['result']} ({trial['termination']}), "
-                    f"{trial['plies']} plies; tested prefix: "
-                    f"{' '.join(tested_prefix) or '(startpos)'}",
+                    f"frontier move {candidate or '(fixed prefix)'}: "
+                    f"+{group['wins']} ={group['draws']} -{group['losses']}",
                     flush=True,
                 )
-            print(
-                f"frontier move {candidate or '(fixed prefix)'}: "
-                f"+{group['wins']} ={group['draws']} -{group['losses']}",
-                flush=True,
-            )
-    if args.frontier:
-        state = "empirically draw-stable for both colors" if all_draws else "not draw-stable yet"
-        print(f"frontier: tested {len(candidates)} legal continuations; {state}")
+
+            if not args.frontier:
+                break
+
+            stable = all(candidate_is_draw_stable(candidate_records[c]) for c in candidates)
+            state = "empirically draw-stable for both colors" if stable else "not draw-stable yet"
+            print(f"frontier: tested {len(candidates)} legal continuations; {state}")
+            if not args.extend_prefix or not stable:
+                break
+            if len(args.prefix_moves) >= args.max_prefix_plies:
+                print("frontier: maximum prefix length reached")
+                break
+            next_move = candidates[0]
+            args.prefix_moves.append(next_move)
+            print("frontier: extending prefix with %s" % next_move)
+
+    if args.crystallize:
+        atom_count, clause_count = crystallize_records(all_records, args.crystallize_output)
+        print("crystallized: %d atoms, %d unit clauses; file: %s" % (
+            atom_count, clause_count, args.crystallize_output
+        ))
     print(
         f"total: +{totals['wins']} ={totals['draws']} -{totals['losses']}; "
         f"records: {args.output}; elapsed: {time.monotonic() - started:.1f}s"

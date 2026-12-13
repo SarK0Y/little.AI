@@ -12,7 +12,10 @@ OPENING -DEVELOP -e:HANG GOOD
 ```
 
 `seed.rules` contains only the initial survival/tactical instincts. It is not
-yet a learned rule set. Prefix observations and their CNF crystallization
-belong here as the learning mechanism is built; an observed draw remains
-evidence about the opponent and side tested, not a general claim about the
-position.
+yet a learned rule set. `prefix_trial.py` can crystallize trial observations
+into unit-CNF atoms with `--crystallize` (default:
+`kaa/prefix-atoms.cnf`). Use `--extend-prefix` with `--frontier` to append the
+first lexicographic continuation when every candidate at the current frontier
+is empirically draw-stable; `--max-prefix-plies` limits growth. An observed
+draw remains evidence about the opponent and side tested, not a general claim
+about the position.
