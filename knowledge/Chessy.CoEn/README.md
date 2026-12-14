@@ -133,7 +133,7 @@ Set `KAA_RULES=path` to load a different bootstrap rule file; its format is docu
 
 ### Play on Lichess
 
-Use a Lichess bot account and create an API token with the `bot:play` scope. The default Kaa seed and all four instinct files load automatically:
+Use a Lichess bot account and create an API token with the `bot:play` scope. The default Kaa seed and all four instinct files load automatically. Against a known opponent, Chessy first follows that opponent's saved longest line for the color Chessy is playing, then falls back to the global book, then ordinary instinct/rule ranking:
 
     make chessy
     export LICHESS_TOKEN='your-token'
@@ -158,6 +158,13 @@ Without `-recording`, the runner sets `CHESSY_MEM=none`, so games do not modify
 local learning data; Kaa rules and instincts are still used. The runner accepts
 standard-chess challenges and plays through the UCI engine. Keep the token out
 of source control; stop the runner with Ctrl-C.
+
+Completed games extend `kaa/opponent-prefixes.json`: each opponent has separate
+White and Black lines, and a line is replaced only by a longer completed game
+against that opponent in that color. These lines are applied only along matching
+positions; when a line does not match, the global book and then normal ranking
+remain available. Override the store location with `-prefix-store /path/file.json`
+or `CHESSY_PREFIX_STORE`.
 
 ## Measured
 - The measurements below describe the previous full-rule, brute-force-default configuration, not the new minimal bootstrap. Reproduce it with `KAA_RULES=kaa/legacy.rules CHESSY_POLICY=bf CHESSY_AP=10`.

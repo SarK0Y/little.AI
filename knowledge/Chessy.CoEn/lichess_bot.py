@@ -15,6 +15,47 @@ import urllib.request
 
 API = "https://lichess.org"
 MOVE_RE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
+PREFIX_STORE_LOCK = threading.Lock()
+
+
+def prefix_store_path():
+    return os.path.abspath(os.path.expanduser(os.environ.get(
+        "CHESSY_PREFIX_STORE",
+        os.path.join(os.path.dirname(__file__), "kaa", "opponent-prefixes.json"),
+    )))
+
+
+def load_opponent_prefix(path, opponent_id, color):
+    with PREFIX_STORE_LOCK:
+        try:
+            with open(path, encoding="utf-8") as store:
+                prefixes = json.load(store)
+        except FileNotFoundError:
+            return []
+    return prefixes.get(opponent_id.lower(), {}).get(color, [])
+
+
+def save_longest_opponent_prefix(path, opponent_id, color, moves):
+    if not opponent_id or not moves:
+        return False
+    with PREFIX_STORE_LOCK:
+        try:
+            with open(path, encoding="utf-8") as store:
+                prefixes = json.load(store)
+        except FileNotFoundError:
+            prefixes = {}
+        entry = prefixes.setdefault(opponent_id.lower(), {})
+        previous = entry.get(color, [])
+        if len(moves) <= len(previous):
+            return False
+        entry[color] = moves
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        temporary = "{}.{}.tmp".format(path, threading.get_ident())
+        with open(temporary, "w", encoding="utf-8") as store:
+            json.dump(prefixes, store, indent=2, sort_keys=True)
+            store.write("\n")
+        os.replace(temporary, path)
+        return True
 
 
 def api_request(token, path, method="GET", timeout=90):
@@ -52,7 +93,7 @@ def our_turn(state, white):
 
 
 class UciEngine:
-    def __init__(self, path, recording_dir=None, game_id=None):
+    def __init__(self, path, recording_dir=None, game_id=None, opponent_prefix=None):
         requested_path = os.path.expanduser(path)
         if os.path.dirname(requested_path):
             engine_path = os.path.abspath(requested_path)
@@ -61,6 +102,9 @@ class UciEngine:
         engine_path = os.path.realpath(engine_path)
         engine_dir = os.path.dirname(engine_path)
         env = os.environ.copy()
+        env.pop("CHESSY_OPPONENT_PREFIX", None)
+        if opponent_prefix:
+            env["CHESSY_OPPONENT_PREFIX"] = " ".join(opponent_prefix)
         args = [engine_path]
         if recording_dir:
             recording_dir = os.path.abspath(os.path.expanduser(recording_dir))
@@ -122,10 +166,13 @@ class UciEngine:
         self.close()
 
 
-def play_game(token, engine_path, recording_dir, game_id, user_id):
+def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
     backoff = 1
     last_played_position = None
-    with UciEngine(engine_path, recording_dir, game_id) as engine:
+    engine = None
+    opponent_id = None
+    chessy_color = None
+    try:
         while True:
             try:
                 with api_request(token, "/api/bot/game/stream/" + game_id) as response:
@@ -133,16 +180,31 @@ def play_game(token, engine_path, recording_dir, game_id, user_id):
                     white = None
                     for event in read_events(response):
                         if event.get("type") == "gameFull":
-                            white = event.get("white", {}).get("id", "").lower() == user_id
+                            white_id = event.get("white", {}).get("id", "").lower()
+                            black_id = event.get("black", {}).get("id", "").lower()
+                            if not white_id or not black_id:
+                                raise RuntimeError("Lichess game stream omitted player IDs")
+                            white = white_id == user_id
+                            opponent_id = black_id if white else white_id
+                            chessy_color = "white" if white else "black"
                             state = event.get("state", {})
                         elif event.get("type") == "gameState":
                             state = event
                         else:
                             continue
+                        if engine is None and opponent_id and chessy_color:
+                            prefix = load_opponent_prefix(prefix_path, opponent_id, chessy_color)
+                            engine = UciEngine(engine_path, recording_dir, game_id, prefix)
                         if state.get("status") != "started":
+                            moves = state.get("moves", "").split()
+                            completed = state.get("status") not in ("aborted", "noStart")
+                            if completed and moves and opponent_id and chessy_color:
+                                if save_longest_opponent_prefix(prefix_path, opponent_id, chessy_color, moves):
+                                    print("{}: saved new {} prefix vs {} ({} plies)".format(
+                                        game_id, chessy_color, opponent_id, len(moves)), file=sys.stderr)
                             return
                         moves = state.get("moves", "")
-                        if white is None or not our_turn(state, white) or moves == last_played_position:
+                        if engine is None or white is None or not our_turn(state, white) or moves == last_played_position:
                             continue
                         move = engine.best_move(moves)
                         with api_request(
@@ -163,9 +225,13 @@ def play_game(token, engine_path, recording_dir, game_id, user_id):
                 print("{}: game stream error {}, reconnecting".format(game_id, error.reason), file=sys.stderr)
             time.sleep(backoff)
             backoff = min(backoff * 2, 30)
+    finally:
+        if engine is not None:
+            engine.close()
 
 
-def run(token, engine_path, recording_dir=None):
+def run(token, engine_path, recording_dir=None, prefix_path=None):
+    prefix_path = prefix_path or prefix_store_path()
     with api_request(token, "/api/account") as response:
         user_id = json.load(response)["id"].lower()
     print("Connected to Lichess as {}".format(user_id), file=sys.stderr)
@@ -208,8 +274,8 @@ def run(token, engine_path, recording_dir=None):
 
                             def run_and_forget(current_game):
                                 try:
-                                    play_game(token, engine_path, recording_dir, current_game, user_id)
-                                except (OSError, RuntimeError, urllib.error.URLError) as error:
+                                    play_game(token, engine_path, recording_dir, prefix_path, current_game, user_id)
+                                except (OSError, RuntimeError, urllib.error.URLError, json.JSONDecodeError) as error:
                                     print("{}: {}".format(current_game, error), file=sys.stderr)
                                 finally:
                                     with games_lock:
@@ -229,6 +295,7 @@ def run(token, engine_path, recording_dir=None):
 if __name__ == "__main__":
     args = sys.argv[1:]
     recording_dir = None
+    prefix_path = prefix_store_path()
     engine_args = []
     i = 0
     while i < len(args):
@@ -238,12 +305,19 @@ if __name__ == "__main__":
         elif args[i].startswith("-recording="):
             recording_dir = os.path.abspath(os.path.expanduser(args[i].split("=", 1)[1]))
             i += 1
+        elif args[i] == "-prefix-store" and i + 1 < len(args):
+            prefix_path = os.path.abspath(os.path.expanduser(args[i + 1]))
+            i += 2
+        elif args[i].startswith("-prefix-store="):
+            prefix_path = os.path.abspath(os.path.expanduser(args[i].split("=", 1)[1]))
+            i += 1
         else:
             engine_args.append(args[i])
             i += 1
     if len(engine_args) > 1:
-        sys.exit("Usage: LICHESS_TOKEN=... python3 lichess_bot.py [./chessy] [-recording /path/to/dir]")
+        sys.exit("Usage: LICHESS_TOKEN=... python3 lichess_bot.py [./chessy] "
+                 "[-recording /path/to/dir] [-prefix-store /path/to/store.json]")
     token = os.environ.get("LICHESS_TOKEN")
     if not token:
         sys.exit("Set LICHESS_TOKEN to a Lichess bot-play token.")
-    run(token, engine_args[0] if engine_args else "./chessy", recording_dir)
+    run(token, engine_args[0] if engine_args else "./chessy", recording_dir, prefix_path)

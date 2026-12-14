@@ -48,3 +48,10 @@ frontier is empirically draw-stable; `--max-prefix-plies` limits growth. An
 observed draw remains evidence about the opponent and side tested, not a
 general claim about the position. The generated CNF is not automatically
 loaded by Chessy.
+
+The Lichess bot separately records the longest completed game line for each
+opponent and Chessy color in `kaa/opponent-prefixes.json` by default. On a
+matching position, that opponent/color line takes precedence over the shared
+`chessy.book`; if it has no move there, the shared book is tried before normal
+instinct and rule ranking. A longer completed game replaces the saved line for
+that opponent and color; a shorter or equal-length game leaves it unchanged.

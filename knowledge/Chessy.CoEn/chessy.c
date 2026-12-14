@@ -856,6 +856,35 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
 static int narrow_w_g = 0, narrow_env = 0;                         /* CHESSY_NARROW: bonus per opponent reply removed */
 typedef struct { Move m; int tier, support, instinct_rank; long long key; Eval ev; int f[5]; } Cand;
 
+typedef struct { uint64_t h; Move m; } OpponentPrefixE;
+static OpponentPrefixE opponent_prefix_tab[64];
+static int opponent_prefix_count;
+
+static void opponent_prefix_load(void) {
+    opponent_prefix_count = 0;
+    const char *prefix = getenv("CHESSY_OPPONENT_PREFIX");
+    if (!prefix || !*prefix) return;
+    Pos p; pos_from_fen(&p, START_FEN);
+    char moves[4096]; snprintf(moves, sizeof moves, "%s", prefix);
+    char *save = NULL;
+    for (char *move = strtok_r(moves, " \t\r\n", &save); move && opponent_prefix_count < 512;
+         move = strtok_r(NULL, " \t\r\n", &save)) {
+        Move m = str_to_move(&p, move);
+        if (!m) break;
+        opponent_prefix_tab[opponent_prefix_count].h = pos_hash(&p);
+        opponent_prefix_tab[opponent_prefix_count].m = m;
+        opponent_prefix_count++;
+        p = make_move(&p, m);
+    }
+}
+
+static Move opponent_prefix_move(const Pos *p) {
+    uint64_t h = pos_hash(p);
+    for (int i = 0; i < opponent_prefix_count; i++)
+        if (opponent_prefix_tab[i].h == h) return opponent_prefix_tab[i].m;
+    return 0;
+}
+
 static int candidate_better(const Cand *x, const Cand *y) {
     if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
         return x->instinct_rank == R_PREFIX;
@@ -895,13 +924,20 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     int base_hold = atom_enabled[A_IC] && !in_check(p, p->side) ? hold_area(p, p->side ^ 1) : -1;
     BookE *prefix = book_on && atom_enabled[A_PREFIX] ? book_slot(pos_hash(p), 0) : NULL;
     if (prefix && !prefix->stable) prefix = NULL;
+    Move opponent_prefix = atom_enabled[A_PREFIX] ? opponent_prefix_move(p) : 0;
+    if (opponent_prefix) {
+        int legal = 0;
+        for (int i = 0; i < n; i++) if (lm[i] == opponent_prefix) legal = 1;
+        if (!legal) opponent_prefix = 0;
+    }
     int nullmob = 0;
     if (narrow_w_g) { Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; nullmob = gen_legal(&q, tl); }
     int maxp = 0;
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
         detect(p, lm[i], hist, nh, base_hold, &cs[i].ev);
-        cs[i].ev.obs[A_PREFIX] = prefix && prefix->m == lm[i];
+        cs[i].ev.obs[A_PREFIX] = opponent_prefix ? opponent_prefix == lm[i] :
+                                  prefix && prefix->m == lm[i];
         if (cs[i].ev.poc > maxp) maxp = cs[i].ev.poc;
     }
     for (int i = 0; i < n; i++) {
@@ -1425,6 +1461,7 @@ int main(int argc, char **argv) {
     mem_load();
     if (getenv("CHESSY_BOOK_OFF")) book_on = 0;
     book_load();
+    opponent_prefix_load();
     if (getenv("CHESSY_POLICY")) { int pi = policy_from_name(getenv("CHESSY_POLICY")); if (pi >= 0) cur_policy = pi; }
     if (getenv("CHESSY_FATAL")) fatal_env = fatal_cur = atoi(getenv("CHESSY_FATAL"));
     if (getenv("CHESSY_AP")) ap_env = ap_cur = atoi(getenv("CHESSY_AP"));
