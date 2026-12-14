@@ -5,6 +5,7 @@ import concurrent.futures
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -52,9 +53,17 @@ def our_turn(state, white):
 
 class UciEngine:
     def __init__(self, path, recording_dir=None, game_id=None):
+        requested_path = os.path.expanduser(path)
+        if os.path.dirname(requested_path):
+            engine_path = os.path.abspath(requested_path)
+        else:
+            engine_path = shutil.which(requested_path) or os.path.abspath(requested_path)
+        engine_path = os.path.realpath(engine_path)
+        engine_dir = os.path.dirname(engine_path)
         env = os.environ.copy()
-        args = [path]
+        args = [engine_path]
         if recording_dir:
+            recording_dir = os.path.abspath(os.path.expanduser(recording_dir))
             os.makedirs(recording_dir, exist_ok=True)
             env["CHESSY_RECORDING_DIR"] = recording_dir
             if game_id:
@@ -69,6 +78,7 @@ class UciEngine:
             text=True,
             bufsize=1,
             env=env,
+            cwd=engine_dir,
         )
         self.send("uci")
         self.read_until("uciok")

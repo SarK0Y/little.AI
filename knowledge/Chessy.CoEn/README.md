@@ -38,7 +38,7 @@ Chess is a game of prefixes: stay on a workable line or collapse. For each posit
 1. a STRONG move (mate, free material) is always taken;
 2. **W small** (at most `CHESSY_SMALL`, default 4): **brute force**: iterative-deepening alpha-beta (full width for the replies, quiescence on captures, node budget `CHESSY_NODES` default 6000, depth `CHESSY_DEPTH` default 6) over the workable moves only;
 3. **W large**: the CoEn tier ranking (tiers, net material, support, position).
-Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `base`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC, CHESSY_FATAL and CHESSY_NARROW apply to side A only there; CHESSY_B_POC=1 gives side B Poc too). `CHESSY_AP`, `CHESSY_POC`, `CHESSY_FATAL`, and `CHESSY_NARROW` default to off.
+Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `base`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC, CHESSY_FATAL and CHESSY_NARROW apply to side A only there; CHESSY_B_POC=1 gives side B Poc too). AP/PKT instincts are on by default (`CHESSY_AP=0` disables their detector and score); `CHESSY_POC`, `CHESSY_FATAL`, and `CHESSY_NARROW` default to off.
 
 Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
 | Policy A | Score vs base |
@@ -57,7 +57,7 @@ Examples: after 1.f3 e5, `g2g4` is FATAL (mate in 1: Qh4#); with a black knight 
 Measured when switched on (`CHESSY_FATAL=1` for side A only in `duel`), same `bf` policy and Poc on both sides, 100 games per seed: 58.5% and 59.5% (about +9 points over 200 games). Games get longer (fewer quick collapses).
 
 ## AP: Assault Potential
-AP measures attacking pressure against the player's occupied squares after a candidate move. For each friendly piece, it counts the opponent's geometrically attacking vectors (sliding vectors count only with a clear path). The king square contributes `n * 80`; every other occupied square contributes `n * 80 / D`, where `D` is its Chebyshev distance from the king (minimum 1). Contributions are summed into the move's AP score. Any positive AP triggers the AP atom and the AP module marks that move BAD; the ranking also subtracts `AP * CHESSY_AP / 10` (default weight 10, `0` disables AP). AP is evaluated and applied before Poc; Poc's existing calculation and rule are unchanged. `./chessy explain` and `./chessy why` show the AP value.
+AP measures attacking pressure against the player's occupied squares after a candidate move. For each friendly piece, it counts the opponent's geometrically attacking vectors (sliding vectors count only with a clear path). The king square contributes `n * 80`; every other occupied square contributes `n * 80 / D`, where `D` is its Chebyshev distance from the king (minimum 1). Contributions are summed into the move's AP score. Any positive AP triggers the AP atom and the AP module marks that move BAD; the ranking also subtracts `AP * CHESSY_AP / 10` (default weight 10, `0` disables AP/PKT). AP is evaluated and applied before Poc; Poc's existing calculation and rule are unchanged. `./chessy explain` and `./chessy why` show the AP value.
 
 **PKT: Prevent Knight's Threat.** When a knight geometrically attacks a friendly non-king occupied square, that square's AP contribution is multiplied by `80,000,000`; the PKT atom fires and the PKT module marks the move BAD. If the candidate position gives the friendly king a direct check threat, PKT/AP is suppressed and returns `0`, so the king-defense side can be handled normally.
 
@@ -112,21 +112,31 @@ Set `KAA_RULES=path` to load a different bootstrap rule file; its format is docu
 
 ### Play on Lichess
 
-Use a Lichess bot account and create an API token with the `bot:play` scope. Build Chessy, then run the bot from this directory:
+Use a Lichess bot account and create an API token with the `bot:play` scope. The default Kaa seed and all four instinct files load automatically:
 
     make chessy
     export LICHESS_TOKEN='your-token'
     python3 lichess_bot.py ./chessy
 
+To select a different Kaa rule file, set `KAA_RULES` for the bot process. The instincts remain enabled:
+
+    KAA_RULES=kaa/legacy.rules CHESSY_POLICY=bf python3 lichess_bot.py ./chessy
+
+The bot also works when started outside the engine directory; Kaa paths are resolved relative to the Chessy executable:
+
+    # From the repository root, after exporting LICHESS_TOKEN:
+    python3 knowledge/Chessy.CoEn/lichess_bot.py knowledge/Chessy.CoEn/chessy
+
 To record bot games, pass `-recording` and a directory:
 
-    python3 lichess_bot.py ./chessy -recording /path/to/dir
+    python3 lichess_bot.py ./chessy -recording ./lichess-recordings
 
 Chessy writes each game to a separate `<game-id>.game` file in that directory
 using its raw game-log format. Recorded games are available to Chessy's memory.
-Without `-recording`, bot games do not modify local learning data.
-
-The runner accepts standard-chess challenges and plays games with the existing UCI engine. It uses no third-party Python packages. Without `-recording`, it sets `CHESSY_MEM=none` so bot games do not modify local learning data. Keep the token out of source control; stop the runner with Ctrl-C.
+Without `-recording`, the runner sets `CHESSY_MEM=none`, so games do not modify
+local learning data; Kaa rules and instincts are still used. The runner accepts
+standard-chess challenges and plays through the UCI engine. Keep the token out
+of source control; stop the runner with Ctrl-C.
 
 ## Measured
 - The measurements below describe the previous full-rule, brute-force-default configuration, not the new minimal bootstrap. Reproduce it with `KAA_RULES=kaa/legacy.rules CHESSY_POLICY=bf CHESSY_AP=10`.

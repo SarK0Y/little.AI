@@ -15,14 +15,27 @@
 #include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_IC, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "IC", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, N_MOD };
 static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
 
 static int atom_enabled[N_ATOMS];
+
+enum { I_PREFIX, I_PKT, I_AP, I_IC, N_INSTINCT };
+enum { R_PKT, R_AP, R_NEUTRAL, R_IC, R_PREFIX };
+typedef struct { unsigned yes, no; } InstinctRule;
+static const char *INSTINCT_FILE[N_INSTINCT] = {
+    "kaa/instincts/01-prefix.md",
+    "kaa/instincts/02-pkt.md",
+    "kaa/instincts/03-ap.md",
+    "kaa/instincts/04-ic.md"
+};
+static const char *INSTINCT_ATOM[4] = {"prefix", "pkt", "ap", "ic"};
+static InstinctRule instinct_rules[N_INSTINCT];
+static int instincts_loaded;
 
 static int parse_atom_flags(int *argc, char **argv) {
     for (int i = 0; i < N_ATOMS; i++) atom_enabled[i] = 1;
@@ -66,10 +79,92 @@ static int parse_atom_flags(int *argc, char **argv) {
     return 1;
 }
 
+static int parse_instinct_expr(char *expr, InstinctRule *rule) {
+    unsigned yes = 0, no = 0;
+    int expect_atom = 1, terms = 0;
+    for (char *token = strtok(expr, " \t\r\n"); token; token = strtok(NULL, " \t\r\n")) {
+        if (expect_atom) {
+            int neg = token[0] == '!';
+            const char *name = token + neg;
+            int atom = -1;
+            for (int i = 0; i < 4; i++) if (!strcmp(name, INSTINCT_ATOM[i])) atom = i;
+            if (atom < 0) return 0;
+            unsigned bit = 1u << atom;
+            if (neg) {
+                if (yes & bit) return 0;
+                no |= bit;
+            } else {
+                if (no & bit) return 0;
+                yes |= bit;
+            }
+            terms++;
+            expect_atom = 0;
+        } else {
+            if (strcmp(token, "/\\") != 0) return 0;
+            expect_atom = 1;
+        }
+    }
+    if (!terms || expect_atom) return 0;
+    rule->yes = yes;
+    rule->no = no;
+    return 1;
+}
+
+static int instincts_load(void) {
+    for (int i = 0; i < N_INSTINCT; i++) {
+        FILE *f = fopen(INSTINCT_FILE[i], "r");
+        if (!f) {
+            fprintf(stderr, "chessy: cannot read instinct '%s'\n", INSTINCT_FILE[i]);
+            return 0;
+        }
+        char line[256];
+        int found = 0, lineno = 0;
+        while (fgets(line, sizeof line, f)) {
+            lineno++;
+            char *p = line;
+            while (*p == ' ' || *p == '\t') p++;
+            if (!*p || *p == '\n' || *p == '\r' || *p == '#' || !strncmp(p, "```", 3)) continue;
+            if (!strchr(p, '\n') && !feof(f)) {
+                fprintf(stderr, "chessy: instinct line too long at %s:%d\n", INSTINCT_FILE[i], lineno);
+                fclose(f);
+                return 0;
+            }
+            if (found || !parse_instinct_expr(p, &instinct_rules[i])) {
+                fprintf(stderr, "chessy: invalid instinct expression at %s:%d\n", INSTINCT_FILE[i], lineno);
+                fclose(f);
+                return 0;
+            }
+            found = 1;
+        }
+        if (ferror(f)) {
+            fprintf(stderr, "chessy: error reading instinct '%s'\n", INSTINCT_FILE[i]);
+            fclose(f);
+            return 0;
+        }
+        fclose(f);
+        if (!found) {
+            fprintf(stderr, "chessy: empty instinct '%s'\n", INSTINCT_FILE[i]);
+            return 0;
+        }
+    }
+    instincts_loaded = 1;
+    return 1;
+}
+
+static int instinct_matches(int instinct, const int signals[4]) {
+    if (!instincts_loaded || instinct < 0 || instinct >= N_INSTINCT) return 0;
+    for (int i = 0; i < 4; i++) {
+        unsigned bit = 1u << i;
+        if ((instinct_rules[instinct].yes & bit) && !signals[i]) return 0;
+        if ((instinct_rules[instinct].no & bit) && signals[i]) return 0;
+    }
+    return 1;
+}
+
 static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
 static int trace;                      /* ./chessy why: print the decision path */
 static int fatal_cur = 0, fatal_env = 0;   /* fatal_move_checker on/off ($CHESSY_FATAL) */
-static int ap_cur = 0, ap_env = 0;            /* AP is optional knowledge; off in the minimal bootstrap */
+static int ap_cur = 10, ap_env = 10;          /* AP/PKT instincts are active by default */
 static int poc_cur = 0, poc_env = 0;            /* Poc weight in the ranking (0 = rule off); poc_env = configured ($CHESSY_POC) */
 
 /* ---------- bootstrap knowledge from kaa ---------- */
@@ -563,9 +658,9 @@ static long long assault_potential(const Pos *p, int us, int *pkt) {
             int d = dr > df ? dr : df;
             if (d < 1) d = 1;
             long long contribution = (long long)n * 80 / d;
-            if (knight_attacks_to(p, sq, us ^ 1)) {
+            if (atom_enabled[A_PKT] && knight_attacks_to(p, sq, us ^ 1)) {
                 *pkt = 1;
-                contribution *= 8000000000LL;
+                contribution *= 80000000LL;
             }
             ap += contribution;
         }
@@ -574,7 +669,7 @@ static long long assault_potential(const Pos *p, int us, int *pkt) {
 }
 
 /* ---------- detectors ---------- */
-typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
+typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense, ic_delta; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
 
 static int cheb(int sq, int tr, int tf) { int dr = abs((sq >> 3) - tr), df = abs((sq & 7) - tf); return dr > df ? dr : df; }
 static int center_dist(int sq) {
@@ -603,6 +698,30 @@ static int threat_of(const Pos *p, int victim_side) {                      /* be
         if (g > best) best = g;
     }
     return best;
+}
+
+/* Count distinct legal destinations where the opponent can leave a piece without
+ * an undefended immediate capture. This is the one-ply approximation of its
+ * area for holding position used by Incremental Choking. */
+static int hold_area(const Pos *p, int side) {
+    Pos turn = *p;
+    turn.side = side;
+    if (side != p->side) turn.ep = -1;
+    Move moves[256];
+    int n = gen_legal(&turn, moves), area = 0;
+    unsigned char seen[64] = {0};
+    for (int i = 0; i < n; i++) {
+        int to = MTO(moves[i]);
+        if (seen[to]) continue;
+        Pos after = make_move(&turn, moves[i]);
+        int piece = after.sq[to];
+        if (piece && PTYPE(piece) != KING &&
+            attacked(&after, to, side ^ 1) && !attacked(&after, to, side))
+            continue;
+        seen[to] = 1;
+        area++;
+    }
+    return area;
 }
 
 static void fatal_move_checker(const Pos *n, const Move *lm, int cnt, int us, Fatal *fi) {
@@ -636,7 +755,7 @@ static void fatal_move_checker(const Pos *n, const Move *lm, int cnt, int us, Fa
     }
 }
 
-static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev) {
+static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_hold_area, Eval *ev) {
     int from = MFROM(m), to = MTO(m), promo = MPROMO(m), s = p->side;
     int pc = p->sq[from], t = PTYPE(pc);
     int victim = PTYPE(p->sq[to]);
@@ -675,6 +794,12 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev)
     ev->ap = ap_cur > 0 ? assault_potential(&n, s, &pkt) : 0;
     ev->obs[A_AP] = ev->ap > 0;
     ev->obs[A_PKT] = pkt;
+    ev->ic_delta = 0;
+    ev->obs[A_IC] = 0;
+    if (atom_enabled[A_IC] && base_hold_area >= 0) {
+        ev->ic_delta = base_hold_area - hold_area(&n, n.side);
+        ev->obs[A_IC] = ev->ic_delta > 0;
+    }
     ev->ourmob = 0; ev->poc = 0; ev->obs[A_POCMAX] = 0;
     if (poc_cur > 0) {                                         /* Poc: free moves of the player / free moves of the opponent */
         Pos q = n; q.side ^= 1; q.ep = -1; Move tl[256];
@@ -729,22 +854,54 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, Eval *ev)
 
 /* ---------- decision ---------- */
 static int narrow_w_g = 0, narrow_env = 0;                         /* CHESSY_NARROW: bonus per opponent reply removed */
-typedef struct { Move m; int tier, support; long long key; Eval ev; int f[5]; } Cand;
+typedef struct { Move m; int tier, support, instinct_rank; long long key; Eval ev; int f[5]; } Cand;
+
+static int candidate_better(const Cand *x, const Cand *y) {
+    if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
+        return x->instinct_rank == R_PREFIX;
+    if ((x->f[0] == 1) != (y->f[0] == 1)) return x->f[0] == 1;
+    if ((x->f[4] != 1) != (y->f[4] != 1)) return x->f[4] != 1;
+    if ((x->tier >= 0) != (y->tier >= 0)) return x->tier >= 0;
+    if (x->instinct_rank != y->instinct_rank) return x->instinct_rank > y->instinct_rank;
+    if (x->instinct_rank == R_IC && x->ev.ic_delta != y->ev.ic_delta)
+        return x->ev.ic_delta > y->ev.ic_delta;
+    return x->key > y->key;
+}
 
 static int cmp_desc(const void *a, const void *b) {
     const Cand *x = (const Cand *)a, *y = (const Cand *)b;
-    return (y->key > x->key) - (y->key < x->key);
+    if (candidate_better(x, y)) return -1;
+    if (candidate_better(y, x)) return 1;
+    return 0;
+}
+
+static int instinct_rank(const Eval *ev) {
+    int signals[4] = {
+        atom_enabled[A_PREFIX] && ev->obs[A_PREFIX],
+        atom_enabled[A_PKT] && ev->obs[A_PKT],
+        atom_enabled[A_AP] && ev->obs[A_AP],
+        atom_enabled[A_IC] && ev->obs[A_IC]
+    };
+    if (instinct_matches(I_PREFIX, signals)) return R_PREFIX;
+    if (instinct_matches(I_PKT, signals)) return R_PKT;
+    if (instinct_matches(I_AP, signals)) return R_AP;
+    if (instinct_matches(I_IC, signals)) return R_IC;
+    return R_NEUTRAL;
 }
 
 static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Cand *cs, Ctx *ctx) {
     Move lm[256]; int n = gen_legal(p, lm);
     *ctx = set_context(co, p);
+    int base_hold = atom_enabled[A_IC] && !in_check(p, p->side) ? hold_area(p, p->side ^ 1) : -1;
+    BookE *prefix = book_on && atom_enabled[A_PREFIX] ? book_slot(pos_hash(p), 0) : NULL;
+    if (prefix && !prefix->stable) prefix = NULL;
     int nullmob = 0;
     if (narrow_w_g) { Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; nullmob = gen_legal(&q, tl); }
     int maxp = 0;
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
-        detect(p, lm[i], hist, nh, &cs[i].ev);
+        detect(p, lm[i], hist, nh, base_hold, &cs[i].ev);
+        cs[i].ev.obs[A_PREFIX] = prefix && prefix->m == lm[i];
         if (cs[i].ev.poc > maxp) maxp = cs[i].ev.poc;
     }
     for (int i = 0; i < n; i++) {
@@ -753,6 +910,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         for (int a = 0; a < N_INPUT; a++) co->obs[a] = c->ev.obs[a];
         CoCnf f; co_compile(co, &f);
         for (int k = 0; k < 5; k++) c->f[k] = co_forced(&f, O_STRONG + k);
+        c->instinct_rank = instinct_rank(&c->ev);
         int strong = c->f[0] == 1, good = c->f[1] == 1, bad = c->f[2] == 1, forbid = c->f[3] == 1;
         c->tier = forbid ? -3 : strong ? 3 : bad ? -1 : good ? 2 : 0;
         int support = 0;                                          /* independent reasons in favour */
@@ -764,7 +922,8 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         c->support = support;
         c->key = (long long)c->tier * 100000000LL + (long long)c->ev.net * 1000LL;
         c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
-        c->key -= c->ev.ap * ap_cur / 10;
+        if (atom_enabled[A_AP] || (atom_enabled[A_PKT] && c->ev.obs[A_PKT]))
+            c->key -= c->ev.ap * ap_cur / 10;
         c->key += c->ev.poc * poc_cur / 10;
         if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;
     }
@@ -865,22 +1024,27 @@ static long mem_moves, mem_active;                              /* arena diagnos
 static int explore;                                              /* CHESSY_SEED != 0: vary among near-equal moves */
 
 static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
-    if (mem_on && book_on) {                                          /* inside the stable prefix: play it */
-        BookE *e = book_slot(pos_hash(p), 0);
-        if (e && e->stable) {
-            Move l[256]; int n = gen_legal(p, l);
-            for (int i = 0; i < n; i++) if (l[i] == e->m) {
-                if (trace) { char b[8]; move_to_str(e->m, b); printf("  path: inside the stable prefix (book): %s, n=%u, mover score %.0f%%\n", b, e->n, 50.0 * e->pts2 / (e->n ? e->n : 1)); }
-                mem_moves++; mem_active++; book_hits++; return e->m;
-            }
-        }
-    }
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     if (!n) return 0;
     int best = 0;
-    for (int i = 1; i < n; i++) if (cs[i].key > cs[best].key) best = i;
+    for (int i = 1; i < n; i++) if (candidate_better(&cs[i], &cs[best])) best = i;
+    if (cs[best].instinct_rank == R_PREFIX) {
+        BookE *e = book_slot(pos_hash(p), 0);
+        if (trace && e) {
+            char b[8]; move_to_str(e->m, b);
+            printf("  path: PREFIX instinct (book): %s, n=%u, mover score %.0f%%\n",
+                   b, e->n, 50.0 * e->pts2 / (e->n ? e->n : 1));
+        }
+        if (mem_on) { mem_moves++; mem_active++; }
+        book_hits++;
+        return cs[best].m;
+    }
     if (trace && cs[best].tier == 3) printf("  path: a STRONG move exists (mate or free material): the best of them is played\n");
+    else if (trace) {
+        static const char *rank_name[] = {"PKT", "AP", "neutral", "IC", "PREFIX"};
+        printf("  path: %s instinct selected\n", rank_name[cs[best].instinct_rank]);
+    }
     if (cur_policy != P_BASE && cs[best].tier < 3) {                 /* STRONG (mate, free material) is always taken */
         int W0[256], n0 = 0, W[256], nw = 0;
         for (int i = 0; i < n; i++) if (cs[i].f[4] != 1) W0[n0++] = i;                  /* not NOGO */
@@ -893,8 +1057,12 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
             Move cand[256] = {0};                                                              /* CoEn order: best key first */
             for (int i = 0; i < nw; i++) cand[i] = cs[W[i]].m;
             for (int i = 1; i < nw; i++) for (int j = i; j > 0; j--) {                  /* insertion sort by key */
-                int a = 0, b = 0; for (int k = 0; k < n; k++) { if (cs[k].m == cand[j]) a = cs[k].key; if (cs[k].m == cand[j - 1]) b = cs[k].key; }
-                if (a > b) { Move t = cand[j]; cand[j] = cand[j - 1]; cand[j - 1] = t; } else break;
+                int a = 0, b = 0;
+                for (int k = 0; k < n; k++) {
+                    if (cs[k].m == cand[j]) a = k;
+                    if (cs[k].m == cand[j - 1]) b = k;
+                }
+                if (candidate_better(&cs[a], &cs[b])) { Move t = cand[j]; cand[j] = cand[j - 1]; cand[j - 1] = t; } else break;
             }
             return brute_force(p, cand, nw);
         }
@@ -918,7 +1086,8 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     }
     if (explore) {
         int pool[256], k = 0;
-        for (int i = 0; i < n; i++) if (cs[i].key >= cs[best].key - 2) pool[k++] = i;
+        for (int i = 0; i < n; i++)
+            if (cs[i].instinct_rank == cs[best].instinct_rank && cs[i].key >= cs[best].key - 2) pool[k++] = i;
         best = pool[rnd() % k];
     }
     return cs[best].m;
@@ -970,8 +1139,8 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     Cand *c = &cs[ci];
     printf("4. why it looks like this to CoEn:\n");
     printf("  observed atoms:"); for (int a = 0; a < N_INPUT; a++) if (c->ev.obs[a]) printf(" %s", NAMES[a]);
-    printf("\n  numbers: wins %d material, can lose %d next move (net %d); Poc %.2f = %d free moves for us / %d for the opponent; AP %lld; support %d\n",
-           c->ev.gain, c->ev.threat, c->ev.net, c->ev.poc / 1000.0, c->ev.ourmob, c->ev.oppmoves, c->ev.ap, c->support);
+    printf("\n  numbers: wins %d material, can lose %d next move (net %d); Poc %.2f = %d free moves for us / %d for the opponent; AP %lld; IC area change %+d; support %d\n",
+           c->ev.gain, c->ev.threat, c->ev.net, c->ev.poc / 1000.0, c->ev.ourmob, c->ev.oppmoves, c->ev.ap, c->ev.ic_delta, c->support);
     if (fatal_cur > 0) {
         printf("  fatal_move_checker: opponent has %d offensive replies (captures/checks), %d fatal", c->ev.offense, c->ev.nfatal);
         if (c->ev.nfatal) printf(" (worst: %s, loses %d)", FATALKIND[c->ev.fatal_kind], c->ev.fatal_loss);
@@ -980,12 +1149,12 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
     print_derivation(co, c);
     qsort(cs, n, sizeof *cs, cmp_desc);
-    printf("5. ranking (bootstrap key = tier*1e8 + net*1000; optional configured terms may also apply):\n");
-    printf("   %-6s %4s %6s %8s %5s %8s %7s %4s\n", "move", "tier", "net", "AP", "poc", "support", "pos", "NOGO");
+    printf("5. ranking (Prefix, strong/NOGO safeguards, instinct priority, then CoEn key):\n");
+    printf("   %-6s %4s %6s %8s %5s %8s %7s %4s %3s\n", "move", "tier", "net", "AP", "poc", "support", "pos", "NOGO", "IC");
     for (int i = 0; i < n && i < 8; i++) {
         move_to_str(cs[i].m, ms);
-        printf("   %-6s %4d %6d %8lld %5.2f %8d %7d %4s%s\n", ms, cs[i].tier, cs[i].ev.net, cs[i].ev.ap, cs[i].ev.poc / 1000.0, cs[i].support, cs[i].ev.pst,
-               cs[i].f[4] == 1 ? "yes" : "no", cs[i].m == m ? "   <- played" : "");
+        printf("   %-6s %4d %6d %8lld %5.2f %8d %7d %4s %3d%s\n", ms, cs[i].tier, cs[i].ev.net, cs[i].ev.ap, cs[i].ev.poc / 1000.0, cs[i].support, cs[i].ev.pst,
+               cs[i].f[4] == 1 ? "yes" : "no", cs[i].ev.ic_delta, cs[i].m == m ? "   <- played" : "");
     }
     if (n > 8) printf("   ... %d more moves\n", n - 8);
 }
@@ -1004,7 +1173,7 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     qsort(cs, n, sizeof *cs, cmp_desc);
     for (int i = 0; i < n; i++) {
         move_to_str(cs[i].m, ms);
-        printf("%-6s tier %2d  gain %4d threat %4d  AP %8lld  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.ap, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
+        printf("%-6s tier %2d  gain %4d threat %4d  AP %8lld  IC %+3d  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.ap, cs[i].ev.ic_delta, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
         for (int k = 0; k < 5; k++) if (cs[i].f[k] == 1) printf(" %s", NAMES[O_STRONG + k]);
         printf("  atoms:");
         for (int a = 0; a < N_INPUT; a++) if (cs[i].ev.obs[a]) printf(" %s", NAMES[a]);
@@ -1232,6 +1401,7 @@ static void arena(Co *co, int games, double *score, int *w, int *d, int *l) {
 int main(int argc, char **argv) {
     Co co;
     if (!seed(&co)) return 1;
+    if (!instincts_load()) return 1;
     init_steps();
     if (!parse_atom_flags(&argc, argv)) return 2;
     if (argc == 3 && !strcmp(argv[1], "-recording")) {
@@ -1370,7 +1540,7 @@ int main(int argc, char **argv) {
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
                         "flags: --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
-                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_AP=<weight of Assault Potential, 0 = off>  CHESSY_POC=<weight of the Poc rule, 0 = off> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
+                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }
     return 0;
