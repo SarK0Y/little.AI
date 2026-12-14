@@ -3,7 +3,7 @@ CFLAGS ?= -O2 -Wall -Wextra
 
 all: chessy perft
 
-chessy: chess.c coen.c chessy.c chess.h coen.h kaa/seed.rules kaa/instincts/01-prefix.md kaa/instincts/02-pkt.md kaa/instincts/03-ap.md kaa/instincts/04-ic.md
+chessy: FORCE chess.c coen.c chessy.c chess.h coen.h kaa/seed.rules kaa/instincts/01-prefix.md kaa/instincts/02-pkt.md kaa/instincts/03-ap.md kaa/instincts/04-ic.md
 	$(CC) $(CFLAGS) -o $@ chess.c coen.c chessy.c
 
 perft: chess.c perft_main.c chess.h
@@ -24,4 +24,6 @@ test: all
 
 clean:
 	rm -f chessy perft
-.PHONY: all test clean
+
+FORCE:
+.PHONY: all test clean FORCE
