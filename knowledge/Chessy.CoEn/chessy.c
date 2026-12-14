@@ -15,10 +15,10 @@
 #include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_AL, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "AL", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, N_MOD };
 static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
 
@@ -808,6 +808,14 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
         ev->poc = cnt > 0 ? 1000 * ev->ourmob / cnt : ((cnt == 0 && chk) ? 5000 : 0);
         if (ev->poc > 5000) ev->poc = 5000;
     }
+    ev->obs[A_NO_MOVES_LEFT] = cnt == 0;
+    ev->obs[A_ALT_CASTLE] = (atom_enabled[A_AP] && ev->obs[A_AP]) ||
+                            (atom_enabled[A_IC] && ev->obs[A_IC]) ||
+                            (atom_enabled[A_PKT] && ev->obs[A_PKT]);
+    ev->obs[A_MOVE_KING] = (atom_enabled[A_NO_MOVES_LEFT] && ev->obs[A_NO_MOVES_LEFT]) ||
+                           (atom_enabled[A_ALT_CASTLE] && ev->obs[A_ALT_CASTLE]);
+    /* Accepted loss: a real exchange whose net is within one pawn of even. */
+    ev->obs[A_AL] = gain > 0 && net >= -100 && net < 0;
     ev->obs[A_MATE]   = cnt == 0 && chk;
     ev->obs[A_STALE]  = cnt == 0 && !chk;
     ev->obs[A_CHECK]  = chk;
@@ -1084,31 +1092,6 @@ static long mem_moves, mem_active;                              /* arena diagnos
 static int explore;                                              /* CHESSY_SEED != 0: vary among near-equal moves */
 
 static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
-    /* EXACT_PREFIX is a literal playback override, not a ranking hint.
-     * The UCI loop supplies the current game ply and root hash.  If the
-     * saved move is legal here, return it before evaluating any instincts.
-     * An illegal saved move consumes no special privilege: normal choice
-     * proceeds, and the next UCI position naturally advances the ply. */
-    if (atom_enabled[A_EXACT_PREFIX]) {
-        Move expected = opponent_prefix_move(p);
-        if (expected) {
-            Move legal[256];
-            int nlegal = gen_legal(p, legal);
-            for (int i = 0; i < nlegal; i++) {
-                if (legal[i] == expected) {
-                    if (trace) {
-                        char b[8]; move_to_str(expected, b);
-                        printf("  path: EXACT_PREFIX forced playback: %s\n", b);
-                    }
-                    return expected;
-                }
-            }
-            if (trace) {
-                char b[8]; move_to_str(expected, b);
-                printf("  path: EXACT_PREFIX move %s is illegal here; falling back to instincts\n", b);
-            }
-        }
-    }
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     if (!n) return 0;

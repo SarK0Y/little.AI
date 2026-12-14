@@ -12,10 +12,19 @@ First CoEn application: a chess engine in C whose move choice is a context query
 | `lichess_bot.py` | streams Lichess bot events and plays standard-chess games through the UCI engine |
 
 ## How a move is chosen
-1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the two rules below and the memory atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
+1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the memory atoms and the derived `_castle`, `No_moves_left`, `Move_king`, and `AL` atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
 2. **Seed rules** (3-CNF) derive the output atoms STRONG / GOOD / BAD / FORBID.
 3. **Context (LCM)** from phase and material switches rule modules (opening / middlegame / endgame, draw-avoid vs draw-seek, trades) and flips the polarity of TRADE when behind.
 4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Candidate ordering uses the derived outputs and the five active Kaa instincts, then the CoEn score; optional policies can further change how the workable set is selected.
+
+## Additional move atoms
+
+- **`_castle`** is a separate composite signal: it fires when any of `AP`, `IC`, or `PKT` fires. The original **`CASTLE`** atom remains the ordinary king-side/queen-side castling move detector.
+- **`No_moves_left`** fires when the opponent has no legal reply after the candidate move (checkmate or stalemate).
+- **`Move_king`** is the composite `No_moves_left OR _castle`.
+- **`AL` (Accepted Losses)** marks a material exchange with a positive capture gain whose estimated net is a small loss, from -1 through -100 centipawns. This treats a near-even exchange as acceptable rather than an outright material win/loss.
+
+All four are visible in `explain`/`why` output and can be masked with `--atom-off NAME` like other input atoms.
 
 ## Kaa rules and active instincts
 Kaa has two distinct inputs at startup; changing one does not replace or disable the other:
@@ -35,7 +44,7 @@ The active instinct expressions are:
 | AP | `!pkt /\ !prefix /\ ap` | Assigns the AP rank when assault pressure is detected but PKT does not apply. |
 | IC | `!prefix /\ !pkt /\ !ap /\ ic` | Assigns the IC rank when neither risk signal applies and the candidate reduces the opponent's distinct legal destinations that are not immediately capturable without a defender. |
 
-EXACT_PREFIX is an independent atom from PREFIX: the former marks the opponent-specific saved line, while the latter marks the global opening book. EXACT_PREFIX is a hard playback override: before any instinct or CoEn evaluation, Chessy returns the saved line’s move for the current game ply whenever that move is legal, regardless of the opponent’s deviations. If the scheduled move is illegal in the resulting position, Chessy falls back to its normal instincts for that turn. `--atom-off EXACT_PREFIX` disables the override without disabling the book prefix. For non-book choices, candidate ordering prioritizes STRONG, then non-NOGO moves, then non-negative tiers. It next orders instinct ranks as PKT, AP, neutral, IC, and uses the CoEn score within each rank; IC ties prefer a larger reduction. PKT/AP observations also feed the CNF and AP score, so their rank is only one part of the resulting decision—not a simple reward for a safer move. Instincts are active ranking guidance, not learned CNF rules. `CHESSY_AP=0` disables AP/PKT detection and scoring; `--atom-off` can mask an instinct's atoms.
+EXACT_PREFIX is an independent atom from PREFIX: the former marks the opponent-specific saved line, while the latter marks the global opening book. The exact-prefix instinct is ranked first and plays the saved line’s move for the current ply, regardless of the opponent’s deviations, provided that move remains legal; `--atom-off EXACT_PREFIX` disables that instinct without disabling the book prefix. For non-book choices, candidate ordering prioritizes STRONG, then non-NOGO moves, then non-negative tiers. It next orders instinct ranks as PKT, AP, neutral, IC, and uses the CoEn score within each rank; IC ties prefer a larger reduction. PKT/AP observations also feed the CNF and AP score, so their rank is only one part of the resulting decision—not a simple reward for a safer move. Instincts are active ranking guidance, not learned CNF rules. `CHESSY_AP=0` disables AP/PKT detection and scoring; `--atom-off` can mask an instinct's atoms.
 
 The prefix trial runner is separate from the live instinct loader. `--extend-prefix` extends an opponent-specific experiment, and `--crystallize` writes its recorded outcomes to a unit-CNF file; neither automatically updates the opening book, the five instinct files, or the rules loaded by Chessy.
 
@@ -163,10 +172,12 @@ of source control; stop the runner with Ctrl-C.
 The prefix-store file identifies the opponent (for example,
 `-prefix-store ./prefix/stockfish.json`); Lichess opponent IDs are not needed.
 Each file keeps separate White and Black lines. Chessy uses the line for the
-color it is playing; if Chessy loses, that game's line replaces the saved line
-for that color. Wins and draws do not change the saved lines. If the selected
-line has no move at a position, the global book and then normal ranking remain
-available. The default file is
+color it is playing; the two color lines are independent chronological game
+records and are never mirrored or borrowed across colors (rank-flipping and
+swapping plies can reverse captures and create illegal moves). If Chessy loses,
+that game's line replaces the saved line for that color. Wins and draws do not
+change the saved lines. If the selected line has no move at a position, the
+global book and then normal ranking remain available. The default file is
 `kaa/opponent-prefixes.json`; override it with `-prefix-store /path/file.json`
 or `CHESSY_PREFIX_STORE`.
 

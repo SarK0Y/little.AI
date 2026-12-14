@@ -35,16 +35,31 @@ def load_opponent_prefix(path, color):
     return prefixes.get(color, [])
 
 
+def load_prefix_for_color(path, chessy_color):
+    """Load only the prefix explicitly stored for Chessy's playing color.
+
+    A move sequence is a chronological game line, not a color-neutral
+    opening recipe. Swapping plies and flipping ranks can reverse captures
+    and produce illegal moves, so the opposite color is never borrowed.
+    """
+    if chessy_color not in ("white", "black"):
+        raise ValueError("invalid Chessy color: {!r}".format(chessy_color))
+    return load_opponent_prefix(path, chessy_color), chessy_color, False
+
+
 def selected_prefix_color(chessy_color):
     return chessy_color
 
 
 def start_game_engine(engine_path, recording_dir, prefix_path, game_id, chessy_color):
-    """Start a fresh engine and read the current prefix for this game."""
-    prefix_color = selected_prefix_color(chessy_color)
-    prefix = load_opponent_prefix(prefix_path, prefix_color)
-    print("{}: loaded {} prefix from {} ({} plies)".format(
-        game_id, prefix_color, prefix_path, len(prefix)), file=sys.stderr)
+    """Start a fresh engine with this color's saved line, if any."""
+    prefix, source_color, _translated = load_prefix_for_color(prefix_path, chessy_color)
+    if prefix:
+        print("{}: loaded {} prefix from {} ({} plies)".format(
+            game_id, source_color, prefix_path, len(prefix)), file=sys.stderr)
+    else:
+        print("{}: no {} prefix in {}; using instincts".format(
+            game_id, chessy_color, prefix_path), file=sys.stderr)
     return UciEngine(engine_path, recording_dir, game_id, prefix)
 
 
