@@ -6,30 +6,54 @@ import lichess_bot
 
 
 class OpponentPrefixTests(unittest.TestCase):
-    def test_prefixes_are_separate_by_opponent_and_color(self):
+    def test_game_color_does_not_require_an_opponent_id(self):
+        color = lichess_bot.game_color(
+            {
+                "white": {"userId": "mybot"},
+                "black": {"name": "Anonymous player"},
+            },
+            "mybot",
+        )
+        self.assertEqual(color, "white")
+
+    def test_game_color_identifies_bot_from_name(self):
+        color = lichess_bot.game_color(
+            {
+                "white": {"id": "opponent"},
+                "black": {"name": "MyBot"},
+            },
+            "mybot",
+        )
+        self.assertEqual(color, "black")
+
+    def test_game_color_errors_if_bot_is_not_in_game(self):
+        with self.assertRaisesRegex(RuntimeError, "does not identify this bot"):
+            lichess_bot.game_color(
+                {"white": {"id": "someone"}, "black": {"id": "another"}},
+                "mybot",
+            )
+
+    def test_store_keeps_separate_prefixes_for_each_color(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "prefixes.json")
             white = ["e2e4", "e7e5", "g1f3"]
             black = ["d2d4", "d7d5"]
-            lichess_bot.save_longest_opponent_prefix(path, "opponent-a", "white", white)
-            lichess_bot.save_longest_opponent_prefix(path, "opponent-a", "black", black)
-            lichess_bot.save_longest_opponent_prefix(path, "opponent-b", "white", ["c2c4"])
+            lichess_bot.save_longest_opponent_prefix(path, "white", white)
+            lichess_bot.save_longest_opponent_prefix(path, "black", black)
 
-            self.assertEqual(lichess_bot.load_opponent_prefix(path, "opponent-a", "white"), white)
-            self.assertEqual(lichess_bot.load_opponent_prefix(path, "opponent-a", "black"), black)
-            self.assertEqual(lichess_bot.load_opponent_prefix(path, "opponent-b", "white"), ["c2c4"])
-            self.assertEqual(lichess_bot.load_opponent_prefix(path, "opponent-b", "black"), [])
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), white)
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "black"), black)
 
     def test_only_a_longer_line_replaces_the_saved_variant(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "prefixes.json")
             original = ["e2e4", "e7e5", "g1f3"]
             longer = original + ["b8c6"]
-            self.assertTrue(lichess_bot.save_longest_opponent_prefix(path, "opponent", "white", original))
-            self.assertFalse(lichess_bot.save_longest_opponent_prefix(path, "opponent", "white", ["d2d4"]))
-            self.assertFalse(lichess_bot.save_longest_opponent_prefix(path, "opponent", "white", original))
-            self.assertTrue(lichess_bot.save_longest_opponent_prefix(path, "opponent", "white", longer))
-            self.assertEqual(lichess_bot.load_opponent_prefix(path, "opponent", "white"), longer)
+            self.assertTrue(lichess_bot.save_longest_opponent_prefix(path, "white", original))
+            self.assertFalse(lichess_bot.save_longest_opponent_prefix(path, "white", ["d2d4"]))
+            self.assertFalse(lichess_bot.save_longest_opponent_prefix(path, "white", original))
+            self.assertTrue(lichess_bot.save_longest_opponent_prefix(path, "white", longer))
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), longer)
 
 
 if __name__ == "__main__":

@@ -25,18 +25,18 @@ def prefix_store_path():
     )))
 
 
-def load_opponent_prefix(path, opponent_id, color):
+def load_opponent_prefix(path, color):
     with PREFIX_STORE_LOCK:
         try:
             with open(path, encoding="utf-8") as store:
                 prefixes = json.load(store)
         except FileNotFoundError:
             return []
-    return prefixes.get(opponent_id.lower(), {}).get(color, [])
+    return prefixes.get(color, [])
 
 
-def save_longest_opponent_prefix(path, opponent_id, color, moves):
-    if not opponent_id or not moves:
+def save_longest_opponent_prefix(path, color, moves):
+    if color not in ("white", "black") or not moves:
         return False
     with PREFIX_STORE_LOCK:
         try:
@@ -44,11 +44,10 @@ def save_longest_opponent_prefix(path, opponent_id, color, moves):
                 prefixes = json.load(store)
         except FileNotFoundError:
             prefixes = {}
-        entry = prefixes.setdefault(opponent_id.lower(), {})
-        previous = entry.get(color, [])
+        previous = prefixes.get(color, [])
         if len(moves) <= len(previous):
             return False
-        entry[color] = moves
+        prefixes[color] = moves
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         temporary = "{}.{}.tmp".format(path, threading.get_ident())
         with open(temporary, "w", encoding="utf-8") as store:
@@ -90,6 +89,33 @@ def position_command(moves):
 def our_turn(state, white):
     ply = len(state.get("moves", "").split())
     return state.get("status") == "started" and ply % 2 == (0 if white else 1)
+
+
+def player_ids(player):
+    if not isinstance(player, dict):
+        return set()
+    return {
+        str(player[key]).lower()
+        for key in ("id", "userId", "name")
+        if player.get(key)
+    }
+
+
+def game_color(game_full, user_id):
+    white_ids = player_ids(game_full.get("white"))
+    black_ids = player_ids(game_full.get("black"))
+    user_id = user_id.lower()
+    if user_id in white_ids:
+        return "white"
+    elif user_id in black_ids:
+        return "black"
+    raise RuntimeError(
+        "Lichess game stream does not identify this bot in either player slot "
+        "(white fields: {}; black fields: {})".format(
+            ", ".join(sorted(game_full["white"])) if isinstance(game_full.get("white"), dict) else type(game_full.get("white")).__name__,
+            ", ".join(sorted(game_full["black"])) if isinstance(game_full.get("black"), dict) else type(game_full.get("black")).__name__,
+        )
+    )
 
 
 class UciEngine:
@@ -170,7 +196,6 @@ def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
     backoff = 1
     last_played_position = None
     engine = None
-    opponent_id = None
     chessy_color = None
     try:
         while True:
@@ -180,28 +205,23 @@ def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
                     white = None
                     for event in read_events(response):
                         if event.get("type") == "gameFull":
-                            white_id = event.get("white", {}).get("id", "").lower()
-                            black_id = event.get("black", {}).get("id", "").lower()
-                            if not white_id or not black_id:
-                                raise RuntimeError("Lichess game stream omitted player IDs")
-                            white = white_id == user_id
-                            opponent_id = black_id if white else white_id
-                            chessy_color = "white" if white else "black"
+                            chessy_color = game_color(event, user_id)
+                            white = chessy_color == "white"
                             state = event.get("state", {})
                         elif event.get("type") == "gameState":
                             state = event
                         else:
                             continue
-                        if engine is None and opponent_id and chessy_color:
-                            prefix = load_opponent_prefix(prefix_path, opponent_id, chessy_color)
+                        if engine is None and chessy_color:
+                            prefix = load_opponent_prefix(prefix_path, chessy_color)
                             engine = UciEngine(engine_path, recording_dir, game_id, prefix)
                         if state.get("status") != "started":
                             moves = state.get("moves", "").split()
                             completed = state.get("status") not in ("aborted", "noStart")
-                            if completed and moves and opponent_id and chessy_color:
-                                if save_longest_opponent_prefix(prefix_path, opponent_id, chessy_color, moves):
-                                    print("{}: saved new {} prefix vs {} ({} plies)".format(
-                                        game_id, chessy_color, opponent_id, len(moves)), file=sys.stderr)
+                            if completed and moves and chessy_color:
+                                if save_longest_opponent_prefix(prefix_path, chessy_color, moves):
+                                    print("{}: saved new {} prefix in {} ({} plies)".format(
+                                        game_id, chessy_color, prefix_path, len(moves)), file=sys.stderr)
                             return
                         moves = state.get("moves", "")
                         if engine is None or white is None or not our_turn(state, white) or moves == last_played_position:
