@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import lichess_bot
 
@@ -73,6 +74,26 @@ class OpponentPrefixTests(unittest.TestCase):
 
             self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), white)
             self.assertEqual(lichess_bot.load_opponent_prefix(path, "black"), black)
+
+    def test_new_game_reads_updated_prefix_store(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "prefixes.json")
+            first = ["e2e4", "e7e5"]
+            second = ["d2d4", "d7d5"]
+            lichess_bot.save_losing_prefix(path, "white", first)
+
+            loaded = []
+
+            class FakeEngine:
+                def __init__(self, _path, _recording_dir, game_id, prefix):
+                    loaded.append((game_id, list(prefix)))
+
+            with mock.patch.object(lichess_bot, "UciEngine", FakeEngine):
+                lichess_bot.start_game_engine("./chessy", None, path, "game-1", "white")
+                lichess_bot.save_losing_prefix(path, "white", second)
+                lichess_bot.start_game_engine("./chessy", None, path, "game-2", "white")
+
+            self.assertEqual(loaded, [("game-1", first), ("game-2", second)])
 
     def test_loss_replaces_saved_line_even_when_shorter(self):
         with tempfile.TemporaryDirectory() as directory:

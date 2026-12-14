@@ -15,25 +15,26 @@
 #include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_IC, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "IC", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, N_MOD };
 static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
 
 static int atom_enabled[N_ATOMS];
 
-enum { I_PREFIX, I_PKT, I_AP, I_IC, N_INSTINCT };
-enum { R_PKT, R_AP, R_NEUTRAL, R_IC, R_PREFIX };
+enum { I_EXACT_PREFIX, I_PREFIX, I_PKT, I_AP, I_IC, N_INSTINCT };
+enum { R_PKT, R_AP, R_NEUTRAL, R_IC, R_PREFIX, R_EXACT_PREFIX };
 typedef struct { unsigned yes, no; } InstinctRule;
 static const char *INSTINCT_FILE[N_INSTINCT] = {
+    "kaa/instincts/00-exact-prefix.md",
     "kaa/instincts/01-prefix.md",
     "kaa/instincts/02-pkt.md",
     "kaa/instincts/03-ap.md",
     "kaa/instincts/04-ic.md"
 };
-static const char *INSTINCT_ATOM[4] = {"prefix", "pkt", "ap", "ic"};
+static const char *INSTINCT_ATOM[5] = {"prefix", "pkt", "ap", "ic", "exact_prefix"};
 static InstinctRule instinct_rules[N_INSTINCT];
 static int instincts_loaded;
 
@@ -87,7 +88,7 @@ static int parse_instinct_expr(char *expr, InstinctRule *rule) {
             int neg = token[0] == '!';
             const char *name = token + neg;
             int atom = -1;
-            for (int i = 0; i < 4; i++) if (!strcmp(name, INSTINCT_ATOM[i])) atom = i;
+            for (int i = 0; i < 5; i++) if (!strcmp(name, INSTINCT_ATOM[i])) atom = i;
             if (atom < 0) return 0;
             unsigned bit = 1u << atom;
             if (neg) {
@@ -151,9 +152,9 @@ static int instincts_load(void) {
     return 1;
 }
 
-static int instinct_matches(int instinct, const int signals[4]) {
+static int instinct_matches(int instinct, const int signals[5]) {
     if (!instincts_loaded || instinct < 0 || instinct >= N_INSTINCT) return 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         unsigned bit = 1u << i;
         if ((instinct_rules[instinct].yes & bit) && !signals[i]) return 0;
         if ((instinct_rules[instinct].no & bit) && signals[i]) return 0;
@@ -860,6 +861,10 @@ typedef struct { Move m; int tier, support, instinct_rank; long long key; Eval e
 typedef struct { uint64_t h; Move m; } OpponentPrefixE;
 static OpponentPrefixE opponent_prefix_tab[OPPONENT_PREFIX_MAX];
 static int opponent_prefix_count;
+/* UCI root context: the saved line is consumed by ply number, not position hash.
+ * This deliberately ignores opponent deviations while preserving chess legality. */
+static int opponent_prefix_ply = -1;
+static uint64_t opponent_prefix_root_hash;
 
 static int opponent_prefix_load(void) {
     opponent_prefix_count = 0;
@@ -894,13 +899,15 @@ static int opponent_prefix_load(void) {
 }
 
 static Move opponent_prefix_move(const Pos *p) {
-    uint64_t h = pos_hash(p);
-    for (int i = 0; i < opponent_prefix_count; i++)
-        if (opponent_prefix_tab[i].h == h) return opponent_prefix_tab[i].m;
-    return 0;
+    if (opponent_prefix_ply < 0 || pos_hash(p) != opponent_prefix_root_hash)
+        return 0; /* apply only at the current UCI root, never in search descendants */
+    if (opponent_prefix_ply >= opponent_prefix_count) return 0;
+    return opponent_prefix_tab[opponent_prefix_ply].m;
 }
 
 static int candidate_better(const Cand *x, const Cand *y) {
+    if ((x->instinct_rank == R_EXACT_PREFIX) != (y->instinct_rank == R_EXACT_PREFIX))
+        return x->instinct_rank == R_EXACT_PREFIX;
     if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
         return x->instinct_rank == R_PREFIX;
     if ((x->f[0] == 1) != (y->f[0] == 1)) return x->f[0] == 1;
@@ -920,12 +927,14 @@ static int cmp_desc(const void *a, const void *b) {
 }
 
 static int instinct_rank(const Eval *ev) {
-    int signals[4] = {
+    int signals[5] = {
         atom_enabled[A_PREFIX] && ev->obs[A_PREFIX],
         atom_enabled[A_PKT] && ev->obs[A_PKT],
         atom_enabled[A_AP] && ev->obs[A_AP],
-        atom_enabled[A_IC] && ev->obs[A_IC]
+        atom_enabled[A_IC] && ev->obs[A_IC],
+        atom_enabled[A_EXACT_PREFIX] && ev->obs[A_EXACT_PREFIX]
     };
+    if (instinct_matches(I_EXACT_PREFIX, signals)) return R_EXACT_PREFIX;
     if (instinct_matches(I_PREFIX, signals)) return R_PREFIX;
     if (instinct_matches(I_PKT, signals)) return R_PKT;
     if (instinct_matches(I_AP, signals)) return R_AP;
@@ -939,7 +948,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     int base_hold = atom_enabled[A_IC] && !in_check(p, p->side) ? hold_area(p, p->side ^ 1) : -1;
     BookE *prefix = book_on && atom_enabled[A_PREFIX] ? book_slot(pos_hash(p), 0) : NULL;
     if (prefix && !prefix->stable) prefix = NULL;
-    Move opponent_prefix = atom_enabled[A_PREFIX] ? opponent_prefix_move(p) : 0;
+    Move opponent_prefix = atom_enabled[A_EXACT_PREFIX] ? opponent_prefix_move(p) : 0;
     if (opponent_prefix) {
         int legal = 0;
         for (int i = 0; i < n; i++) if (lm[i] == opponent_prefix) legal = 1;
@@ -951,8 +960,8 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
         detect(p, lm[i], hist, nh, base_hold, &cs[i].ev);
-        cs[i].ev.obs[A_PREFIX] = opponent_prefix ? opponent_prefix == lm[i] :
-                                  prefix && prefix->m == lm[i];
+        cs[i].ev.obs[A_EXACT_PREFIX] = opponent_prefix && opponent_prefix == lm[i];
+        cs[i].ev.obs[A_PREFIX] = prefix && prefix->m == lm[i];
         if (cs[i].ev.poc > maxp) maxp = cs[i].ev.poc;
     }
     for (int i = 0; i < n; i++) {
@@ -1075,11 +1084,41 @@ static long mem_moves, mem_active;                              /* arena diagnos
 static int explore;                                              /* CHESSY_SEED != 0: vary among near-equal moves */
 
 static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
+    /* EXACT_PREFIX is a literal playback override, not a ranking hint.
+     * The UCI loop supplies the current game ply and root hash.  If the
+     * saved move is legal here, return it before evaluating any instincts.
+     * An illegal saved move consumes no special privilege: normal choice
+     * proceeds, and the next UCI position naturally advances the ply. */
+    if (atom_enabled[A_EXACT_PREFIX]) {
+        Move expected = opponent_prefix_move(p);
+        if (expected) {
+            Move legal[256];
+            int nlegal = gen_legal(p, legal);
+            for (int i = 0; i < nlegal; i++) {
+                if (legal[i] == expected) {
+                    if (trace) {
+                        char b[8]; move_to_str(expected, b);
+                        printf("  path: EXACT_PREFIX forced playback: %s\n", b);
+                    }
+                    return expected;
+                }
+            }
+            if (trace) {
+                char b[8]; move_to_str(expected, b);
+                printf("  path: EXACT_PREFIX move %s is illegal here; falling back to instincts\n", b);
+            }
+        }
+    }
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     if (!n) return 0;
     int best = 0;
     for (int i = 1; i < n; i++) if (candidate_better(&cs[i], &cs[best])) best = i;
+    if (cs[best].instinct_rank == R_EXACT_PREFIX) {
+        if (trace) { char b[8]; move_to_str(cs[best].m, b);
+            printf("  path: EXACT_PREFIX instinct: %s\n", b); }
+        return cs[best].m;
+    }
     if (cs[best].instinct_rank == R_PREFIX) {
         BookE *e = book_slot(pos_hash(p), 0);
         if (trace && e) {
@@ -1093,7 +1132,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     }
     if (trace && cs[best].tier == 3) printf("  path: a STRONG move exists (mate or free material): the best of them is played\n");
     else if (trace) {
-        static const char *rank_name[] = {"PKT", "AP", "neutral", "IC", "PREFIX"};
+        static const char *rank_name[] = {"PKT", "AP", "neutral", "IC", "PREFIX", "EXACT_PREFIX"};
         printf("  path: %s instinct selected\n", rank_name[cs[best].instinct_rank]);
     }
     if (cur_policy != P_BASE && cs[best].tier < 3) {                 /* STRONG (mate, free material) is always taken */
@@ -1280,7 +1319,10 @@ static void uci_loop(Co *co) {
             else { char *f = strstr(line, "fen "); if (f) { f += 4; f[strcspn(f, "\n")] = 0; game_set(&g, f); } }
             if (mv) for (char *t = strtok(mv + 7, " \n"); t; t = strtok(NULL, " \n")) game_move(&g, t);
         } else if (!strncmp(line, "go", 2)) {
+            opponent_prefix_ply = g.nm;
+            opponent_prefix_root_hash = pos_hash(&g.pos);
             Move m = choose(&g.pos, g.hist, g.nh, co);
+            opponent_prefix_ply = -1;
             if (m) { move_to_str(m, ms); printf("bestmove %s\n", ms); } else puts("bestmove 0000");
         } else if (!strncmp(line, "quit", 4)) break;
         fflush(stdout);
@@ -1496,7 +1538,11 @@ int main(int argc, char **argv) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN); why(&g.pos, g.hist, g.nh, &co);
     } else if (!strcmp(mode, "bestmove")) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN);
-        Move m = choose(&g.pos, g.hist, g.nh, &co); char ms[8]; move_to_str(m, ms); puts(ms);
+        opponent_prefix_ply = 0;
+        opponent_prefix_root_hash = pos_hash(&g.pos);
+        Move m = choose(&g.pos, g.hist, g.nh, &co);
+        opponent_prefix_ply = -1;
+        char ms[8]; move_to_str(m, ms); puts(ms);
     } else if (!strcmp(mode, "vsrandom")) {
         int games = argc > 2 ? atoi(argv[2]) : 10, w = 0, d = 0, l = 0, wplies = 0;
         for (int i = 0; i < games; i++) {

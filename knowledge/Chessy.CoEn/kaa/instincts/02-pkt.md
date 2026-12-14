@@ -1,5 +1,5 @@
 # PKT
 
 ```text
-!prefix /\ pkt
+!prefix /\ !exact_prefix /\ pkt
 ```

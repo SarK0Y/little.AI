@@ -39,6 +39,15 @@ def selected_prefix_color(chessy_color):
     return chessy_color
 
 
+def start_game_engine(engine_path, recording_dir, prefix_path, game_id, chessy_color):
+    """Start a fresh engine and read the current prefix for this game."""
+    prefix_color = selected_prefix_color(chessy_color)
+    prefix = load_opponent_prefix(prefix_path, prefix_color)
+    print("{}: loaded {} prefix from {} ({} plies)".format(
+        game_id, prefix_color, prefix_path, len(prefix)), file=sys.stderr)
+    return UciEngine(engine_path, recording_dir, game_id, prefix)
+
+
 def game_was_lost(state, chessy_color):
     return (
         state.get("status") not in ("started", "aborted", "noStart")
@@ -229,9 +238,12 @@ def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
                                         game_id, chessy_color, prefix_path, len(moves)), file=sys.stderr)
                             return
                         if engine is None and chessy_color:
-                            prefix_color = selected_prefix_color(chessy_color)
-                            prefix = load_opponent_prefix(prefix_path, prefix_color)
-                            engine = UciEngine(engine_path, recording_dir, game_id, prefix)
+                            # play_game owns one engine per game; read the store here,
+                            # not at bot startup, so changes made by the previous game
+                            # are picked up by the next one.
+                            engine = start_game_engine(
+                                engine_path, recording_dir, prefix_path, game_id, chessy_color
+                            )
                         moves = state.get("moves", "")
                         if engine is None or white is None or not our_turn(state, white) or moves == last_played_position:
                             continue
