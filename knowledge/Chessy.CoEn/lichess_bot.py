@@ -35,36 +35,16 @@ def load_opponent_prefix(path, color):
     return prefixes.get(color, [])
 
 
-def mirror_uci_move(move):
-    """Flip a UCI move vertically (White's ranks <-> Black's ranks)."""
-    if not MOVE_RE.fullmatch(move):
-        raise ValueError("invalid UCI move in prefix: {!r}".format(move))
-    return move[0] + str(9 - int(move[1])) + move[2] + str(9 - int(move[3])) + move[4:]
-
-
-def translate_prefix_color(moves):
-    """Translate a full line to the opposite side.
-
-    Each two-ply pair is reversed (the old opponent moves first) and both
-    moves are rank-flipped. This keeps the target side on the correct turn.
-    An unmatched final ply is omitted because its translated turn would need
-    a preceding opponent move that is not present in the source line.
-    """
-    translated = []
-    for i in range(0, len(moves) - 1, 2):
-        translated.append(mirror_uci_move(moves[i + 1]))
-        translated.append(mirror_uci_move(moves[i]))
-    return translated
-
-
 def load_prefix_for_color(path, chessy_color):
-    """Use the longest saved line; mirror it when borrowing the other color."""
-    own = load_opponent_prefix(path, chessy_color)
-    other_color = "black" if chessy_color == "white" else "white"
-    other = load_opponent_prefix(path, other_color)
-    if len(other) > len(own):
-        return translate_prefix_color(other), other_color, True
-    return own, chessy_color, False
+    """Load only the prefix explicitly stored for Chessy's playing color.
+
+    A move sequence is a chronological game line, not a color-neutral
+    opening recipe. Swapping plies and flipping ranks can reverse captures
+    and produce illegal moves, so the opposite color is never borrowed.
+    """
+    if chessy_color not in ("white", "black"):
+        raise ValueError("invalid Chessy color: {!r}".format(chessy_color))
+    return load_opponent_prefix(path, chessy_color), chessy_color, False
 
 
 def selected_prefix_color(chessy_color):
@@ -72,11 +52,14 @@ def selected_prefix_color(chessy_color):
 
 
 def start_game_engine(engine_path, recording_dir, prefix_path, game_id, chessy_color):
-    """Start a fresh engine and adapt the best saved line to this color."""
-    prefix, source_color, translated = load_prefix_for_color(prefix_path, chessy_color)
-    action = "translated {} for {}".format(source_color, chessy_color) if translated else "{}".format(chessy_color)
-    print("{}: loaded {} prefix from {} ({} plies)".format(
-        game_id, action, prefix_path, len(prefix)), file=sys.stderr)
+    """Start a fresh engine with this color's saved line, if any."""
+    prefix, source_color, _translated = load_prefix_for_color(prefix_path, chessy_color)
+    if prefix:
+        print("{}: loaded {} prefix from {} ({} plies)".format(
+            game_id, source_color, prefix_path, len(prefix)), file=sys.stderr)
+    else:
+        print("{}: no {} prefix in {}; using instincts".format(
+            game_id, chessy_color, prefix_path), file=sys.stderr)
     return UciEngine(engine_path, recording_dir, game_id, prefix)
 
 
