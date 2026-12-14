@@ -15,7 +15,28 @@ First CoEn application: a chess engine in C whose move choice is a context query
 1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the two rules below and the memory atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
 2. **Seed rules** (3-CNF) derive the output atoms STRONG / GOOD / BAD / FORBID.
 3. **Context (LCM)** from phase and material switches rule modules (opening / middlegame / endgame, draw-avoid vs draw-seek, trades) and flips the polarity of TRADE when behind.
-4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. The default bootstrap ranks only by derived tier and net material; additional policies and positional knowledge are opt-in.
+4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Candidate ordering uses the derived outputs and the four active Kaa instincts, then the CoEn score; optional policies can further change how the workable set is selected.
+
+## Kaa rules and active instincts
+Kaa has two distinct inputs at startup; changing one does not replace or disable the other:
+
+| Input | What it controls |
+|---|---|
+| `kaa/seed.rules` (default), or the file selected by `KAA_RULES` | CoEn CNF rules that derive STRONG / GOOD / BAD / FORBID / NOGO. `kaa/legacy.rules` is the older, larger rule set; select it explicitly with `KAA_RULES=kaa/legacy.rules`. |
+| `kaa/instincts/01-prefix.md` through `04-ic.md` | Four conjunctions matched against each candidate's observations. These guide candidate ordering separately from CNF derivation and load regardless of `KAA_RULES`. |
+
+The active instinct expressions are:
+
+| Instinct | Condition | Meaning |
+|---|---|---|
+| PREFIX | `prefix` | Candidate is the stable move recorded in the opening book. If available, that book move is played directly. |
+| PKT | `!prefix /\ pkt` | Assigns the PKT rank when the candidate leaves a friendly non-king piece under a knight threat. |
+| AP | `!pkt /\ !prefix /\ ap` | Assigns the AP rank when assault pressure is detected but PKT does not apply. |
+| IC | `!prefix /\ !pkt /\ !ap /\ ic` | Assigns the IC rank when neither risk signal applies and the candidate reduces the opponent's distinct legal destinations that are not immediately capturable without a defender. |
+
+For non-book choices, candidate ordering prioritizes STRONG, then non-NOGO moves, then non-negative tiers. It next orders instinct ranks as PKT, AP, neutral, IC, and uses the CoEn score within each rank; IC ties prefer a larger reduction. PKT/AP observations also feed the CNF and AP score, so their rank is only one part of the resulting decision—not a simple reward for a safer move. Instincts are active ranking guidance, not learned CNF rules. `CHESSY_AP=0` disables AP/PKT detection and scoring; `--atom-off` can mask an instinct's atoms.
+
+The prefix trial runner is separate from the live instinct loader. `--extend-prefix` extends an opponent-specific experiment, and `--crystallize` writes its recorded outcomes to a unit-CNF file; neither automatically updates the opening book, the four instinct files, or the rules loaded by Chessy.
 
 ## Legacy hand-written knowledge
 The older full rule set is preserved in `kaa/legacy.rules` for comparison. Load it with `KAA_RULES=kaa/legacy.rules`; it is not the default seed.
@@ -80,14 +101,14 @@ Bootstrap decision rules are loaded from `kaa/seed.rules` at startup (`KAA_RULES
 - *Losses:* piece type lost x its defenders -> was the position kept (material after the reply no worse than -50)? A moved piece that is attacked and sits in a low-keep cell fires KEEPLOW. Typical learned values: a knight lost undefended keeps the position 3% of the time, with one defender 32%, with two 86%.
 Rules (`-PSGOOD -e:HANG GOOD`, `-PSBAD BAD`, `-KEEPLOW BAD`, MEMGOOD/MEMBAD likewise) live in modules STATS and MEMORY, so the context can switch them like everything else.
 
-**4. The prefix: stable moves, grown by replay.** A game's *prefix* is its stable part, like an opening: moves that both sides keep playing because they stay good enough. `chessy.book` (`CHESSY_BOOK`, `none` disables, `CHESSY_BOOK_OFF=1` ignores it) maps a position to its stable move with `n` playouts and the mover's score. Each replay (`./chessy prefix ITER [ARENA EVERY ALTS ROLLS]`):
+**4. The prefix: stable moves, grown by replay.** A game's *prefix* is its stable part, like an opening: moves that both sides keep playing because they stay good enough. `chessy.book` (`CHESSY_BOOK`, `none` disables, `CHESSY_BOOK_OFF=1` ignores it) maps a position to its stable move with `n` playouts and the mover's score. This book is the source of the PREFIX instinct's observation; PREFIX does not itself extend the book. Each replay (`./chessy prefix ITER [ARENA EVERY ALTS ROLLS]`):
 1. walks the book from the start (with probability `CHESSY_PFX_EPS`, default 25%, it samples another line, so the book becomes a tree) until the first position without a stable move: the frontier;
 2. tries the top `ALTS` candidates there with `ROLLS` playouts each, and commits the best one, so the prefix grows by one ply (limit `CHESSY_PFX_MAXPLY`, default 16);
 3. credits those playouts to every stable move above (cumulative score over everything that went through it), and demotes the first one that fell below 38% after n >= 48 (re-explored later; demotions persist);
 4. logs the playouts as games with the lesson weight on the frontier decision, so position memory and piece statistics keep learning from them.
 The engine plays book moves directly (for the learned side). `./chessy book` prints the main line; `explain` shows the book move of the position. The existing book-growth command remains self-play; use the Kaa trial runner below for opponent-specific alternating-color frontier experiments.
 
-For an external-opponent experiment, run `python3 kaa/prefix_trial.py ./chessy "/path/to/opponent" 2 --prefix "e2e4 e7e5" --frontier`. The runner tests every legal next move after the supplied prefix, plays each continuation against the named UCI opponent for the requested even number of games (Chessy white, then black, repeated), and appends one JSONL record per game to `kaa/prefix-trials.jsonl`. Chessy's game log defaults to `kaa/prefix-games.log` and is reloaded between games. The frontier is called empirically draw-stable only when every tested game is an actual draw; ply-limit unfinished games do not count as draws. `--extend-prefix` recursively appends the first lexicographic continuation only after every candidate at a frontier is draw-stable, bounded by `--max-prefix-plies` (default 16). `--crystallize` writes the recorded outcomes as deterministic unit-CNF atoms to `kaa/prefix-atoms.cnf` (override with `--crystallize-output`). These remain opponent- and prefix-specific observations.
+For an external-opponent experiment, run `python3 kaa/prefix_trial.py ./chessy "/path/to/opponent" 2 --prefix "e2e4 e7e5" --frontier`. The runner tests every legal next move after the supplied prefix, plays each continuation against the named UCI opponent for the requested even number of games (Chessy white, then black, repeated), and appends one JSONL record per game to `kaa/prefix-trials.jsonl`. Chessy's game log defaults to `kaa/prefix-games.log` and is reloaded between games. The frontier is called empirically draw-stable only when every tested game is an actual draw; ply-limit unfinished games do not count as draws. `--extend-prefix` recursively appends the first lexicographic continuation only after every candidate at a frontier is draw-stable, bounded by `--max-prefix-plies` (default 16). `--crystallize` writes the recorded outcomes as deterministic unit-CNF atoms to `kaa/prefix-atoms.cnf` (override with `--crystallize-output`). These remain opponent- and prefix-specific observations and are not automatically loaded as Chessy's rules or book.
 
 `./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
 

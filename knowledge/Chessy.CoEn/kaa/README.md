@@ -11,19 +11,40 @@ CORE -MATE STRONG
 OPENING -DEVELOP -e:HANG GOOD
 ```
 
-The prioritized instincts are in `instincts/`, one file per instinct. Chessy
-loads and evaluates these conjunctions for every candidate move. A stable book
-move wins first; otherwise Chessy favors avoiding PKT, then AP, then uses IC
-when neither risk signal fires. `IC` (Incremental Choking) is currently
-measured as the reduction in distinct legal opponent destinations that are not
-left immediately capturable without a defender. Existing strong-move and
-NOGO safeguards remain in force.
+The four active instincts are in `instincts/`, one file per instinct. Chessy
+loads and matches these conjunctions against each legal candidate's
+observations; they guide ranking and are separate from CNF rules. These
+conditions are mutually exclusive as written and map to the following ranks:
 
-`seed.rules` contains only the initial survival/tactical instincts. It is not
-yet a learned rule set. `prefix_trial.py` can crystallize trial observations
-into unit-CNF atoms with `--crystallize` (default:
-`kaa/prefix-atoms.cnf`). Use `--extend-prefix` with `--frontier` to append the
-first lexicographic continuation when every candidate at the current frontier
-is empirically draw-stable; `--max-prefix-plies` limits growth. An observed
-draw remains evidence about the opponent and side tested, not a general claim
-about the position.
+| File | Condition | Effect |
+|---|---|---|
+| `01-prefix.md` | `prefix` | A stable move in the opening book; when present, that move is played directly. |
+| `02-pkt.md` | `!prefix /\ pkt` | Assigns the PKT rank when a friendly non-king piece is under knight threat. |
+| `03-ap.md` | `!pkt /\ !prefix /\ ap` | Assigns the AP rank when other assault pressure is detected. |
+| `04-ic.md` | `!prefix /\ !pkt /\ !ap /\ ic` | Assigns the IC rank when neither risk signal applies and the opponent's safe legal destinations are reduced. |
+
+For non-book choices, candidate ordering prioritizes STRONG, then non-NOGO
+moves, then non-negative tiers. It next orders instincts PKT, AP, neutral, IC;
+the CoEn score breaks ties within each rank, and IC ties prefer the larger
+reduction. PKT/AP observations also affect CNF outputs and AP scoring, so an
+instinct rank is only one part of the decision, not a standalone reward for a
+safer move. `IC` (Incremental Choking) is measured as the change in distinct
+legal opponent destinations that are not left immediately capturable without
+a defender. AP/PKT detection and scoring are enabled by default;
+`CHESSY_AP=0` disables them. `--atom-off` can mask instinct atoms.
+
+Selecting `KAA_RULES=kaa/legacy.rules` changes the CNF rule file only; it does
+not turn these instincts off. Conversely, editing or crystallizing observations
+does not create new active instincts or automatically add rules to the loaded
+CNF.
+
+`seed.rules` contains only the initial survival/tactical CNF rules. It is not
+yet a learned rule set. The separate `chessy.book` supplies the `prefix`
+observation; the prefix trial runner does not update that book. It can
+crystallize trial outcomes into a separate unit-CNF file with `--crystallize`
+(default: `kaa/prefix-atoms.cnf`). Use `--extend-prefix` with `--frontier` to
+append the first lexicographic continuation when every candidate at the current
+frontier is empirically draw-stable; `--max-prefix-plies` limits growth. An
+observed draw remains evidence about the opponent and side tested, not a
+general claim about the position. The generated CNF is not automatically
+loaded by Chessy.
