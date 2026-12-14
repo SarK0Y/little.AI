@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Play standard-chess Lichess bot games with a UCI-compatible engine."""
+
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+API = "https://lichess.org"
+MOVE_RE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
+PREFIX_STORE_LOCK = threading.Lock()
+
+
+def prefix_store_path():
+    return os.path.abspath(os.path.expanduser(os.environ.get(
+        "CHESSY_PREFIX_STORE",
+        os.path.join(os.path.dirname(__file__), "kaa", "opponent-prefixes.json"),
+    )))
+
+
+def load_opponent_prefix(path, color):
+    with PREFIX_STORE_LOCK:
+        try:
+            with open(path, encoding="utf-8") as store:
+                prefixes = json.load(store)
+        except FileNotFoundError:
+            return []
+    return prefixes.get(color, [])
+
+
+def mirror_uci_move(move):
+    """Flip a UCI move vertically (White's ranks <-> Black's ranks)."""
+    if not MOVE_RE.fullmatch(move):
+        raise ValueError("invalid UCI move in prefix: {!r}".format(move))
+    return move[0] + str(9 - int(move[1])) + move[2] + str(9 - int(move[3])) + move[4:]
+
+
+def translate_prefix_color(moves):
+    """Translate a full line to the opposite side.
+
+    Each two-ply pair is reversed (the old opponent moves first) and both
+    moves are rank-flipped. This keeps the target side on the correct turn.
+    An unmatched final ply is omitted because its translated turn would need
+    a preceding opponent move that is not present in the source line.
+    """
+    translated = []
+    for i in range(0, len(moves) - 1, 2):
+        translated.append(mirror_uci_move(moves[i + 1]))
+        translated.append(mirror_uci_move(moves[i]))
+    return translated
+
+
+def load_prefix_for_color(path, chessy_color):
+    """Use the longest saved line; mirror it when borrowing the other color."""
+    own = load_opponent_prefix(path, chessy_color)
+    other_color = "black" if chessy_color == "white" else "white"
+    other = load_opponent_prefix(path, other_color)
+    if len(other) > len(own):
+        return translate_prefix_color(other), other_color, True
+    return own, chessy_color, False
+
+
+def selected_prefix_color(chessy_color):
+    return chessy_color
+
+
+def start_game_engine(engine_path, recording_dir, prefix_path, game_id, chessy_color):
+    """Start a fresh engine and adapt the best saved line to this color."""
+    prefix, source_color, translated = load_prefix_for_color(prefix_path, chessy_color)
+    action = "translated {} for {}".format(source_color, chessy_color) if translated else "{}".format(chessy_color)
+    print("{}: loaded {} prefix from {} ({} plies)".format(
+        game_id, action, prefix_path, len(prefix)), file=sys.stderr)
+    return UciEngine(engine_path, recording_dir, game_id, prefix)
+
+
+def game_was_lost(state, chessy_color):
+    return (
+        state.get("status") not in ("started", "aborted", "noStart")
+        and state.get("winner") in ("white", "black")
+        and state.get("winner") != chessy_color
+    )
+
+
+def save_losing_prefix(path, color, moves):
+    if color not in ("white", "black") or not moves:
+        return False
+    with PREFIX_STORE_LOCK:
+        try:
+            with open(path, encoding="utf-8") as store:
+                prefixes = json.load(store)
+        except FileNotFoundError:
+            prefixes = {}
+        prefixes[color] = moves
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        temporary = "{}.{}.tmp".format(path, threading.get_ident())
+        with open(temporary, "w", encoding="utf-8") as store:
+            json.dump(prefixes, store, indent=2, sort_keys=True)
+            store.write("\n")
+        os.replace(temporary, path)
+        return True
+
+
+def api_request(token, path, method="GET", timeout=90):
+    request = urllib.request.Request(
+        API + path,
+        data=b"" if method == "POST" else None,
+        headers={
+            "Authorization": "Bearer " + token,
+            "User-Agent": "Chessy.CoEn Lichess bot",
+            "Accept": "application/x-ndjson",
+        },
+        method=method,
+    )
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def read_events(response):
+    for raw_line in response:
+        line = raw_line.decode("utf-8").strip()
+        if not line:
+            continue
+        try:
+            yield json.loads(line)
+        except json.JSONDecodeError:
+            print("Ignoring malformed Lichess event", file=sys.stderr)
+
+
+def position_command(moves):
+    return "position startpos" + (" moves " + moves if moves else "")
+
+
+def our_turn(state, white):
+    ply = len(state.get("moves", "").split())
+    return state.get("status") == "started" and ply % 2 == (0 if white else 1)
+
+
+def player_ids(player):
+    if not isinstance(player, dict):
+        return set()
+    return {
+        str(player[key]).lower()
+        for key in ("id", "userId", "name")
+        if player.get(key)
+    }
+
+
+def game_color(game_full, user_id):
+    white_ids = player_ids(game_full.get("white"))
+    black_ids = player_ids(game_full.get("black"))
+    user_id = user_id.lower()
+    if user_id in white_ids:
+        return "white"
+    elif user_id in black_ids:
+        return "black"
+    raise RuntimeError(
+        "Lichess game stream does not identify this bot in either player slot "
+        "(white fields: {}; black fields: {})".format(
+            ", ".join(sorted(game_full["white"])) if isinstance(game_full.get("white"), dict) else type(game_full.get("white")).__name__,
+            ", ".join(sorted(game_full["black"])) if isinstance(game_full.get("black"), dict) else type(game_full.get("black")).__name__,
+        )
+    )
+
+
+class UciEngine:
+    def __init__(self, path, recording_dir=None, game_id=None, opponent_prefix=None):
+        requested_path = os.path.expanduser(path)
+        if os.path.dirname(requested_path):
+            engine_path = os.path.abspath(requested_path)
+        else:
+            engine_path = shutil.which(requested_path) or os.path.abspath(requested_path)
+        engine_path = os.path.realpath(engine_path)
+        engine_dir = os.path.dirname(engine_path)
+        env = os.environ.copy()
+        env.pop("CHESSY_OPPONENT_PREFIX", None)
+        if opponent_prefix:
+            env["CHESSY_OPPONENT_PREFIX"] = " ".join(opponent_prefix)
+        args = [engine_path]
+        if recording_dir:
+            recording_dir = os.path.abspath(os.path.expanduser(recording_dir))
+            os.makedirs(recording_dir, exist_ok=True)
+            env["CHESSY_RECORDING_DIR"] = recording_dir
+            if game_id:
+                env["CHESSY_GAME_ID"] = game_id
+            args.extend(["-recording", recording_dir])
+        else:
+            env["CHESSY_MEM"] = "none"
+        self.process = subprocess.Popen(
+            args,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+            env=env,
+            cwd=engine_dir,
+        )
+        self.send("uci")
+        self.read_until("uciok")
+        self.send("isready")
+        self.read_until("readyok")
+        self.send("ucinewgame")
+
+    def send(self, command):
+        if self.process.poll() is not None:
+            raise RuntimeError("Chessy engine exited unexpectedly")
+        self.process.stdin.write(command + "\n")
+        self.process.stdin.flush()
+
+    def read_until(self, expected):
+        for line in self.process.stdout:
+            if line.strip() == expected:
+                return
+        raise RuntimeError("Chessy engine closed its output before " + expected)
+
+    def best_move(self, moves):
+        self.send(position_command(moves))
+        self.send("go")
+        for line in self.process.stdout:
+            fields = line.split()
+            if fields and fields[0] == "bestmove":
+                move = fields[1] if len(fields) > 1 else ""
+                if not MOVE_RE.fullmatch(move):
+                    raise RuntimeError("Chessy returned an invalid move: " + repr(move))
+                return move
+        raise RuntimeError("Chessy engine closed its output before returning a move")
+
+    def close(self):
+        if self.process.poll() is None:
+            self.send("quit")
+            self.process.wait(timeout=5)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _exc_type, _exc_value, _traceback):
+        self.close()
+
+
+def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
+    backoff = 1
+    last_played_position = None
+    engine = None
+    chessy_color = None
+    try:
+        while True:
+            try:
+                with api_request(token, "/api/bot/game/stream/" + game_id) as response:
+                    backoff = 1
+                    white = None
+                    for event in read_events(response):
+                        if event.get("type") == "gameFull":
+                            chessy_color = game_color(event, user_id)
+                            white = chessy_color == "white"
+                            state = event.get("state", {})
+                        elif event.get("type") == "gameState":
+                            state = event
+                        else:
+                            continue
+                        if state.get("status") != "started":
+                            moves = state.get("moves", "").split()
+                            if moves and chessy_color and game_was_lost(state, chessy_color):
+                                if save_losing_prefix(prefix_path, chessy_color, moves):
+                                    print("{}: replaced {} prefix in {} after a loss ({} plies)".format(
+                                        game_id, chessy_color, prefix_path, len(moves)), file=sys.stderr)
+                            return
+                        if engine is None and chessy_color:
+                            # play_game owns one engine per game; read the store here,
+                            # not at bot startup, so changes made by the previous game
+                            # are picked up by the next one.
+                            engine = start_game_engine(
+                                engine_path, recording_dir, prefix_path, game_id, chessy_color
+                            )
+                        moves = state.get("moves", "")
+                        if engine is None or white is None or not our_turn(state, white) or moves == last_played_position:
+                            continue
+                        move = engine.best_move(moves)
+                        with api_request(
+                            token,
+                            "/api/bot/game/{}/move/{}".format(game_id, move),
+                            method="POST",
+                        ):
+                            pass
+                        last_played_position = moves
+                        print("{}: {} ({})".format(game_id, move, "white" if white else "black"), file=sys.stderr)
+                print("{}: game stream closed, reconnecting".format(game_id), file=sys.stderr)
+            except urllib.error.HTTPError as error:
+                if error.code in (401, 403, 404):
+                    print("{}: stopping game stream (HTTP {})".format(game_id, error.code), file=sys.stderr)
+                    return
+                print("{}: game stream HTTP {}, reconnecting".format(game_id, error.code), file=sys.stderr)
+            except urllib.error.URLError as error:
+                print("{}: game stream error {}, reconnecting".format(game_id, error.reason), file=sys.stderr)
+            time.sleep(backoff)
+            backoff = min(backoff * 2, 30)
+    finally:
+        if engine is not None:
+            engine.close()
+
+
+def run(token, engine_path, recording_dir=None, prefix_path=None):
+    prefix_path = prefix_path or prefix_store_path()
+    with api_request(token, "/api/account") as response:
+        user_id = json.load(response)["id"].lower()
+    print("Connected to Lichess as {}".format(user_id), file=sys.stderr)
+
+    active_games = set()
+    games_lock = threading.Lock()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        backoff = 1
+        while True:
+            try:
+                with api_request(token, "/api/stream/event") as response:
+                    backoff = 1
+                    for event in read_events(response):
+                        event_type = event.get("type")
+                        if event_type == "challenge":
+                            challenge = event.get("challenge", {})
+                            challenge_id = challenge.get("id")
+                            variant = challenge.get("variant", {}).get("key")
+                            if variant != "standard":
+                                print("Ignoring non-standard challenge {}".format(challenge_id), file=sys.stderr)
+                                continue
+                            try:
+                                with api_request(
+                                    token,
+                                    "/api/challenge/{}/accept".format(challenge_id),
+                                    method="POST",
+                                ):
+                                    pass
+                                print("Accepted challenge {}".format(challenge_id), file=sys.stderr)
+                            except urllib.error.HTTPError as error:
+                                print("Could not accept challenge {} (HTTP {})".format(challenge_id, error.code), file=sys.stderr)
+                        elif event_type == "gameStart":
+                            game_id = event.get("game", {}).get("id")
+                            if not game_id:
+                                continue
+                            with games_lock:
+                                if game_id in active_games:
+                                    continue
+                                active_games.add(game_id)
+
+                            def run_and_forget(current_game):
+                                try:
+                                    play_game(token, engine_path, recording_dir, prefix_path, current_game, user_id)
+                                except (OSError, RuntimeError, urllib.error.URLError, json.JSONDecodeError) as error:
+                                    print("{}: {}".format(current_game, error), file=sys.stderr)
+                                finally:
+                                    with games_lock:
+                                        active_games.discard(current_game)
+
+                            pool.submit(run_and_forget, game_id)
+            except urllib.error.HTTPError as error:
+                if error.code in (401, 403):
+                    raise RuntimeError("Lichess rejected the token (HTTP {})".format(error.code)) from error
+                print("Lichess event stream HTTP {}, reconnecting".format(error.code), file=sys.stderr)
+            except urllib.error.URLError as error:
+                print("Lichess event stream error {}, reconnecting".format(error.reason), file=sys.stderr)
+            time.sleep(backoff)
+            backoff = min(backoff * 2, 30)
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    recording_dir = None
+    prefix_path = prefix_store_path()
+    engine_args = []
+    i = 0
+    while i < len(args):
+        if args[i] == "-recording" and i + 1 < len(args):
+            recording_dir = os.path.abspath(os.path.expanduser(args[i + 1]))
+            i += 2
+        elif args[i].startswith("-recording="):
+            recording_dir = os.path.abspath(os.path.expanduser(args[i].split("=", 1)[1]))
+            i += 1
+        elif args[i] == "-prefix-store" and i + 1 < len(args):
+            prefix_path = os.path.abspath(os.path.expanduser(args[i + 1]))
+            i += 2
+        elif args[i].startswith("-prefix-store="):
+            prefix_path = os.path.abspath(os.path.expanduser(args[i].split("=", 1)[1]))
+            i += 1
+        else:
+            engine_args.append(args[i])
+            i += 1
+    if len(engine_args) > 1:
+        sys.exit("Usage: LICHESS_TOKEN=... python3 lichess_bot.py [./chessy] "
+                 "[-recording /path/to/dir] [-prefix-store /path/to/store.json]")
+    token = os.environ.get("LICHESS_TOKEN")
+    if not token:
+        sys.exit("Set LICHESS_TOKEN to a Lichess bot-play token.")
+    run(token, engine_args[0] if engine_args else "./chessy", recording_dir, prefix_path)

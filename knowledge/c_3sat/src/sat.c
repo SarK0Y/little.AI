@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <time.h>
 
+bool g_mademoiselle_entropia = false;
+int g_me_threads = 4;
+
 /* Likho switch-domain defaults; the CLI -deep-dive flag overrides both. */
 #define LIKHO_DOMAIN_MAX 8      /* variables in one domain, prime included */
 #define LIKHO_SEARCH_NODES 64   /* backtracking budget per prime */
@@ -416,6 +419,9 @@ SolverConfig solver_config_default(void) {
         .path_rider = 0,
         .m_tables = 1,
         .casino_warmup = 8,
+        .vote_rank = 0,
+        .vote_rank_by_ratio = 0.0,
+        .goc_m = 4,
         .casino_pick = 8,
         .timeout_n_rerun_ms = 0,
         .timeout_n_rerun_attempts = 1,
@@ -2069,6 +2075,28 @@ ResultSolve solver_solve(Solver *s, const SolverConfig *cfg) {
             if (!solver_init_acid(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_ACID_2) {
             if (!solver_init_acid2(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_ACID_3) {
+            if (!solver_init_acid3(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_ACID_4) {
+            if (!solver_init_acid4(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_ACID_V) {
+            if (!solver_init_acidv(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_GOC) {
+            if (!solver_init_goc(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_GOC_2) {
+            if (!solver_init_goc2(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_GOC_3) {
+            if (!solver_init_goc3(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+        } else if (restart == 0 && cfg->init == INIT_GOC_4) {
+            int dr = solver_init_goc4(s, cfg);
+            if (dr < 0) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+            if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
+        } else if (restart == 0 && cfg->init == INIT_LIHA) {
+            int dr = solver_init_liha(s, cfg);
+            if (dr < 0) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
+            if (dr == 0) { free(contradictions); return OK(ResultSolve, ((SolveResult){ SOLVE_UNSAT, NULL, cnf->n_vars, 0, 0, 0, NULL, 0 })); }
+        } else if (restart == 0 && cfg->init == INIT_ACIDIC_GOC) {
+            if (!solver_init_acidic_goc(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_CASINO_GLOWEST_SWCR) {
             if (!solver_init_casino_glowest_swcr(s, cfg)) return ERRF(ResultSolve, ERR_NOMEM, "out of memory");
         } else if (restart == 0 && cfg->init == INIT_PHASE) {

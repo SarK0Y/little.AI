@@ -1,8 +1,7 @@
 {
-  "status": "SAT",
-  "variables": 3,
-  "clauses": 2,
-  "steps": 0,
-  "restart": 0,
-  "assignment": [true, false, true]
+  "status": "UNSAT",
+  "message": "UNSAT",
+  "variables": 200,
+  "clauses": 397,
+  "contradictions": []
 }

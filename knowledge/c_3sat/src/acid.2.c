@@ -179,31 +179,60 @@ static int forced_2sat(const Cnf *cnf, int8_t *val, size_t nv) {
     return rc;
 }
 
+/* Unit propagation + sound forced 2-SAT literals on a preset assignment.
+ * 1 ok, 0 dead, -1 OOM. */
+static int reduce_closure(const Cnf *cnf, size_t nv, int8_t *val) {
+    int r = unit_propagate(cnf, val);
+    if (r <= 0) return r;
+    for (;;) {
+        size_t before = 0;
+        for (size_t v = 0; v < nv; v++) before += val[v] >= 0;
+        r = forced_2sat(cnf, val, nv);
+        if (r <= 0) return r;
+        r = unit_propagate(cnf, val);
+        if (r <= 0) return r;
+        size_t after = 0;
+        for (size_t v = 0; v < nv; v++) after += val[v] >= 0;
+        if (after == before) break;
+    }
+    return 1;
+}
+
+/* Fix the given variables, then close the 2-SAT table to fixpoint. */
+static int reduce_fixed(const Cnf *cnf, size_t nv, const size_t *fv, const int8_t *fval,
+                        size_t nf, int8_t *val) {
+    memset(val, -1, (nv ? nv : 1) * sizeof *val);
+    for (size_t i = 0; i < nf; i++) val[fv[i]] = fval[i];
+    return reduce_closure(cnf, nv, val);
+}
+
+/* Acid.3/Acid.4 maybe level: add one voted fix and re-derive the 2-SAT table. */
+int solver_2sat_closure(const Cnf *cnf, size_t nv, int8_t *val) {
+    return reduce_closure(cnf, nv, val);
+}
+
+/* Acid.3's branch "main table": one fixed variable. */
+int solver_acid2_reduce(const Cnf *cnf, size_t nv, size_t x, int xv, int8_t *val) {
+    return reduce_fixed(cnf, nv, &x, (int8_t[]){ (int8_t)xv }, 1, val);
+}
+
+/* Acid.4's branch "main table": two fixed variables. */
+int solver_acid2_reduce2(const Cnf *cnf, size_t nv, size_t x0, int xv0,
+                         size_t x1, int xv1, int8_t *val) {
+    size_t fv[2] = { x0, x1 };
+    int8_t fval[2] = { (int8_t)xv0, (int8_t)xv1 };
+    return reduce_fixed(cnf, nv, fv, fval, 2, val);
+}
+
 /* Reduce one branch and build its residual CNF. false only on OOM. */
 static bool reduce_branch(const Cnf *cnf, size_t nv, size_t x, int xv, Branch *br) {
     memset(br, 0, sizeof *br);
     br->val = malloc((nv ? nv : 1) * sizeof *br->val);
     br->id = malloc((nv ? nv : 1) * sizeof *br->id);
     if (!br->val || !br->id) return false;
-    memset(br->val, -1, nv);
-    br->val[x] = (int8_t)xv;
-
-    int r = unit_propagate(cnf, br->val);
+    int r = solver_acid2_reduce(cnf, nv, x, xv, br->val);
     if (r < 0) return false;
     if (r == 0) { br->dead = true; return true; }
-    for (;;) {
-        size_t before = 0;
-        for (size_t v = 0; v < nv; v++) before += br->val[v] >= 0;
-        r = forced_2sat(cnf, br->val, nv);
-        if (r < 0) return false;
-        if (r == 0) { br->dead = true; return true; }
-        r = unit_propagate(cnf, br->val);
-        if (r < 0) return false;
-        if (r == 0) { br->dead = true; return true; }
-        size_t after = 0;
-        for (size_t v = 0; v < nv; v++) after += br->val[v] >= 0;
-        if (after == before) break;
-    }
 
     size_t nn = 0, nc = 0, nl = 0;
     for (size_t v = 0; v < nv; v++)

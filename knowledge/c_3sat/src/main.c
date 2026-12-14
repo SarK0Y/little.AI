@@ -20,6 +20,8 @@ typedef struct {
     GroupConfig gcfg;
     bool warmup_m_plus;
     bool warmup_baddymove;
+    bool mademoiselle_entropia;
+    size_t m_threads;
 } Cli;
 
 typedef RESULT(int) ResultInt;
@@ -96,6 +98,37 @@ static ResultUnit opt_warmup_baddymove(Cli *cli, const char *flag, const char *v
     cli->warmup_baddymove = true;
     return OK_UNIT(ResultUnit);
 }
+
+static ResultUnit opt_mademoiselle_entropia(Cli *cli, const char *flag, const char *value) {
+    (void)flag; (void)value;
+    cli->mademoiselle_entropia = true;
+    return OK_UNIT(ResultUnit);
+}
+static ResultUnit opt_vote_rank(Cli *cli, const char *flag, const char *value) {
+    return parse_size(flag, value, &cli->cfg.vote_rank);
+}
+static ResultUnit opt_goc_m(Cli *cli, const char *flag, const char *value) {
+    size_t v;
+    TRY0(ResultUnit, parse_size(flag, value, &v));
+    if (v < 1 || v > 16) return ERRF(ResultUnit, ERR_USAGE, "%s must be between 1 and 16", flag);
+    cli->cfg.goc_m = v;
+    return OK_UNIT(ResultUnit);
+}
+static ResultUnit opt_vote_rank_by_ratio(Cli *cli, const char *flag, const char *value) {
+    char *end = NULL; errno = 0;
+    double v = strtod(value, &end);
+    if (!*value || !end || *end || end == value || v < 0.0 || v > 100.0)
+        return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected 0..100)", flag, value);
+    cli->cfg.vote_rank_by_ratio = v;
+    return OK_UNIT(ResultUnit);
+}
+static ResultUnit opt_m_threads(Cli *cli, const char *flag, const char *value) {
+    size_t v;
+    TRY0(ResultUnit, parse_size(flag, value, &v));
+    if (v < 1 || v > 4) return ERRF(ResultUnit, ERR_USAGE, "%s must be between 1 and 4", flag);
+    cli->m_threads = v;
+    return OK_UNIT(ResultUnit);
+}
 static ResultUnit opt_max_groups(Cli *cli, const char *flag, const char *value) {
     size_t v;
     TRY0(ResultUnit, parse_size(flag, value, &v));
@@ -139,11 +172,20 @@ static ResultUnit opt_init(Cli *cli, const char *flag, const char *value) {
     else if (strcmp(value, "casino") == 0) cli->cfg.init = INIT_CASINO;
     else if (strcmp(value, "acid") == 0) cli->cfg.init = INIT_ACID;
     else if (strcmp(value, "acid.2") == 0 || strcmp(value, "acid-2") == 0) cli->cfg.init = INIT_ACID_2;
+    else if (strcmp(value, "acid.3") == 0 || strcmp(value, "acid-3") == 0) cli->cfg.init = INIT_ACID_3;
+    else if (strcmp(value, "acid.4") == 0 || strcmp(value, "acid-4") == 0) cli->cfg.init = INIT_ACID_4;
+    else if (strcmp(value, "acid.v") == 0 || strcmp(value, "acid-v") == 0) cli->cfg.init = INIT_ACID_V;
+    else if (strcmp(value, "goc") == 0) cli->cfg.init = INIT_GOC;
+    else if (strcmp(value, "goc.2") == 0) cli->cfg.init = INIT_GOC_2;
+    else if (strcmp(value, "goc.3") == 0) cli->cfg.init = INIT_GOC_3;
+    else if (strcmp(value, "goc.4") == 0) cli->cfg.init = INIT_GOC_4;
+    else if (strcmp(value, "liha") == 0) cli->cfg.init = INIT_LIHA;
+    else if (strcmp(value, "acidic.goc") == 0) cli->cfg.init = INIT_ACIDIC_GOC;
     else if (strcmp(value, "casino.glowest.swcr") == 0 || strcmp(value, "casino-glowest-swcr") == 0) cli->cfg.init = INIT_CASINO_GLOWEST_SWCR;
     else if (strcmp(value, "phase") == 0) cli->cfg.init = INIT_PHASE;
     else if (strcmp(value, "spree") == 0) cli->cfg.init = INIT_SPREE;
     else if (strcmp(value, "glowest.swcr") == 0 || strcmp(value, "glowest-swcr") == 0) cli->cfg.init = INIT_GLOWEST_SWCR;
-    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|acid|acid.2|casino.glowest.swcr|phase|spree|glowest.swcr)", flag, value);
+    else return ERRF(ResultUnit, ERR_USAGE, "Invalid value for %s: `%s` (expected majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|north|m-plus|dissolver|pad|pad.glowest|casino|acid|acid.2|acid.3|acid.4|acid.v|goc|goc.2|goc.3|goc.4|liha|acidic.goc|casino.glowest.swcr|phase|spree|glowest.swcr)", flag, value);
     return OK_UNIT(ResultUnit);
 }
 static ResultUnit opt_pre_cook(Cli *cli, const char *flag, const char *value) {
@@ -400,6 +442,11 @@ static const OptSpec OPTS[] = {
     { "-try", opt_timeout_n_rerun_attempts }, { "--try", opt_timeout_n_rerun_attempts },
     { "-warmup-m-plus", opt_warmup_m_plus },   { "--warmup-m-plus", opt_warmup_m_plus },
     { "-warmup-baddymove", opt_warmup_baddymove }, { "--warmup-baddymove", opt_warmup_baddymove },
+    { "-mademoiselle-entropia", opt_mademoiselle_entropia }, { "--mademoiselle-entropia", opt_mademoiselle_entropia },
+    { "-m-threads", opt_m_threads },            { "--m-threads", opt_m_threads },
+    { "-vote-rank", opt_vote_rank },            { "--vote-rank", opt_vote_rank },
+    { "-vote-rank-by-ratio", opt_vote_rank_by_ratio }, { "--vote-rank-by-ratio", opt_vote_rank_by_ratio },
+    { "-goc-m", opt_goc_m },                    { "--goc-m", opt_goc_m },
     { "-warm-up", opt_warm_up },               { "--warm-up", opt_warm_up },
     { "-pick", opt_pick },                     { "--pick", opt_pick },
     { "-knots-mode", opt_knots_mode },         { "--knots-mode", opt_knots_mode },
@@ -416,7 +463,7 @@ static void usage(void) {
         "                      [--strategy ranked|greedy|random] [--progress N] [--out FILE]\n"
         "                      [--mode plain|groups] [--max-groups 1..1024] [--merge free|directed]\n"
         "                      [--diversify N] [--group-len N]\n"
-        "                      [--init majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|casino|acid]\n"
+        "                      [--init majority|rarest|glowest|min-overlapping|gob|gob-sign|gob-square|gob-recult|reverse-rarest|reverse-glowest|reverse-min-overlapping|likho|terminator|baddymove|cascade|neighborhood|neighborhood0|yanus|knots|casino|acid|acid.2|acid.3|acid.4|acid.v|goc]\n"
         "                      [--terminator-rounds N] [--terminator-order forward|reverse|random]\n"
         "                      [--neighborhood-timeout MS] [--neighborhood-start most|least|random]\n"
         "                      [-allow P]\n"
@@ -434,6 +481,11 @@ static void usage(void) {
         "                      [--init casino -warm-up M -pick S] (casino: baddymove vote warmup, fix S random vars)\n"
         "                      [--init acid -warm-up M -pick S] (casino narrowed by clause-pair tail table)\n"
         "                      [--init acid.2] (branch most popular var; 2-SAT reduce; glowest per branch in threads)\n"
+        "                      [--init acid.3] (tail table, partial dissolver, glowest.swcr, vote-driven maybe DFS)\n"
+        "                      [--init acid.4] (acid.3 with the two most popular vars branched: four main tables)\n"
+        "                      [--init acid.v] (acid.3 split + b_j clause-average vote repair, unlimited maybe chain)\n"
+        "                      [--init goc|goc.2|goc.3|goc.4|acidic.goc] (Gold/Good Chain; goc.4 = random base + branching on hits (3-hit rule, reduction), proves UNSAT or times out; acidic.goc = goc.3 + acid.3 dissolver per variant; goc.2 retries with the 2nd-longest first-round chain; goc.3 tries every first-round chain, longest first)\n"
+        "                      [--init liha] (Linear Harmony: CNF->linear system, baseline scan 0..3n, rounded)\n"
         "                      [--init glowest.swcr] (glowest with conflict relaxation: flip+freeze rogue vars)\n"
         "                      [--init casino.glowest.swcr -warm-up M -pick S] (casino, then glowest.swcr on reduced CNF)\n"
         "                      [-timeout-n-rerun MS] [-attempts N|-try N] (re-init after MS, N tries, 0=off)\n"
@@ -444,7 +496,12 @@ static void usage(void) {
         "                      [-reverse] (Knots: negate every literal in each clause)\n"
         "                      [-keep-bad S] (Knots: keep bad variant for S hits before killing)\n"
         "                      [-saturation] (Knots: process most-saturated mono blocks first)\n"
-        "                      [-max-dive N] (North: max backjump depth before killing bad variant, default 8)\n");
+        "                      [-max-dive N] (North: max backjump depth before killing bad variant, default 8)\n"
+        "                      [-mademoiselle-entropia] (Mademoiselle-Entropia chaos RNG)\n"
+        "                      [-m-threads 1..4] (ME worker threads, default 4)\n"
+        "                      [-vote-rank K] (count votes only from rounds with rogues>=K)\n"
+        "                      [-vote-rank-by-ratio F] (K = F * running mean rogues)\n"
+        "                      [-goc-m M] (goc: most popular unknown vars per 2^m round, default 4)\n");
 }
 
 static ResultUnit parse_args(int argc, char **argv, Cli *cli) {
@@ -461,7 +518,7 @@ static ResultUnit parse_args(int argc, char **argv, Cli *cli) {
         for (size_t k = 0; k < sizeof OPTS / sizeof OPTS[0]; k++)
             if (strcmp(OPTS[k].flag, argv[i]) == 0) { spec = &OPTS[k]; break; }
         if (!spec) return ERRF(ResultUnit, ERR_USAGE, "Unknown option: %s", argv[i]);
-        if (spec->apply == opt_knots_mono || spec->apply == opt_knots_reverse || spec->apply == opt_knots_saturation || spec->apply == opt_warmup_m_plus || spec->apply == opt_warmup_baddymove) { TRY0(ResultUnit, spec->apply(cli, argv[i], "1")); i -= 1; continue; }
+        if (spec->apply == opt_knots_mono || spec->apply == opt_knots_reverse || spec->apply == opt_knots_saturation || spec->apply == opt_warmup_m_plus || spec->apply == opt_warmup_baddymove || spec->apply == opt_mademoiselle_entropia) { TRY0(ResultUnit, spec->apply(cli, argv[i], "1")); i -= 1; continue; }
         if (i + 1 >= argc) return ERRF(ResultUnit, ERR_USAGE, "Missing value for %s", argv[i]);
         TRY0(ResultUnit, spec->apply(cli, argv[i], argv[i + 1]));
     }
@@ -596,6 +653,8 @@ static ResultInt solve_groups_and_report(const Cnf *cnf, const Cli *cli) {
 /* ---- run --------------------------------------------------------------- */
 
 static ResultInt solve_once(const Cnf *cnf, const Cli *cli) {
+    g_mademoiselle_entropia = cli->mademoiselle_entropia;
+    g_me_threads = (int)cli->m_threads;
     if (cli->groups_mode) return solve_groups_and_report(cnf, cli);
     bool *warm = NULL;
     if (cli->warmup_m_plus || cli->warmup_baddymove) {
@@ -683,7 +742,7 @@ static ResultInt solve_and_report(const Cnf *cnf, const Cli *cli) {
 
 static ResultInt run(int argc, char **argv) {
     Cli cli = { .input = NULL, .output = DEFAULT_OUT, .cfg = solver_config_default(),
-                .groups_mode = false, .gcfg = group_config_default(), .warmup_m_plus = false, .warmup_baddymove = false };
+                .groups_mode = false, .gcfg = group_config_default(), .warmup_m_plus = false, .warmup_baddymove = false, .mademoiselle_entropia = false, .m_threads = 4 };
     TRY0(ResultInt, parse_args(argc, argv, &cli));
     Cnf cnf = TRY_CTX(ResultInt, cnf_from_dimacs_file(cli.input), "Failed to load CNF");
     ResultInt r = solve_and_report(&cnf, &cli);

@@ -632,6 +632,252 @@ static void test_init_acid(void) {
     cnf_free(&c);
 }
 
+static void test_init_acid2(void) {
+    /* Units force 1=true, 2=false; Acid.2 should keep them and satisfy. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.casino_warmup = 2; cfg.init = INIT_ACID_2;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_acid2(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&c);
+
+    /* Branch reduction leaves a binary residual, so the two glowest threads run. */
+    Cnf d = must_parse("p cnf 4 2\n1 2 3 0\n-1 -2 -3 0\n");
+    cfg.max_steps = 2000;
+    s = must_solver(&d, 1);
+    r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    CHECK(r.ok && verify(&d, r.val.assignment, d.n_vars));
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&d);
+}
+
+static void test_init_acid3(void) {
+    /* Units force 1=true, 2=false; Acid.3's warmup votes must keep them. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.casino_warmup = 2; cfg.init = INIT_ACID_3;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_acid3(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&c);
+
+    /* Tail substitution plus the partial dissolver must still reach SAT. */
+    Cnf d = must_parse("p cnf 4 2\n1 2 3 0\n-1 -2 -3 0\n");
+    cfg.max_steps = 2000;
+    s = must_solver(&d, 1);
+    r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    CHECK(r.ok && verify(&d, r.val.assignment, d.n_vars));
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&d);
+}
+
+static void test_init_acid4(void) {
+    /* Units force 1=true, 2=false; all four main tables must respect them. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.casino_warmup = 2; cfg.init = INIT_ACID_4;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_acid4(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&c);
+
+    /* Two fixed pivots, each with a 1-SAT tail after the table. */
+    Cnf d = must_parse("p cnf 4 2\n1 2 3 0\n-1 -2 -3 0\n");
+    cfg.max_steps = 2000;
+    s = must_solver(&d, 1);
+    r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    CHECK(r.ok && verify(&d, r.val.assignment, d.n_vars));
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&d);
+}
+
+static void test_init_acidv(void) {
+    /* Units force 1=true, 2=false; vote-repaired maybe search must respect them. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.casino_warmup = 2; cfg.init = INIT_ACID_V;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_acidv(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&c);
+
+    /* A small satisfiable case exercises the b_j/vote repair path. */
+    Cnf d = must_parse("p cnf 4 4\n1 2 3 0\n-1 2 4 0\n1 -2 4 0\n-3 -4 2 0\n");
+    cfg.max_steps = 2000;
+    s = must_solver(&d, 1);
+    r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    CHECK(r.ok && verify(&d, r.val.assignment, d.n_vars));
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&d);
+}
+
+static void test_init_goc(void) {
+    /* Units force 1=true, 2=false; popularity chain must respect them. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.init = INIT_GOC; cfg.goc_m = 2;
+    cfg.max_steps = 0; cfg.restarts = 0;
+
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_goc(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    s = must_solver(&c, 1);
+    ResultSolve r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+
+    cfg.init = INIT_GOC_2;
+    s = must_solver(&c, 1);
+    CHECK(solver_init_goc2(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+
+    cfg.init = INIT_GOC_3;
+    s = must_solver(&c, 1);
+    CHECK(solver_init_goc3(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+    cnf_free(&c);
+
+    /* goc.3 on an UNSAT formula must not claim SAT, and must not crash. */
+    Cnf u = must_parse("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n");
+    cfg.init = INIT_GOC_3; cfg.max_steps = 0; cfg.restarts = 0;
+    s = must_solver(&u, 1);
+    CHECK(solver_init_goc3(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) > 0);
+    solver_free(s);
+    cnf_free(&u);
+
+    /* acidic.goc: satisfiable formula gets a model; UNSAT formula never claims SAT. */
+    Cnf ag = must_parse("p cnf 3 3\n1 2 0\n-1 3 0\n-2 -3 0\n");
+    cfg.init = INIT_ACIDIC_GOC;
+    s = must_solver(&ag, 1);
+    CHECK(solver_init_acidic_goc(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&ag, solver_assignment(s), ag.n_vars));
+    solver_free(s);
+    cnf_free(&ag);
+    Cnf au = must_parse("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n");
+    s = must_solver(&au, 1);
+    CHECK(solver_init_acidic_goc(s, &cfg));
+    CHECK(solver_unsatisfied_count(s) > 0);
+    solver_free(s);
+    cnf_free(&au);
+
+    /* goc.4 (branching): returns 1 with a model, 0 when every branch is dead (UNSAT proven). */
+    cfg.init = INIT_GOC_4; cfg.seed = 7;
+    Cnf g4 = must_parse("p cnf 3 3\n1 2 0\n-1 3 0\n-2 -3 0\n");
+    s = must_solver(&g4, 1);
+    CHECK(solver_init_goc4(s, &cfg) == 1);
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&g4, solver_assignment(s), g4.n_vars));
+    solver_free(s);
+    cnf_free(&g4);
+    Cnf g4u = must_parse("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n");
+    s = must_solver(&g4u, 1);
+    CHECK(solver_init_goc4(s, &cfg) == 0);
+    solver_free(s);
+    cnf_free(&g4u);
+    /* tautology, duplicate literals and a unit clause (forces reduction) */
+    Cnf g4n = must_parse("p cnf 3 4\n1 -1 2 0\n2 2 3 0\n-2 0\n1 3 0\n");
+    s = must_solver(&g4n, 1);
+    CHECK(solver_init_goc4(s, &cfg) == 1);
+    CHECK(solver_unsatisfied_count(s) == 0 && verify(&g4n, solver_assignment(s), g4n.n_vars));
+    solver_free(s);
+    cnf_free(&g4n);
+    Cnf g4c = must_parse("p cnf 1 2\n1 0\n-1 0\n");           /* contradictory units */
+    s = must_solver(&g4c, 1);
+    CHECK(solver_init_goc4(s, &cfg) == 0);
+    solver_free(s);
+    cnf_free(&g4c);
+    /* every seed: SAT formula always solved, UNSAT formula always refuted */
+    for (uint64_t sd = 1; sd <= 25; sd++) {
+        cfg.seed = sd;
+        Cnf f = must_parse("p cnf 4 6\n1 2 3 0\n-1 -2 0\n-2 -3 0\n-1 -3 0\n4 1 0\n-4 2 0\n");
+        s = must_solver(&f, sd);
+        int r = solver_init_goc4(s, &cfg);
+        CHECK(r == 1 && solver_unsatisfied_count(s) == 0);
+        solver_free(s);
+        cnf_free(&f);
+    }
+
+    /* A small satisfiable case exercises the popularity + 2^m variant path. */
+    Cnf d = must_parse("p cnf 4 4\n1 2 3 0\n-1 2 4 0\n1 -2 4 0\n-3 -4 2 0\n");
+    cfg.max_steps = 2000;
+    s = must_solver(&d, 1);
+    r = solver_solve(s, &cfg);
+    CHECK(r.ok && r.val.status == SOLVE_SAT);
+    CHECK(r.ok && verify(&d, r.val.assignment, d.n_vars));
+    if (r.ok) solve_result_free(&r.val);
+    solver_free(s);
+    cnf_free(&d);
+}
+
+static void test_init_liha(void) {
+    /* Units: the baseline scan must find the model 1=true, 2=false. */
+    Cnf c = must_parse("p cnf 2 2\n1 0\n-2 0\n");
+    SolverConfig cfg = solver_config_default();
+    cfg.init = INIT_LIHA; cfg.max_steps = 0; cfg.restarts = 0;
+    Solver *s = must_solver(&c, 1);
+    CHECK(solver_init_liha(s, &cfg) == 1);
+    CHECK(verify(&c, solver_assignment(s), c.n_vars));
+    solver_free(s);
+    cnf_free(&c);
+
+    /* Contradictory units end the 0..3n scan with the note's UNSAT rule. */
+    Cnf d = must_parse("p cnf 1 2\n1 0\n-1 0\n");
+    s = must_solver(&d, 1);
+    CHECK(solver_init_liha(s, &cfg) == 0);
+    solver_free(s);
+    cnf_free(&d);
+}
+
 static void test_init_pad_glowest_resolves_parents(void) {
     /* (1 2)(-1 2) resolves to (2), which propagates through (-2 3). */
     Cnf c = must_parse("p cnf 3 3\n1 2 0\n-1 2 0\n-2 3 0\n");
@@ -1653,6 +1899,12 @@ int main(void) {
     test_init_glowest_swcr();
     test_init_casino_glowest_swcr();
     test_init_acid();
+    test_init_acid2();
+    test_init_acid3();
+    test_init_acid4();
+    test_init_acidv();
+    test_init_goc();
+    test_init_liha();
     test_init_pad_glowest_resolves_parents();
     test_init_yanus();
     test_init_knots();

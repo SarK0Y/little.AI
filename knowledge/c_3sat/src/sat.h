@@ -43,14 +43,24 @@ static inline bool lit_value(Lit l, bool assignment) { return assignment == l.po
 
 bool verify(const Cnf *cnf, const bool *assignment, size_t len);
 
-/* ---- RNG (xorshift64) ------------------------------------------------- */
+/* ---- RNG -------------------------------------------------------------- */
 
-typedef struct { uint64_t state; } Rng;
+extern bool g_mademoiselle_entropia;
+extern int g_me_threads;
+void me_rng_reset(void);
+uint64_t me_rng_next_u64(void);
+
+typedef struct { uint64_t state; uint8_t me; } Rng;
 
 static inline Rng rng_new(uint64_t seed) {
-    return (Rng){ seed ? seed : 0xa0761d6478bd642fULL };
+    Rng r;
+    r.state = seed ? seed : 0xa0761d6478bd642fULL;
+    r.me = (uint8_t)(seed ? (seed & 0xffu) : 8u);
+    if (g_mademoiselle_entropia) me_rng_reset();
+    return r;
 }
 static inline uint64_t rng_next_u64(Rng *r) {
+    if (g_mademoiselle_entropia) return me_rng_next_u64();
     uint64_t x = r->state;
     x ^= x << 13; x ^= x >> 7; x ^= x << 17;
     return r->state = x;
@@ -128,6 +138,15 @@ typedef enum {
     INIT_CASINO,    /* baddymove votes + random fix + glowest on reduced CNF */
     INIT_ACID,      /* casino, narrowed by clause-pair tail truth table */
     INIT_ACID_2,    /* branch the most popular var, reduce to 2-SAT, glowest per branch */
+    INIT_ACID_3,    /* tail table, partial dissolver, glowest.swcr, vote-driven maybe DFS */
+    INIT_ACID_4,    /* Acid.3 with the two most popular vars branched: four main tables */
+    INIT_ACID_V,    /* Acid.3 split + b_j clause-average vote repair, unlimited maybe chain */
+    INIT_GOC,       /* Gold/Good Chain: popularity-sorted 2^m variants + knots closure, see notes/goc.md */
+    INIT_GOC_2,     /* GOC with one first-round runner-up restart */
+    INIT_GOC_3,     /* GOC trying every first-round chain, longest first (notes/goc.3.md) */
+    INIT_GOC_4,     /* Gold/Good Chain branching: random base, hits, 3-hit Dead_Branch, reduction (notes/goc.4.md) */
+    INIT_LIHA,      /* Linear Harmony: CNF->linear system, baseline scan 0..3n, round (notes/liha.md) */
+    INIT_ACIDIC_GOC, /* goc.3 + acid.3 dissolver on every variant (notes/acidic.goc.md) */
     INIT_PHASE,     /* pair literals into big vars, solve 2-SAT phases */
     INIT_SPREE,     /* split clauses to 2-SAT, collect sat vars */
     INIT_GLOWEST_SWCR, /* glowest conflict relaxation with frozen flips */
@@ -187,6 +206,9 @@ typedef struct {
     size_t path_rider;          /* -path-rider P: enumerate 2^P var assignments */
     size_t m_tables;            /* -m-tables M: M independent path-rider tables */
     size_t casino_warmup;       /* -warm-up M: baddymove vote rounds for casino */
+    size_t vote_rank;           /* -vote-rank K: count votes only from rounds with rogues>=K (0=off) */
+    double vote_rank_by_ratio;  /* -vote-rank-by-ratio F: K = F * running mean rogues (0=off) */
+    size_t goc_m;               /* -goc-m M: most popular UNKNOWN vars per 2^m variant round (default 4) */
     size_t casino_pick;         /* -pick S: random vars fixed to casino vote */
     size_t timeout_n_rerun_ms;  /* -timeout-n-rerun MS: per-try budget (0=off) */
     size_t timeout_n_rerun_attempts; /* -attempts N: tries for timeout-n-rerun (default 1) */
@@ -264,6 +286,19 @@ bool solver_init_casino(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_impl(Solver *s, const SolverConfig *cfg, bool swcr);
 bool solver_init_acid(Solver *s, const SolverConfig *cfg);
 bool solver_init_acid2(Solver *s, const SolverConfig *cfg);
+int solver_acid2_reduce(const Cnf *cnf, size_t nv, size_t x, int xv, int8_t *val); /* 1 ok,0 dead,-1 OOM */
+int solver_acid2_reduce2(const Cnf *cnf, size_t nv, size_t x0, int xv0,
+                         size_t x1, int xv1, int8_t *val); /* same, two fixed vars */
+int solver_2sat_closure(const Cnf *cnf, size_t nv, int8_t *val); /* preset val -> closure */
+bool solver_init_acid3(Solver *s, const SolverConfig *cfg);
+bool solver_init_acid4(Solver *s, const SolverConfig *cfg);
+bool solver_init_acidv(Solver *s, const SolverConfig *cfg);
+bool solver_init_goc(Solver *s, const SolverConfig *cfg);
+bool solver_init_goc2(Solver *s, const SolverConfig *cfg);
+bool solver_init_goc3(Solver *s, const SolverConfig *cfg);
+int solver_init_goc4(Solver *s, const SolverConfig *cfg);   /* -1 OOM, 0 UNSAT proven, 1 assignment set */
+int solver_init_liha(Solver *s, const SolverConfig *cfg);   /* -1 OOM, 0 UNSAT (note's rule), 1 assignment set */
+bool solver_init_acidic_goc(Solver *s, const SolverConfig *cfg);
 bool solver_init_casino_glowest_swcr(Solver *s, const SolverConfig *cfg);
 bool solver_init_phase(Solver *s, const SolverConfig *cfg);
 bool solver_init_spree(Solver *s, const SolverConfig *cfg);
