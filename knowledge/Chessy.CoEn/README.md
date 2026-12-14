@@ -86,7 +86,7 @@ Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
 So brute force on the narrowed set is what pays off; replacing the tier ranking with RNG or with a kill rate costs strength, and the violent idea gave nothing as a ranking term at this level. Complementary with learning (arena vs the plain memoryless base engine, 200 games): brute force only 62.0%, trained memory + statistics only 62.5%, both 70.2%.
 
 ## fatal_move_checker: can the opponent run an offensive on the next move?
-For every candidate move the checker looks at all replies of the opponent in the position after it. A reply is **fatal** if it (1) mates, (2) wins at least 300 by capture (static exchange), or (3) gives check and every escape still loses at least 300 (royal fork). It also counts the offensive replies (captures and checks). The atom FATAL fires when any reply is fatal; module GUARD turns it into NOGO (not a workable move) and BAD. The ranking additionally subtracts the severity of the worst fatal reply and 5 per offensive reply, so the preventive position wins, and when every move is fatal the least bad one is played. Among the preventive moves AP (default on) is applied first as a danger penalty; Poc is off by default and can be enabled as the next positional term. **Off by default** (deep checkers are avoided on purpose); `CHESSY_FATAL=1` switches it on, `./chessy why` shows its verdict for the played move when it is on.
+For every candidate move the checker looks at all replies of the opponent in the position after it. A reply is **fatal** if it (1) mates, (2) wins at least 300 by capture (static exchange), or (3) gives check and every escape still loses at least 300 (royal fork). Exchange recaptures are checked with legal move generation, not geometric attack maps, so a king cannot be counted as a recapturer when the destination is protected by another enemy piece. It also counts the offensive replies (captures and checks). The atom FATAL fires when any reply is fatal; module GUARD turns it into NOGO (not a workable move) and BAD. The ranking additionally subtracts the severity of the worst fatal reply and 5 per offensive reply, so the preventive position wins, and when every move is fatal the least bad one is played. Among the preventive moves AP (default on) is applied first as a danger penalty; Poc is off by default and can be enabled as the next positional term. **Off by default** (deep checkers are avoided on purpose); `CHESSY_FATAL=1` switches it on, `./chessy why` shows its verdict for the played move when it is on.
 Examples: after 1.f3 e5, `g2g4` is FATAL (mate in 1: Qh4#); with a black knight on b4 aiming at c2, every move that ignores it is FATAL (royal fork of Ke1 and Ra1) while `e1d1`, `a1c1`, `a1b1` stay workable.
 Measured when switched on (`CHESSY_FATAL=1` for side A only in `duel`), same `bf` policy and Poc on both sides, 100 games per seed: 58.5% and 59.5% (about +9 points over 200 games). Games get longer (fewer quick collapses).
 
@@ -164,6 +164,19 @@ The bot also works when started outside the engine directory; Kaa paths are reso
 To record bot games, pass `-recording` and a directory:
 
     python3 lichess_bot.py ./chessy -recording ./lichess-recordings
+
+All other command-line arguments are forwarded unchanged to Chessy. This
+includes repeatable atom switches and future engine options; their values are
+preserved too:
+
+    python3 lichess_bot.py ./chessy \
+        -recording ./lichess-recordings \
+        -prefix-store ./prefix/stockfish.json \
+        --atom-on IC --atom-off CASTLE
+
+The bridge-specific `-recording` and `-prefix-store` options can appear before
+or after engine options. If the engine path is omitted, `./chessy` is used.
+Use `--` to explicitly mark the remaining arguments as engine arguments.
 
 Chessy writes each game to a separate `<game-id>.game` file in that directory
 using its raw game-log format. Recorded games are available to Chessy's memory.

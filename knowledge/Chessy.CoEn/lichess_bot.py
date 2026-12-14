@@ -51,7 +51,7 @@ def selected_prefix_color(chessy_color):
     return chessy_color
 
 
-def start_game_engine(engine_path, recording_dir, prefix_path, game_id, chessy_color):
+def start_game_engine(engine_path, engine_args, recording_dir, prefix_path, game_id, chessy_color):
     """Start a fresh engine with this color's saved line, if any."""
     prefix, source_color, _translated = load_prefix_for_color(prefix_path, chessy_color)
     if prefix:
@@ -60,7 +60,7 @@ def start_game_engine(engine_path, recording_dir, prefix_path, game_id, chessy_c
     else:
         print("{}: no {} prefix in {}; using instincts".format(
             game_id, chessy_color, prefix_path), file=sys.stderr)
-    return UciEngine(engine_path, recording_dir, game_id, prefix)
+    return UciEngine(engine_path, recording_dir, game_id, prefix, engine_args)
 
 
 def game_was_lost(state, chessy_color):
@@ -152,7 +152,7 @@ def game_color(game_full, user_id):
 
 
 class UciEngine:
-    def __init__(self, path, recording_dir=None, game_id=None, opponent_prefix=None):
+    def __init__(self, path, recording_dir=None, game_id=None, opponent_prefix=None, engine_args=None):
         requested_path = os.path.expanduser(path)
         if os.path.dirname(requested_path):
             engine_path = os.path.abspath(requested_path)
@@ -164,7 +164,7 @@ class UciEngine:
         env.pop("CHESSY_OPPONENT_PREFIX", None)
         if opponent_prefix:
             env["CHESSY_OPPONENT_PREFIX"] = " ".join(opponent_prefix)
-        args = [engine_path]
+        args = [engine_path] + list(engine_args or [])
         if recording_dir:
             recording_dir = os.path.abspath(os.path.expanduser(recording_dir))
             os.makedirs(recording_dir, exist_ok=True)
@@ -225,7 +225,7 @@ class UciEngine:
         self.close()
 
 
-def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
+def play_game(token, engine_path, engine_args, recording_dir, prefix_path, game_id, user_id):
     backoff = 1
     last_played_position = None
     engine = None
@@ -257,7 +257,7 @@ def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
                             # not at bot startup, so changes made by the previous game
                             # are picked up by the next one.
                             engine = start_game_engine(
-                                engine_path, recording_dir, prefix_path, game_id, chessy_color
+                                engine_path, engine_args, recording_dir, prefix_path, game_id, chessy_color
                             )
                         moves = state.get("moves", "")
                         if engine is None or white is None or not our_turn(state, white) or moves == last_played_position:
@@ -286,7 +286,7 @@ def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
             engine.close()
 
 
-def run(token, engine_path, recording_dir=None, prefix_path=None):
+def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=None):
     prefix_path = prefix_path or prefix_store_path()
     with api_request(token, "/api/account") as response:
         user_id = json.load(response)["id"].lower()
@@ -330,7 +330,7 @@ def run(token, engine_path, recording_dir=None, prefix_path=None):
 
                             def run_and_forget(current_game):
                                 try:
-                                    play_game(token, engine_path, recording_dir, prefix_path, current_game, user_id)
+                                    play_game(token, engine_path, engine_args or [], recording_dir, prefix_path, current_game, user_id)
                                 except (OSError, RuntimeError, urllib.error.URLError, json.JSONDecodeError) as error:
                                     print("{}: {}".format(current_game, error), file=sys.stderr)
                                 finally:
@@ -348,32 +348,59 @@ def run(token, engine_path, recording_dir=None, prefix_path=None):
             backoff = min(backoff * 2, 30)
 
 
-if __name__ == "__main__":
-    args = sys.argv[1:]
+def parse_bot_args(args):
+    """Separate bridge options from the engine path and opaque engine argv.
+
+    Once an engine option is encountered, every following non-bridge token is
+    forwarded verbatim too, so flags with separate values (for example
+    ``--some-flag 12``) are not mistaken for an engine path.
+    """
     recording_dir = None
     prefix_path = prefix_store_path()
+    engine_path = "./chessy"
+    engine_path_set = False
+    engine_options_started = False
     engine_args = []
     i = 0
     while i < len(args):
-        if args[i] == "-recording" and i + 1 < len(args):
+        arg = args[i]
+        if arg == "-recording":
+            if i + 1 >= len(args):
+                raise ValueError("-recording requires a directory")
             recording_dir = os.path.abspath(os.path.expanduser(args[i + 1]))
             i += 2
-        elif args[i].startswith("-recording="):
-            recording_dir = os.path.abspath(os.path.expanduser(args[i].split("=", 1)[1]))
+        elif arg.startswith("-recording="):
+            recording_dir = os.path.abspath(os.path.expanduser(arg.split("=", 1)[1]))
             i += 1
-        elif args[i] == "-prefix-store" and i + 1 < len(args):
+        elif arg == "-prefix-store":
+            if i + 1 >= len(args):
+                raise ValueError("-prefix-store requires a file path")
             prefix_path = os.path.abspath(os.path.expanduser(args[i + 1]))
             i += 2
-        elif args[i].startswith("-prefix-store="):
-            prefix_path = os.path.abspath(os.path.expanduser(args[i].split("=", 1)[1]))
+        elif arg.startswith("-prefix-store="):
+            prefix_path = os.path.abspath(os.path.expanduser(arg.split("=", 1)[1]))
+            i += 1
+        elif arg == "--":
+            engine_options_started = True
+            engine_args.extend(args[i + 1:])
+            break
+        elif not engine_path_set and not engine_options_started and not arg.startswith("-"):
+            engine_path = arg
+            engine_path_set = True
             i += 1
         else:
-            engine_args.append(args[i])
+            engine_options_started = True
+            engine_args.append(arg)
             i += 1
-    if len(engine_args) > 1:
-        sys.exit("Usage: LICHESS_TOKEN=... python3 lichess_bot.py [./chessy] "
-                 "[-recording /path/to/dir] [-prefix-store /path/to/store.json]")
+    return engine_path, engine_args, recording_dir, prefix_path
+
+
+if __name__ == "__main__":
+    try:
+        engine_path, engine_args, recording_dir, prefix_path = parse_bot_args(sys.argv[1:])
+    except ValueError as error:
+        sys.exit(str(error))
     token = os.environ.get("LICHESS_TOKEN")
     if not token:
         sys.exit("Set LICHESS_TOKEN to a Lichess bot-play token.")
-    run(token, engine_args[0] if engine_args else "./chessy", recording_dir, prefix_path)
+    run(token, engine_path, engine_args, recording_dir, prefix_path)

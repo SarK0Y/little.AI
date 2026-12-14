@@ -122,13 +122,13 @@ class OpponentPrefixTests(unittest.TestCase):
             loaded = []
 
             class FakeEngine:
-                def __init__(self, _path, _recording_dir, game_id, prefix):
+                def __init__(self, _path, _recording_dir, game_id, prefix, _engine_args=None):
                     loaded.append((game_id, list(prefix)))
 
             with mock.patch.object(lichess_bot, "UciEngine", FakeEngine):
-                lichess_bot.start_game_engine("./chessy", None, path, "game-1", "white")
+                lichess_bot.start_game_engine("./chessy", [], None, path, "game-1", "white")
                 lichess_bot.save_losing_prefix(path, "white", second)
-                lichess_bot.start_game_engine("./chessy", None, path, "game-2", "white")
+                lichess_bot.start_game_engine("./chessy", [], None, path, "game-2", "white")
 
             self.assertEqual(loaded, [("game-1", first), ("game-2", second)])
 
@@ -140,6 +140,69 @@ class OpponentPrefixTests(unittest.TestCase):
             self.assertTrue(lichess_bot.save_losing_prefix(path, "white", original))
             self.assertTrue(lichess_bot.save_losing_prefix(path, "white", replacement))
             self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), replacement)
+
+
+class BotArgumentTests(unittest.TestCase):
+    def test_forwards_repeated_engine_flags_and_values_verbatim(self):
+        engine, engine_args, recording, prefix = lichess_bot.parse_bot_args([
+            "./chessy", "-recording", "./games", "-prefix-store=./prefixes.json",
+            "--atom-on", "IC", "--atom-off=CASTLE", "--custom-option", "17",
+        ])
+        self.assertEqual(engine, "./chessy")
+        self.assertEqual(engine_args, [
+            "--atom-on", "IC", "--atom-off=CASTLE", "--custom-option", "17",
+        ])
+        self.assertEqual(recording, os.path.abspath("./games"))
+        self.assertEqual(prefix, os.path.abspath("./prefixes.json"))
+
+    def test_engine_flags_can_be_used_without_explicit_engine_path(self):
+        engine, engine_args, recording, _prefix = lichess_bot.parse_bot_args([
+            "--atom-off", "IC", "--custom-option", "17", "-recording=./games",
+        ])
+        self.assertEqual(engine, "./chessy")
+        self.assertEqual(engine_args, ["--atom-off", "IC", "--custom-option", "17"])
+        self.assertEqual(recording, os.path.abspath("./games"))
+
+    def test_double_dash_forwards_remaining_arguments(self):
+        engine, engine_args, _recording, _prefix = lichess_bot.parse_bot_args([
+            "./chessy", "--", "-odd-flag", "value",
+        ])
+        self.assertEqual(engine, "./chessy")
+        self.assertEqual(engine_args, ["-odd-flag", "value"])
+
+    def test_wrapper_options_require_values(self):
+        with self.assertRaisesRegex(ValueError, "-recording requires"):
+            lichess_bot.parse_bot_args(["-recording"])
+        with self.assertRaisesRegex(ValueError, "-prefix-store requires"):
+            lichess_bot.parse_bot_args(["-prefix-store"])
+
+    def test_engine_receives_flags_before_bridge_recording_argument(self):
+        class FakeStdin:
+            def write(self, _value):
+                pass
+            def flush(self):
+                pass
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdin = FakeStdin()
+                self.stdout = iter(["uciok\n", "readyok\n"])
+            def poll(self):
+                return None
+            def wait(self, timeout=None):
+                return 0
+
+        with mock.patch.object(lichess_bot.subprocess, "Popen", return_value=FakeProcess()) as popen:
+            with mock.patch.object(lichess_bot.os, "makedirs"):
+                engine = lichess_bot.UciEngine(
+                    "./chessy", "./tmp-games", "game", [],
+                    ["--atom-on", "IC", "--atom-off=CASTLE"],
+                )
+                engine.close()
+        argv = popen.call_args.args[0]
+        self.assertEqual(argv[1:4], ["--atom-on", "IC", "--atom-off=CASTLE"])
+        self.assertEqual(argv[4], "-recording")
+        self.assertEqual(argv[5], os.path.abspath("./tmp-games"))
 
 
 if __name__ == "__main__":

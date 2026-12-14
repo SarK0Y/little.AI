@@ -687,6 +687,23 @@ static int center_dist(int sq) {
 typedef struct { int nfatal, loss, kind, offense; } Fatal;                 /* kind: 1 wins material, 2 royal fork, 3 mate in 1 */
 static const char *FATALKIND[] = {"-", "wins material", "royal fork (check, then every escape loses material)", "mate in 1"};
 
+/* Geometric attack is not enough to establish a legal recapture: a king may
+ * appear to attack the destination while that square is protected by another
+ * enemy piece. Use legal move generation for exchange/fatality accounting. */
+static int has_legal_capture_on(const Pos *p, int target, int side) {
+    Pos turn = *p;
+    turn.side = side;
+    if (side != p->side) turn.ep = -1;
+    Move moves[256];
+    int n = gen_legal(&turn, moves);
+    for (int i = 0; i < n; i++) {
+        if (MTO(moves[i]) == target && turn.sq[target] &&
+            PCOL(turn.sq[target]) != side)
+            return 1;
+    }
+    return 0;
+}
+
 static int threat_of(const Pos *p, int victim_side) {                      /* best static gain of the side to move */
     Move l[256]; int n = gen_legal(p, l), best = 0;
     for (int i = 0; i < n; i++) {
@@ -695,7 +712,7 @@ static int threat_of(const Pos *p, int victim_side) {                      /* be
         int g = VAL[v] + (pr ? VAL[pr] - 100 : 0);
         if (!g) continue;
         Pos q = make_move(p, l[i]);
-        if (attacked(&q, t, victim_side)) g -= VAL[pr ? pr : mt];
+        if (has_legal_capture_on(&q, t, victim_side)) g -= VAL[pr ? pr : mt];
         if (g > best) best = g;
     }
     return best;
@@ -736,7 +753,7 @@ static void fatal_move_checker(const Pos *n, const Move *lm, int cnt, int us, Fa
         if (g > 0 || gives_check) fi->offense++;
         int kind = 0, loss = 0;
         if (g > 0) {
-            int gg = g; if (attacked(&q, t, us)) gg -= VAL[pr ? pr : mt];
+            int gg = g; if (has_legal_capture_on(&q, t, us)) gg -= VAL[pr ? pr : mt];
             if (gg >= FATAL_GAIN) { kind = 1; loss = gg; }
         }
         if (gives_check) {
