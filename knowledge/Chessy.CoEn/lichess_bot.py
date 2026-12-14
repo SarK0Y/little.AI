@@ -35,7 +35,19 @@ def load_opponent_prefix(path, color):
     return prefixes.get(color, [])
 
 
-def save_longest_opponent_prefix(path, color, moves):
+def selected_prefix_color(chessy_color):
+    return chessy_color
+
+
+def game_was_lost(state, chessy_color):
+    return (
+        state.get("status") not in ("started", "aborted", "noStart")
+        and state.get("winner") in ("white", "black")
+        and state.get("winner") != chessy_color
+    )
+
+
+def save_losing_prefix(path, color, moves):
     if color not in ("white", "black") or not moves:
         return False
     with PREFIX_STORE_LOCK:
@@ -44,9 +56,6 @@ def save_longest_opponent_prefix(path, color, moves):
                 prefixes = json.load(store)
         except FileNotFoundError:
             prefixes = {}
-        previous = prefixes.get(color, [])
-        if len(moves) <= len(previous):
-            return False
         prefixes[color] = moves
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         temporary = "{}.{}.tmp".format(path, threading.get_ident())
@@ -212,17 +221,17 @@ def play_game(token, engine_path, recording_dir, prefix_path, game_id, user_id):
                             state = event
                         else:
                             continue
-                        if engine is None and chessy_color:
-                            prefix = load_opponent_prefix(prefix_path, chessy_color)
-                            engine = UciEngine(engine_path, recording_dir, game_id, prefix)
                         if state.get("status") != "started":
                             moves = state.get("moves", "").split()
-                            completed = state.get("status") not in ("aborted", "noStart")
-                            if completed and moves and chessy_color:
-                                if save_longest_opponent_prefix(prefix_path, chessy_color, moves):
-                                    print("{}: saved new {} prefix in {} ({} plies)".format(
+                            if moves and chessy_color and game_was_lost(state, chessy_color):
+                                if save_losing_prefix(prefix_path, chessy_color, moves):
+                                    print("{}: replaced {} prefix in {} after a loss ({} plies)".format(
                                         game_id, chessy_color, prefix_path, len(moves)), file=sys.stderr)
                             return
+                        if engine is None and chessy_color:
+                            prefix_color = selected_prefix_color(chessy_color)
+                            prefix = load_opponent_prefix(prefix_path, prefix_color)
+                            engine = UciEngine(engine_path, recording_dir, game_id, prefix)
                         moves = state.get("moves", "")
                         if engine is None or white is None or not our_turn(state, white) or moves == last_played_position:
                             continue

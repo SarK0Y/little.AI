@@ -49,11 +49,11 @@ observed draw remains evidence about the opponent and side tested, not a
 general claim about the position. The generated CNF is not automatically
 loaded by Chessy.
 
-The Lichess bot records the longest completed line in the configured
-prefix-store file (default `kaa/opponent-prefixes.json`). The file itself
-identifies the opponent; it stores separate White and Black lines and does not
-depend on Lichess exposing that opponent's ID. On a matching position, that
-line takes precedence over the shared `chessy.book`; if it has no move there,
-the shared book is tried before normal instinct and rule ranking. A longer
-completed game replaces the saved line for that color; a shorter or equal-length
-game leaves it unchanged.
+The Lichess bot uses the configured prefix-store file (default
+`kaa/opponent-prefixes.json`); the file itself identifies the opponent and
+does not depend on Lichess exposing that opponent's ID. Each file stores
+separate White and Black lines. Chessy follows the saved line for the color it
+is playing. A loss replaces that color's line with the game's moves; wins and
+draws leave the store unchanged. If that selected line has no move at a
+position, the shared `chessy.book` is tried before normal instinct and rule
+ranking.

@@ -161,11 +161,13 @@ of source control; stop the runner with Ctrl-C.
 
 The prefix-store file identifies the opponent (for example,
 `-prefix-store ./prefix/stockfish.json`); Lichess opponent IDs are not needed.
-Each file keeps separate White and Black lines, replaced only by a longer
-completed game in that color. These lines are applied only along matching
-positions; when a line does not match, the global book and then normal ranking
-remain available. The default file is `kaa/opponent-prefixes.json`; override it
-with `-prefix-store /path/file.json` or `CHESSY_PREFIX_STORE`.
+Each file keeps separate White and Black lines. Chessy uses the line for the
+color it is playing; if Chessy loses, that game's line replaces the saved line
+for that color. Wins and draws do not change the saved lines. If the selected
+line has no move at a position, the global book and then normal ranking remain
+available. The default file is
+`kaa/opponent-prefixes.json`; override it with `-prefix-store /path/file.json`
+or `CHESSY_PREFIX_STORE`.
 
 ## Measured
 - The measurements below describe the previous full-rule, brute-force-default configuration, not the new minimal bootstrap. Reproduce it with `KAA_RULES=kaa/legacy.rules CHESSY_POLICY=bf CHESSY_AP=10`.
