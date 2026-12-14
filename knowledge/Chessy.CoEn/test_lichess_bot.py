@@ -176,6 +176,37 @@ class BotArgumentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "-prefix-store requires"):
             lichess_bot.parse_bot_args(["-prefix-store"])
 
+    def test_best_move_captures_chessy_info_string_report(self):
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = iter([
+                    "info depth 8 score cp 23\n",
+                    "info string Chessy atoms=IC,attack gain=100 loss=200 net=-100 fatal_loss=300\n",
+                    "bestmove e2e4\n",
+                ])
+
+        engine = lichess_bot.UciEngine.__new__(lichess_bot.UciEngine)
+        engine.process = FakeProcess()
+        sent = []
+        engine.send = sent.append
+        self.assertEqual(engine.best_move(""), "e2e4")
+        self.assertEqual(sent, ["position startpos", "go"])
+        self.assertEqual(engine.last_report, {
+            "atoms": ["IC", "attack"], "gain": 100, "loss": 200,
+            "net": -100, "fatal_loss": 300,
+        })
+
+    def test_best_move_clears_report_when_engine_emits_none(self):
+        class FakeProcess:
+            stdout = iter(["bestmove d2d4\n"])
+
+        engine = lichess_bot.UciEngine.__new__(lichess_bot.UciEngine)
+        engine.process = FakeProcess()
+        engine.last_report = {"atoms": ["STALE"]}
+        engine.send = lambda _command: None
+        self.assertEqual(engine.best_move(""), "d2d4")
+        self.assertIsNone(engine.last_report)
+
     def test_engine_receives_flags_before_bridge_recording_argument(self):
         class FakeStdin:
             def write(self, _value):

@@ -59,7 +59,7 @@ The older full rule set is preserved in `kaa/legacy.rules` for comparison. Load 
 - Within a tier, moves are ranked by net material, then by the number of independent positive reasons (phase-aware), then position.
 
 ## Reading a decision: `./chessy why [fen]`
-Prints the whole path for one position: (1) the context and the modules it switched on, (2) the decision path: book move / STRONG move / workable set and which branch it took, with the brute-force search depth by depth, (3) the move played, (4) its atoms, numbers (material, Poc, support), forced outputs and the rules that fired (`[MODULE] antecedent -> output`), (5) the ranking table of the top moves. `explain [fen]` lists every move with its atoms and forced outputs.
+Prints the whole path for one position: (1) the context and the modules it switched on, (2) the decision path: book move / STRONG move / workable set and which branch it took, with the brute-force search depth by depth, (3) the move played, (4) its atoms, numbers (material, Poc, support), forced outputs and the rules that fired (`[MODULE] antecedent -> output`), (5) the ranking table of the top moves. `explain [fen]` lists every move with its atoms and forced outputs. During normal UCI play Chessy also emits a protocol-safe line before `bestmove`, for example `info string Chessy atoms=CHECK,DEVELOP gain=0 loss=0 net=0`. The atom list contains every observed input atom fired for the chosen move. `gain` is immediate captured/promotion material; `loss` is the opponent's best immediate material threat after the move (a one-ply estimate, not a guaranteed eventual loss); `net = gain - loss`. `fatal_loss`, when present, is the worst fatal reply found by the optional fatal checker.
 Example, back-rank check (2 workable moves): the tier ranking prefers `e1d2` (Poc 0.50, support 2), the brute force finds it loses more at depth 5 (-600 vs -500) and plays `e1e2`:
     workable set: 2 legal moves, 2 not NOGO, 2 after dropping soft-bad ones; policy bf, small = 4 -> brute force
       depth 4: e1d2:-500 e1e2:<=-500   [733 nodes]
@@ -182,8 +182,17 @@ Chessy writes each game to a separate `<game-id>.game` file in that directory
 using its raw game-log format. Recorded games are available to Chessy's memory.
 Without `-recording`, the runner sets `CHESSY_MEM=none`, so games do not modify
 local learning data; Kaa rules and instincts are still used. The runner accepts
-standard-chess challenges and plays through the UCI engine. Keep the token out
-of source control; stop the runner with Ctrl-C.
+standard-chess challenges and plays through the UCI engine. For every move,
+the bridge captures Chessy's `info string Chessy atoms=... gain=... loss=...`
+line and prints a compact report to stderr immediately after the move:
+
+    <game-id>: e2e4 (white)
+      atoms: CTRSTEP,PROTECT
+      gain: 0  loss: 100  net: -100
+
+If Chessy emits `fatal_loss`, that is printed as an additional line. Reports
+are per selected move; if no diagnostic is emitted, the bridge simply prints
+the move. Keep the token out of source control; stop the runner with Ctrl-C.
 
 The prefix-store file identifies the opponent (for example,
 `-prefix-store ./prefix/stockfish.json`); Lichess opponent IDs are not needed.

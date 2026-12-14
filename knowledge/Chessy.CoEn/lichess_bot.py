@@ -15,6 +15,7 @@ import urllib.request
 
 API = "https://lichess.org"
 MOVE_RE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
+REPORT_RE = re.compile(r"^info string Chessy atoms=(\S+) gain=(-?\d+) loss=(-?\d+) net=(-?\d+)(?: fatal_loss=(-?\d+))?\s*$")
 PREFIX_STORE_LOCK = threading.Lock()
 
 
@@ -188,6 +189,7 @@ class UciEngine:
         self.send("isready")
         self.read_until("readyok")
         self.send("ucinewgame")
+        self.last_report = None
 
     def send(self, command):
         if self.process.poll() is not None:
@@ -202,10 +204,19 @@ class UciEngine:
         raise RuntimeError("Chessy engine closed its output before " + expected)
 
     def best_move(self, moves):
+        self.last_report = None
         self.send(position_command(moves))
         self.send("go")
         for line in self.process.stdout:
             fields = line.split()
+            report_match = REPORT_RE.match(line.strip())
+            if report_match:
+                atoms, gain, loss, net, fatal_loss = report_match.groups()
+                self.last_report = {
+                    "atoms": atoms.split(",") if atoms != "none" else [],
+                    "gain": int(gain), "loss": int(loss), "net": int(net),
+                    "fatal_loss": int(fatal_loss) if fatal_loss is not None else None,
+                }
             if fields and fields[0] == "bestmove":
                 move = fields[1] if len(fields) > 1 else ""
                 if not MOVE_RE.fullmatch(move):
@@ -271,6 +282,13 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, game_
                             pass
                         last_played_position = moves
                         print("{}: {} ({})".format(game_id, move, "white" if white else "black"), file=sys.stderr)
+                        if engine.last_report is not None:
+                            report = engine.last_report
+                            print("  atoms: {}".format(", ".join(report["atoms"]) or "none"), file=sys.stderr)
+                            print("  gain: {}  loss: {}  net: {:+d}".format(
+                                report["gain"], report["loss"], report["net"]), file=sys.stderr)
+                            if report["fatal_loss"] is not None:
+                                print("  fatal_loss: {}".format(report["fatal_loss"]), file=sys.stderr)
                 print("{}: game stream closed, reconnecting".format(game_id), file=sys.stderr)
             except urllib.error.HTTPError as error:
                 if error.code in (401, 403, 404):

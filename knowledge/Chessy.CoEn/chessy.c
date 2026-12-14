@@ -1196,6 +1196,30 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     return cs[best].m;
 }
 
+/* Emit a compact, UCI-safe diagnostic for the move Chessy actually chose.
+ * gain is immediate captured/promotion material; loss is the best material
+ * the opponent can win on its next move (the existing one-ply threat metric). */
+static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *co, Move chosen) {
+    if (!chosen) return;
+    Cand cs[256]; Ctx ctx;
+    int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
+    for (int i = 0; i < n; i++) if (cs[i].m == chosen) {
+        char atoms[1024] = "";
+        size_t used = 0;
+        for (int a = 0; a < N_INPUT; a++) if (cs[i].ev.obs[a]) {
+            int wrote = snprintf(atoms + used, sizeof atoms - used, "%s%s", used ? "," : "", NAMES[a]);
+            if (wrote < 0 || (size_t)wrote >= sizeof atoms - used) break;
+            used += (size_t)wrote;
+        }
+        if (!used) snprintf(atoms, sizeof atoms, "none");
+        printf("info string Chessy atoms=%s gain=%d loss=%d net=%d", atoms,
+               cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net);
+        if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
+        printf("\n");
+        return;
+    }
+}
+
 static void print_derivation(Co *co, const Cand *c) {
     for (int a = 0; a < N_INPUT; a++) co->obs[a] = c->ev.obs[a];
     printf("  rules that fired for it (antecedent -> derived output):\n");
@@ -1242,7 +1266,7 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     Cand *c = &cs[ci];
     printf("4. why it looks like this to CoEn:\n");
     printf("  observed atoms:"); for (int a = 0; a < N_INPUT; a++) if (c->ev.obs[a]) printf(" %s", NAMES[a]);
-    printf("\n  numbers: wins %d material, can lose %d next move (net %d); Poc %.2f = %d free moves for us / %d for the opponent; AP %lld; IC area change %+d; support %d\n",
+    printf("\n  material: gain %d, loss %d (opponent's best immediate material threat), net %+d; Poc %.2f = %d free moves for us / %d for the opponent; AP %lld; IC area change %+d; support %d\n",
            c->ev.gain, c->ev.threat, c->ev.net, c->ev.poc / 1000.0, c->ev.ourmob, c->ev.oppmoves, c->ev.ap, c->ev.ic_delta, c->support);
     if (fatal_cur > 0) {
         printf("  fatal_move_checker: opponent has %d offensive replies (captures/checks), %d fatal", c->ev.offense, c->ev.nfatal);
@@ -1276,7 +1300,7 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     qsort(cs, n, sizeof *cs, cmp_desc);
     for (int i = 0; i < n; i++) {
         move_to_str(cs[i].m, ms);
-        printf("%-6s tier %2d  gain %4d threat %4d  AP %8lld  IC %+3d  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.ap, cs[i].ev.ic_delta, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
+        printf("%-6s tier %2d  gain %4d loss %4d  AP %8lld  IC %+3d  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.ap, cs[i].ev.ic_delta, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
         for (int k = 0; k < 5; k++) if (cs[i].f[k] == 1) printf(" %s", NAMES[O_STRONG + k]);
         printf("  atoms:");
         for (int a = 0; a < N_INPUT; a++) if (cs[i].ev.obs[a]) printf(" %s", NAMES[a]);
@@ -1336,7 +1360,7 @@ static void uci_loop(Co *co) {
             opponent_prefix_root_hash = pos_hash(&g.pos);
             Move m = choose(&g.pos, g.hist, g.nh, co);
             opponent_prefix_ply = -1;
-            if (m) { move_to_str(m, ms); printf("bestmove %s\n", ms); } else puts("bestmove 0000");
+            if (m) { report_chosen_move(&g.pos, g.hist, g.nh, co, m); move_to_str(m, ms); printf("bestmove %s\n", ms); } else puts("bestmove 0000");
         } else if (!strncmp(line, "quit", 4)) break;
         fflush(stdout);
     }
