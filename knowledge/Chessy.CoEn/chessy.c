@@ -15,10 +15,10 @@
 #include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_AL, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_FAIR_EXCHANGE, A_AL, A_GOOD_POTENTIAL, A_ATTACK, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "AL", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "fair_exchange", "AL", "good_potential", "attack", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, N_MOD };
 static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
 
@@ -814,9 +814,22 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
                             (atom_enabled[A_PKT] && ev->obs[A_PKT]);
     ev->obs[A_MOVE_KING] = (atom_enabled[A_NO_MOVES_LEFT] && ev->obs[A_NO_MOVES_LEFT]) ||
                            (atom_enabled[A_ALT_CASTLE] && ev->obs[A_ALT_CASTLE]);
-    /* Accepted loss: a real exchange whose net is within one pawn of even. */
-    ev->obs[A_AL] = gain > 0 && net >= -100 && net < 0;
+    /* A fair exchange captures the same class of piece that made the capture:
+       bishop and knight are interchangeable; all other classes match exactly. */
+    int fair_types = (t == victim) ||
+                     ((t == BISHOP || t == KNIGHT) && (victim == BISHOP || victim == KNIGHT));
+    ev->obs[A_FAIR_EXCHANGE] = gain > 0 && fair_types;
+    ev->obs[A_AL] = (atom_enabled[A_FAIR_EXCHANGE] && ev->obs[A_FAIR_EXCHANGE]) ||
+                    (atom_enabled[A_NO_MOVES_LEFT] && ev->obs[A_NO_MOVES_LEFT]);
+    ev->obs[A_GOOD_POTENTIAL] = count_att(&n, to, s) >= count_att(&n, to, s ^ 1);
     ev->obs[A_MATE]   = cnt == 0 && chk;
+    ev->obs[A_ATTACK] =
+        ((atom_enabled[A_GOOD_POTENTIAL] && ev->obs[A_GOOD_POTENTIAL]) ||
+         (atom_enabled[A_NO_MOVES_LEFT] && ev->obs[A_NO_MOVES_LEFT]) ||
+         (atom_enabled[A_MATE] && ev->obs[A_MATE])) &&
+        ((atom_enabled[A_AL] && ev->obs[A_AL]) ||
+         (atom_enabled[A_NO_MOVES_LEFT] && ev->obs[A_NO_MOVES_LEFT]) ||
+         (atom_enabled[A_MATE] && ev->obs[A_MATE]));
     ev->obs[A_STALE]  = cnt == 0 && !chk;
     ev->obs[A_CHECK]  = chk;
     ev->obs[A_WINS]   = net > 0;

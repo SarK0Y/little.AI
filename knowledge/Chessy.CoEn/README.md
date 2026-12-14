@@ -12,7 +12,7 @@ First CoEn application: a chess engine in C whose move choice is a context query
 | `lichess_bot.py` | streams Lichess bot events and plays standard-chess games through the UCI engine |
 
 ## How a move is chosen
-1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the memory atoms and the derived `_castle`, `No_moves_left`, `Move_king`, and `AL` atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
+1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the memory atoms and the derived `_castle`, `No_moves_left`, `Move_king`, `fair_exchange`, `AL`, `good_potential`, and `attack` atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
 2. **Seed rules** (3-CNF) derive the output atoms STRONG / GOOD / BAD / FORBID.
 3. **Context (LCM)** from phase and material switches rule modules (opening / middlegame / endgame, draw-avoid vs draw-seek, trades) and flips the polarity of TRADE when behind.
 4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Candidate ordering uses the derived outputs and the five active Kaa instincts, then the CoEn score; optional policies can further change how the workable set is selected.
@@ -22,9 +22,12 @@ First CoEn application: a chess engine in C whose move choice is a context query
 - **`_castle`** is a separate composite signal: it fires when any of `AP`, `IC`, or `PKT` fires. The original **`CASTLE`** atom remains the ordinary king-side/queen-side castling move detector.
 - **`No_moves_left`** fires when the opponent has no legal reply after the candidate move (checkmate or stalemate).
 - **`Move_king`** is the composite `No_moves_left OR _castle`.
-- **`AL` (Accepted Losses)** marks a material exchange with a positive capture gain whose estimated net is a small loss, from -1 through -100 centipawns. This treats a near-even exchange as acceptable rather than an outright material win/loss.
+- **`fair_exchange`** fires on a capture when the capturing piece and captured piece are the same class: queen-for-queen, rook-for-rook, pawn-for-pawn; bishop and knight count as interchangeable.
+- **`AL`** is now `fair_exchange OR No_moves_left` (so it also fires for mate or stalemate).
+- **`good_potential`** fires when the mover has at least as many attacking pieces as the opponent on the move's destination square, measured after the move.
+- **`attack`** is `(good_potential OR No_moves_left OR MATE) AND (AL OR No_moves_left OR MATE)`.
 
-All four are visible in `explain`/`why` output and can be masked with `--atom-off NAME` like other input atoms.
+All these atoms are visible in `explain`/`why` output and can be masked with `--atom-off NAME` like other input atoms.
 
 ## Kaa rules and active instincts
 Kaa has two distinct inputs at startup; changing one does not replace or disable the other:
