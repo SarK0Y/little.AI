@@ -856,26 +856,41 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
 static int narrow_w_g = 0, narrow_env = 0;                         /* CHESSY_NARROW: bonus per opponent reply removed */
 typedef struct { Move m; int tier, support, instinct_rank; long long key; Eval ev; int f[5]; } Cand;
 
+#define OPPONENT_PREFIX_MAX 512
 typedef struct { uint64_t h; Move m; } OpponentPrefixE;
-static OpponentPrefixE opponent_prefix_tab[64];
+static OpponentPrefixE opponent_prefix_tab[OPPONENT_PREFIX_MAX];
 static int opponent_prefix_count;
 
-static void opponent_prefix_load(void) {
+static int opponent_prefix_load(void) {
     opponent_prefix_count = 0;
     const char *prefix = getenv("CHESSY_OPPONENT_PREFIX");
-    if (!prefix || !*prefix) return;
+    if (!prefix || !*prefix) return 1;
     Pos p; pos_from_fen(&p, START_FEN);
-    char moves[4096]; snprintf(moves, sizeof moves, "%s", prefix);
+    char moves[4096];
+    if (strlen(prefix) >= sizeof moves) {
+        fprintf(stderr, "chessy: opponent prefix exceeds %zu bytes\n", sizeof moves - 1);
+        return 0;
+    }
+    memcpy(moves, prefix, strlen(prefix) + 1);
     char *save = NULL;
-    for (char *move = strtok_r(moves, " \t\r\n", &save); move && opponent_prefix_count < 512;
+    for (char *move = strtok_r(moves, " \t\r\n", &save); move;
          move = strtok_r(NULL, " \t\r\n", &save)) {
+        if (opponent_prefix_count >= OPPONENT_PREFIX_MAX) {
+            fprintf(stderr, "chessy: opponent prefix exceeds %d moves\n", OPPONENT_PREFIX_MAX);
+            return 0;
+        }
         Move m = str_to_move(&p, move);
-        if (!m) break;
+        if (!m) {
+            fprintf(stderr, "chessy: illegal move '%s' in opponent prefix at ply %d\n",
+                    move, opponent_prefix_count + 1);
+            return 0;
+        }
         opponent_prefix_tab[opponent_prefix_count].h = pos_hash(&p);
         opponent_prefix_tab[opponent_prefix_count].m = m;
         opponent_prefix_count++;
         p = make_move(&p, m);
     }
+    return 1;
 }
 
 static Move opponent_prefix_move(const Pos *p) {
@@ -1461,7 +1476,7 @@ int main(int argc, char **argv) {
     mem_load();
     if (getenv("CHESSY_BOOK_OFF")) book_on = 0;
     book_load();
-    opponent_prefix_load();
+    if (!opponent_prefix_load()) return 1;
     if (getenv("CHESSY_POLICY")) { int pi = policy_from_name(getenv("CHESSY_POLICY")); if (pi >= 0) cur_policy = pi; }
     if (getenv("CHESSY_FATAL")) fatal_env = fatal_cur = atoi(getenv("CHESSY_FATAL"));
     if (getenv("CHESSY_AP")) ap_env = ap_cur = atoi(getenv("CHESSY_AP"));
