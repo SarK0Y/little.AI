@@ -132,21 +132,69 @@ class OpponentPrefixTests(unittest.TestCase):
 
             self.assertEqual(loaded, [("game-1", first), ("game-2", second)])
 
-    def test_loss_replaces_saved_line_even_when_shorter(self):
+    def test_first_capture_ply_is_one_based(self):
+        self.assertEqual(
+            lichess_bot.first_capture_ply(["e2e4", "e7e5", "g1f3", "b8c6", "f3e5"]),
+            5,
+        )
+        self.assertIsNone(lichess_bot.first_capture_ply(["e2e4", "e7e5", "g1f3"]))
+
+    def test_first_loss_seeds_floor_half_of_first_capture_ply(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "prefixes.json")
-            original = ["e2e4", "e7e5", "g1f3"]
-            replacement = ["d2d4"]
-            self.assertTrue(lichess_bot.save_losing_prefix(path, "white", original))
-            self.assertTrue(lichess_bot.save_losing_prefix(path, "white", replacement))
-            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), replacement)
+            moves = ["e2e4", "e7e5", "g1f3", "b8c6", "f3e5", "d7d6"]
+            growth = lichess_bot.grow_losing_prefix(path, "white", moves)
+            self.assertEqual(growth["first_kill"], 5)
+            self.assertEqual(growth["prefix_len"], 2)
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), moves[:2])
+
+    def test_each_later_loss_grows_previous_prefix_by_exactly_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "prefixes.json")
+            first = ["e2e4", "e7e5", "g1f3", "b8c6", "f3e5"]
+            second = ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6"]
+            third = ["c2c4", "e7e5", "b1c3", "g8f6", "g1f3", "d7d5", "f3e5"]
+            self.assertEqual(lichess_bot.grow_losing_prefix(path, "white", first)["prefix_len"], 2)
+            self.assertEqual(lichess_bot.grow_losing_prefix(path, "white", second)["prefix_len"], 3)
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), second[:3])
+            self.assertEqual(lichess_bot.grow_losing_prefix(path, "white", third)["prefix_len"], 4)
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), third[:4])
+
+
+    def test_start_prefix_from_caps_only_the_initial_prefix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "prefixes.json")
+            first = ["e2e4", "e7e5", "g1f3", "b8c6", "f3e5", "d7d6"]
+            second = ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6"]
+            growth = lichess_bot.grow_losing_prefix(path, "white", first, 1)
+            self.assertEqual(growth["prefix_len"], 1)
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), first[:1])
+            growth = lichess_bot.grow_losing_prefix(path, "white", second, 1)
+            self.assertEqual(growth["prefix_len"], 2)
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), second[:2])
+
+    def test_start_prefix_from_does_not_extend_a_shorter_capture_seed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "prefixes.json")
+            moves = ["e2e4", "e7e5", "g1f3", "b8c6", "f3e5", "d7d6"]
+            growth = lichess_bot.grow_losing_prefix(path, "white", moves, 20)
+            self.assertEqual(growth["prefix_len"], 2)
+
+    def test_first_loss_without_capture_does_not_create_a_prefix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "prefixes.json")
+            self.assertIsNone(lichess_bot.grow_losing_prefix(
+                path, "white", ["e2e4", "e7e5", "g1f3"]
+            ))
+            self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), [])
 
 
 class BotArgumentTests(unittest.TestCase):
     def test_forwards_repeated_engine_flags_and_values_verbatim(self):
-        engine, engine_args, recording, prefix = lichess_bot.parse_bot_args([
+        engine, engine_args, recording, prefix, start_from = lichess_bot.parse_bot_args([
             "./chessy", "-recording", "./games", "-prefix-store=./prefixes.json",
             "--atom-on", "IC", "--atom-off=CASTLE", "--custom-option", "17",
+            "-start-prefix-from", "3",
         ])
         self.assertEqual(engine, "./chessy")
         self.assertEqual(engine_args, [
@@ -154,9 +202,10 @@ class BotArgumentTests(unittest.TestCase):
         ])
         self.assertEqual(recording, os.path.abspath("./games"))
         self.assertEqual(prefix, os.path.abspath("./prefixes.json"))
+        self.assertEqual(start_from, 3)
 
     def test_engine_flags_can_be_used_without_explicit_engine_path(self):
-        engine, engine_args, recording, _prefix = lichess_bot.parse_bot_args([
+        engine, engine_args, recording, _prefix, _start_from = lichess_bot.parse_bot_args([
             "--atom-off", "IC", "--custom-option", "17", "-recording=./games",
         ])
         self.assertEqual(engine, "./chessy")
@@ -164,7 +213,7 @@ class BotArgumentTests(unittest.TestCase):
         self.assertEqual(recording, os.path.abspath("./games"))
 
     def test_double_dash_forwards_remaining_arguments(self):
-        engine, engine_args, _recording, _prefix = lichess_bot.parse_bot_args([
+        engine, engine_args, _recording, _prefix, _start_from = lichess_bot.parse_bot_args([
             "./chessy", "--", "-odd-flag", "value",
         ])
         self.assertEqual(engine, "./chessy")
@@ -175,6 +224,20 @@ class BotArgumentTests(unittest.TestCase):
             lichess_bot.parse_bot_args(["-recording"])
         with self.assertRaisesRegex(ValueError, "-prefix-store requires"):
             lichess_bot.parse_bot_args(["-prefix-store"])
+
+
+    def test_start_prefix_from_accepts_equals_form(self):
+        _engine, _args, _recording, _prefix, start_from = lichess_bot.parse_bot_args([
+            "-start-prefix-from=7"
+        ])
+        self.assertEqual(start_from, 7)
+
+    def test_start_prefix_from_requires_positive_integer(self):
+        for args in (["-start-prefix-from"], ["-start-prefix-from", "0"],
+                     ["-start-prefix-from", "abc"]):
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "-start-prefix-from requires"):
+                    lichess_bot.parse_bot_args(args)
 
     def test_best_move_captures_chessy_info_string_report(self):
         class FakeProcess:

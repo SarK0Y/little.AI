@@ -172,10 +172,16 @@ preserved too:
     python3 lichess_bot.py ./chessy \
         -recording ./lichess-recordings \
         -prefix-store ./prefix/stockfish.json \
+        -start-prefix-from 3 \
         --atom-on IC --atom-off CASTLE
 
-The bridge-specific `-recording` and `-prefix-store` options can appear before
-or after engine options. If the engine path is omitted, `./chessy` is used.
+The bridge-specific `-recording`, `-prefix-store`, and `-start-prefix-from`
+options can appear before or after engine options. `-start-prefix-from N`
+sets the maximum initial prefix length to N plies; the actual seed is
+`min(N, floor(first_capture_ply / 2))`. If omitted, the existing half-capture
+rule is used without a cap. Later losses still grow the saved prefix by one
+ply each, regardless of this initial cap. The option also accepts
+`-start-prefix-from=N`. If the engine path is omitted, `./chessy` is used.
 Use `--` to explicitly mark the remaining arguments as engine arguments.
 
 Chessy writes each game to a separate `<game-id>.game` file in that directory

@@ -72,7 +72,88 @@ def game_was_lost(state, chessy_color):
     )
 
 
+def first_capture_ply(moves):
+    """Return the 1-based ply count of the first capture in a standard game."""
+    board = {}
+    for file_index, file_name in enumerate("abcdefgh"):
+        board[file_name + "2"] = "P"
+        board[file_name + "7"] = "p"
+    for rank, pieces in (("1", "RNBQKBNR"), ("8", "rnbqkbnr")):
+        for file_name, piece in zip("abcdefgh", pieces):
+            board[file_name + rank] = piece
+
+    ep_square = None
+    for ply, move in enumerate(moves, 1):
+        if not MOVE_RE.fullmatch(move):
+            continue
+        source, target = move[:2], move[2:4]
+        piece = board.get(source)
+        if piece is None:
+            continue
+        captured = board.get(target)
+        is_ep = piece.lower() == "p" and source[0] != target[0] and captured is None and target == ep_square
+        if captured is not None or is_ep:
+            return ply
+
+        board.pop(source, None)
+        if is_ep:
+            board.pop(target[0] + source[1], None)
+        # Standard castling: the rook crosses the king to its adjacent square.
+        if piece.lower() == "k" and abs(ord(target[0]) - ord(source[0])) == 2:
+            if target[0] == "g":
+                rook_from, rook_to = "h" + source[1], "f" + source[1]
+            else:
+                rook_from, rook_to = "a" + source[1], "d" + source[1]
+            rook = board.pop(rook_from, None)
+            if rook:
+                board[rook_to] = rook
+        if len(move) == 5:
+            promoted = move[4].upper() if piece.isupper() else move[4].lower()
+            board[target] = promoted
+        else:
+            board[target] = piece
+        ep_square = None
+        if piece.lower() == "p" and abs(int(target[1]) - int(source[1])) == 2:
+            ep_square = source[0] + str((int(target[1]) + int(source[1])) // 2)
+    return None
+
+
+def grow_losing_prefix(path, color, moves, start_prefix_from=None):
+    """Seed from half the first-capture ply (optionally capped), then grow by one."""
+    if color not in ("white", "black") or not moves:
+        return None
+    with PREFIX_STORE_LOCK:
+        try:
+            with open(path, encoding="utf-8") as store:
+                prefixes = json.load(store)
+        except FileNotFoundError:
+            prefixes = {}
+        previous = prefixes.get(color, [])
+        first_kill = first_capture_ply(moves)
+        if previous:
+            target_len = len(previous) + 1
+        else:
+            if first_kill is None:
+                return None
+            target_len = first_kill // 2
+            if start_prefix_from is not None:
+                target_len = min(target_len, start_prefix_from)
+        effective = moves[:target_len]
+        if not effective:
+            return None
+        prefixes[color] = effective
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        temporary = "{}.{}.tmp".format(path, threading.get_ident())
+        with open(temporary, "w", encoding="utf-8") as store:
+            json.dump(prefixes, store, indent=2, sort_keys=True)
+            store.write("\n")
+        os.replace(temporary, path)
+        return {"prefix": effective, "prefix_len": len(effective), "first_kill": first_kill,
+                "previous_len": len(previous), "start_prefix_from": start_prefix_from}
+
+
 def save_losing_prefix(path, color, moves):
+    """Store an explicit prefix verbatim (also used by tests/tools)."""
     if color not in ("white", "black") or not moves:
         return False
     with PREFIX_STORE_LOCK:
@@ -81,7 +162,7 @@ def save_losing_prefix(path, color, moves):
                 prefixes = json.load(store)
         except FileNotFoundError:
             prefixes = {}
-        prefixes[color] = moves
+        prefixes[color] = list(moves)
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         temporary = "{}.{}.tmp".format(path, threading.get_ident())
         with open(temporary, "w", encoding="utf-8") as store:
@@ -236,7 +317,7 @@ class UciEngine:
         self.close()
 
 
-def play_game(token, engine_path, engine_args, recording_dir, prefix_path, game_id, user_id):
+def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, game_id, user_id):
     backoff = 1
     last_played_position = None
     engine = None
@@ -259,9 +340,20 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, game_
                         if state.get("status") != "started":
                             moves = state.get("moves", "").split()
                             if moves and chessy_color and game_was_lost(state, chessy_color):
-                                if save_losing_prefix(prefix_path, chessy_color, moves):
-                                    print("{}: replaced {} prefix in {} after a loss ({} plies)".format(
-                                        game_id, chessy_color, prefix_path, len(moves)), file=sys.stderr)
+                                growth = grow_losing_prefix(prefix_path, chessy_color, moves, start_prefix_from)
+                                if growth is not None:
+                                    if growth["previous_len"]:
+                                        basis = "{} + 1".format(growth["previous_len"])
+                                    else:
+                                        basis = "floor({} / 2)".format(growth["first_kill"])
+                                        if start_prefix_from is not None:
+                                            basis = "min({}, {})".format(basis, start_prefix_from)
+                                    print("{}: grew {} prefix in {} to {} plies ({})".format(
+                                        game_id, chessy_color, prefix_path, growth["prefix_len"], basis),
+                                        file=sys.stderr)
+                                else:
+                                    print("{}: {} loss left prefix unchanged (no initial capture/prefix)".format(
+                                        game_id, chessy_color), file=sys.stderr)
                             return
                         if engine is None and chessy_color:
                             # play_game owns one engine per game; read the store here,
@@ -304,7 +396,7 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, game_
             engine.close()
 
 
-def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=None):
+def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=None, start_prefix_from=None):
     prefix_path = prefix_path or prefix_store_path()
     with api_request(token, "/api/account") as response:
         user_id = json.load(response)["id"].lower()
@@ -348,7 +440,7 @@ def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=No
 
                             def run_and_forget(current_game):
                                 try:
-                                    play_game(token, engine_path, engine_args or [], recording_dir, prefix_path, current_game, user_id)
+                                    play_game(token, engine_path, engine_args or [], recording_dir, prefix_path, start_prefix_from, current_game, user_id)
                                 except (OSError, RuntimeError, urllib.error.URLError, json.JSONDecodeError) as error:
                                     print("{}: {}".format(current_game, error), file=sys.stderr)
                                 finally:
@@ -375,6 +467,7 @@ def parse_bot_args(args):
     """
     recording_dir = None
     prefix_path = prefix_store_path()
+    start_prefix_from = None
     engine_path = "./chessy"
     engine_path_set = False
     engine_options_started = False
@@ -398,6 +491,24 @@ def parse_bot_args(args):
         elif arg.startswith("-prefix-store="):
             prefix_path = os.path.abspath(os.path.expanduser(arg.split("=", 1)[1]))
             i += 1
+        elif arg == "-start-prefix-from":
+            if i + 1 >= len(args):
+                raise ValueError("-start-prefix-from requires a positive ply count")
+            try:
+                start_prefix_from = int(args[i + 1])
+            except ValueError as error:
+                raise ValueError("-start-prefix-from requires a positive ply count") from error
+            if start_prefix_from < 1:
+                raise ValueError("-start-prefix-from requires a positive ply count")
+            i += 2
+        elif arg.startswith("-start-prefix-from="):
+            try:
+                start_prefix_from = int(arg.split("=", 1)[1])
+            except ValueError as error:
+                raise ValueError("-start-prefix-from requires a positive ply count") from error
+            if start_prefix_from < 1:
+                raise ValueError("-start-prefix-from requires a positive ply count")
+            i += 1
         elif arg == "--":
             engine_options_started = True
             engine_args.extend(args[i + 1:])
@@ -410,15 +521,15 @@ def parse_bot_args(args):
             engine_options_started = True
             engine_args.append(arg)
             i += 1
-    return engine_path, engine_args, recording_dir, prefix_path
+    return engine_path, engine_args, recording_dir, prefix_path, start_prefix_from
 
 
 if __name__ == "__main__":
     try:
-        engine_path, engine_args, recording_dir, prefix_path = parse_bot_args(sys.argv[1:])
+        engine_path, engine_args, recording_dir, prefix_path, start_prefix_from = parse_bot_args(sys.argv[1:])
     except ValueError as error:
         sys.exit(str(error))
     token = os.environ.get("LICHESS_TOKEN")
     if not token:
         sys.exit("Set LICHESS_TOKEN to a Lichess bot-play token.")
-    run(token, engine_path, engine_args, recording_dir, prefix_path)
+    run(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from)
