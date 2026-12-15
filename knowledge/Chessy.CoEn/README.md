@@ -15,7 +15,7 @@ First CoEn application: a chess engine in C whose move choice is a context query
 1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the memory atoms and the derived `_castle`, `No_moves_left`, `Move_king`, `fair_exchange`, `AL`, `good_potential`, and `attack` atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
 2. **Seed rules** (3-CNF) derive the output atoms STRONG / GOOD / BAD / FORBID.
 3. **Context (LCM)** from phase and material switches rule modules (opening / middlegame / endgame, draw-avoid vs draw-seek, trades) and flips the polarity of TRADE when behind.
-4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Candidate ordering uses the derived outputs and the five active Kaa instincts, then the CoEn score; optional policies can further change how the workable set is selected.
+4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Candidate ordering uses the derived outputs and the strategic and per-atom Kaa instincts, then the CoEn score; optional policies can further change how the workable set is selected.
 
 ## Additional move atoms
 
@@ -35,9 +35,14 @@ Kaa has two distinct inputs at startup; changing one does not replace or disable
 | Input | What it controls |
 |---|---|
 | `kaa/seed.rules` (default), or the file selected by `KAA_RULES` | CoEn CNF rules that derive STRONG / GOOD / BAD / FORBID / NOGO. `kaa/legacy.rules` is the older, larger rule set; select it explicitly with `KAA_RULES=kaa/legacy.rules`. |
-| `kaa/instincts/00-exact-prefix.md` through `04-ic.md` | Five conjunctions matched against each candidate's observations. These guide candidate ordering separately from CNF derivation and load regardless of `KAA_RULES`. |
+| `kaa/instincts/00-exact-prefix.md` through `04-ic.md` | Five strategic editable conjunctions. EXACT_PREFIX and PREFIX retain their direct-move behavior and top-level precedence; PKT/AP/IC keep their original ranking roles. |
+| `kaa/instincts/atoms/` | One editable conjunction per registered input atom (35 files). Loaded into the expanded `INSTINCT_FILE` table and checked after the five strategic slots; the first matching atom file wins. These guide candidate ordering separately from CNF derivation and load regardless of `KAA_RULES`. |
 
-The active instinct expressions are:
+The strategic and per-atom instinct expressions are editable in their respective files. Use any input atom listed below, joined with `/\`; prefix a name with `!` to require that atom to be false. Atom names are case-insensitive. Output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not observations and cannot be used in instinct expressions. Parameterized ply predicates are also available: `ply<N>` matches exactly ply N, `ply_more<N>` matches plies greater than N, and `ply_less<N>` matches plies less than N. Ply numbering is zero-based: the initial White-to-move position is ply 0, then Black-to-move is ply 1. For example, `ply<12> /\ attack` applies only on ply 12 when ATTACK fires, while `ply_more<20> /\ !check` applies after ply 20 when CHECK is silent. Combine predicates with `/\`; use the complementary comparison rather than prefixing a ply predicate with `!`.
+
+All 35 registered input atoms have their own editable file under `kaa/instincts/atoms/`, in addition to being usable in the five strategic files. Each per-atom file defaults to its atom name; edit its expression to add positive/negative observations or ply predicates. Their current definitions and dependencies are documented in [`kaa/05-good_potential.md`](kaa/05-good_potential.md). The five derived output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not candidate observations and remain unavailable in instinct expressions. For example: `attack /\ good_potential /\ !no_moves_left`.
+
+The default instinct expressions are:
 
 | Instinct | Condition | Meaning |
 |---|---|---|
@@ -47,9 +52,9 @@ The active instinct expressions are:
 | AP | `!pkt /\ !prefix /\ ap` | Assigns the AP rank when assault pressure is detected but PKT does not apply. |
 | IC | `!prefix /\ !pkt /\ !ap /\ ic` | Assigns the IC rank when neither risk signal applies and the candidate reduces the opponent's distinct legal destinations that are not immediately capturable without a defender. |
 
-EXACT_PREFIX is an independent atom from PREFIX: the former marks the opponent-specific saved line, while the latter marks the global opening book. The exact-prefix instinct is ranked first and plays the saved line’s move for the current ply, regardless of the opponent’s deviations, provided that move remains legal; `--atom-off EXACT_PREFIX` disables that instinct without disabling the book prefix. For non-book choices, candidate ordering prioritizes STRONG, then non-NOGO moves, then non-negative tiers. It next orders instinct ranks as PKT, AP, neutral, IC, and uses the CoEn score within each rank; IC ties prefer a larger reduction. PKT/AP observations also feed the CNF and AP score, so their rank is only one part of the resulting decision—not a simple reward for a safer move. Instincts are active ranking guidance, not learned CNF rules. `CHESSY_AP=0` disables AP/PKT detection and scoring; `--atom-off` can mask an instinct's atoms.
+EXACT_PREFIX is an independent atom from PREFIX: the former marks the opponent-specific saved line, while the latter marks the global opening book. The exact-prefix instinct is ranked first and plays the saved line’s move for the current ply, regardless of the opponent’s deviations, provided that move remains legal; `--atom-off EXACT_PREFIX` disables that instinct without disabling the book prefix. For non-book choices, candidate ordering prioritizes STRONG, then non-NOGO moves, then non-negative tiers. It next orders instinct ranks as PKT, AP, neutral, atom-specific instincts, then IC; the first matching atom file in registry order wins within the atom-specific layer. The CoEn score breaks ties within each rank; IC ties prefer a larger reduction. PKT/AP observations also feed the CNF and AP score, so their rank is only one part of the resulting decision—not a simple reward for a safer move. Instincts are active ranking guidance, not learned CNF rules. `CHESSY_AP=0` disables AP/PKT detection and scoring; `--atom-off` can mask an instinct's atoms.
 
-The prefix trial runner is separate from the live instinct loader. `--extend-prefix` extends an opponent-specific experiment, and `--crystallize` writes its recorded outcomes to a unit-CNF file; neither automatically updates the opening book, the five instinct files, or the rules loaded by Chessy.
+The prefix trial runner is separate from the live instinct loader. `--extend-prefix` extends an opponent-specific experiment, and `--crystallize` writes its recorded outcomes to a unit-CNF file; neither automatically updates the opening book, the strategic or per-atom instinct files, or the rules loaded by Chessy.
 
 ## Legacy hand-written knowledge
 The older full rule set is preserved in `kaa/legacy.rules` for comparison. Load it with `KAA_RULES=kaa/legacy.rules`; it is not the default seed.

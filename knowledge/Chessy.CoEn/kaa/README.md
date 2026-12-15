@@ -11,32 +11,40 @@ CORE -MATE STRONG
 OPENING -DEVELOP -e:HANG GOOD
 ```
 
-The four active instincts are in `instincts/`, one file per instinct. Chessy
-loads and matches these conjunctions against each legal candidate's
-observations; they guide ranking and are separate from CNF rules. These
-conditions are mutually exclusive as written and map to the following ranks:
+Chessy loads two layers of editable instincts from `instincts/`:
 
-| File | Condition | Effect |
-|---|---|---|
-| `01-prefix.md` | `prefix` | A stable move in the opening book; when present, that move is played directly. |
-| `02-pkt.md` | `!prefix /\ pkt` | Assigns the PKT rank when a friendly non-king piece is under knight threat. |
-| `03-ap.md` | `!pkt /\ !prefix /\ ap` | Assigns the AP rank when other assault pressure is detected. |
-| `04-ic.md` | `!prefix /\ !pkt /\ !ap /\ ic` | Assigns the IC rank when neither risk signal applies and the opponent's safe legal destinations are reduced. |
+- The five strategic slots (`00-exact-prefix.md` through `04-ic.md`) retain
+their original precedence and special behavior. In particular, EXACT_PREFIX
+and PREFIX can directly select their legal recorded move.
+- `instincts/atoms/` contains one file for every registered input atom. Each
+file is an independently editable conjunction and may use any input atom plus
+the parameterized ply predicates. These atom-specific instincts are checked
+when none of the five strategic slots matches. Their file order follows the
+atom registry in `chessy.c`; earlier registry entries have higher priority.
 
-For non-book choices, candidate ordering prioritizes STRONG, then non-NOGO
-moves, then non-negative tiers. It next orders instincts PKT, AP, neutral, IC;
-the CoEn score breaks ties within each rank, and IC ties prefer the larger
-reduction. PKT/AP observations also affect CNF outputs and AP scoring, so an
-instinct rank is only one part of the decision, not a standalone reward for a
-safer move. `IC` (Incremental Choking) is measured as the change in distinct
-legal opponent destinations that are not left immediately capturable without
-a defender. AP/PKT detection and scoring are enabled by default;
-`CHESSY_AP=0` disables them. `--atom-off` can mask instinct atoms.
+Each file contains one expression inside a Markdown code fence. Names are
+case-insensitive; `!atom` means the atom must be false, and `/\` joins
+conditions with AND. For example:
 
-Selecting `KAA_RULES=kaa/legacy.rules` changes the CNF rule file only; it does
-not turn these instincts off. Conversely, editing or crystallizing observations
-does not create new active instincts or automatically add rules to the loaded
-CNF.
+```text
+attack /\ good_potential /\ !no_moves_left /\ ply_more<12>
+```
+
+All 35 registered input atoms have their own default file in
+`instincts/atoms/`, initially containing that atom as its expression. Edit a
+file to add conditions, negate observations, or add ply restrictions. The
+five strategic files remain separate and may also use any input atom. The
+authoritative catalogue, including detector semantics and composite
+ dependencies, is in [`05-good_potential.md`](05-good_potential.md). The five
+derived output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not
+candidate observations and cannot be used in instinct expressions.
+
+The legacy ranking order remains PKT, AP, neutral, IC. Atom-specific instincts
+form an additional layer between neutral and IC; EXACT_PREFIX and PREFIX keep
+their original top-level precedence and direct-move behavior. Within the
+atom-specific layer, the first matching file in registry order wins. The
+normal STRONG/NOGO/tier safeguards still precede instinct rank in candidate
+comparison, and CoEn scoring still breaks ties within a rank.
 
 `seed.rules` contains only the initial survival/tactical CNF rules. It is not
 yet a learned rule set. The separate `chessy.book` supplies the `prefix`

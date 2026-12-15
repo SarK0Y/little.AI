@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <stdint.h>
+#include <limits.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #include <time.h>
@@ -25,17 +28,20 @@ static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENIN
 static int atom_enabled[N_ATOMS];
 
 enum { I_EXACT_PREFIX, I_PREFIX, I_PKT, I_AP, I_IC, N_INSTINCT };
-enum { R_PKT, R_AP, R_NEUTRAL, R_IC, R_PREFIX, R_EXACT_PREFIX };
-typedef struct { unsigned yes, no; } InstinctRule;
-static const char *INSTINCT_FILE[N_INSTINCT] = {
+enum { R_PKT, R_AP, R_NEUTRAL, R_ATOM_BASE, R_IC = R_ATOM_BASE + N_INPUT,
+       R_PREFIX, R_EXACT_PREFIX };
+typedef struct { uint64_t yes, no; int ply_eq, ply_more, ply_less; } InstinctRule;
+/* The first five entries preserve the original strategic slots. The remaining
+ * N_INPUT paths are filled from NAMES at startup, one editable file per atom. */
+static char INSTINCT_FILE[N_INSTINCT + N_INPUT][96] = {
     "kaa/instincts/00-exact-prefix.md",
     "kaa/instincts/01-prefix.md",
     "kaa/instincts/02-pkt.md",
     "kaa/instincts/03-ap.md",
     "kaa/instincts/04-ic.md"
 };
-static const char *INSTINCT_ATOM[5] = {"prefix", "pkt", "ap", "ic", "exact_prefix"};
 static InstinctRule instinct_rules[N_INSTINCT];
+static InstinctRule atom_instinct_rules[N_INPUT];
 static int instincts_loaded;
 
 static int parse_atom_flags(int *argc, char **argv) {
@@ -80,23 +86,67 @@ static int parse_atom_flags(int *argc, char **argv) {
     return 1;
 }
 
+/* Parse parameterized ply atoms: ply<N>, ply_more<N>, ply_less<N>. */
+static int parse_ply_atom(const char *token, int *kind, int *value) {
+    const char *digits;
+    if (!strncmp(token, "ply_more<", 9)) { *kind = 1; digits = token + 9; }
+    else if (!strncmp(token, "ply_less<", 9)) { *kind = 2; digits = token + 9; }
+    else if (!strncmp(token, "ply<", 4)) { *kind = 0; digits = token + 4; }
+    else return 0;
+
+    size_t n = strlen(digits);
+    if (n < 2 || digits[n - 1] != '>') return -1;
+    int v = 0;
+    for (size_t i = 0; i + 1 < n; i++) {
+        unsigned char c = (unsigned char)digits[i];
+        if (c < '0' || c > '9') return -1;
+        int d = c - '0';
+        if (v > (INT_MAX - d) / 10) return -1;
+        v = v * 10 + d;
+    }
+    *value = v;
+    return 1;
+}
+
 static int parse_instinct_expr(char *expr, InstinctRule *rule) {
-    unsigned yes = 0, no = 0;
+    uint64_t yes = 0, no = 0;
+    int ply_eq = -1, ply_more = -1, ply_less = -1;
     int expect_atom = 1, terms = 0;
     for (char *token = strtok(expr, " \t\r\n"); token; token = strtok(NULL, " \t\r\n")) {
         if (expect_atom) {
             int neg = token[0] == '!';
             const char *name = token + neg;
             int atom = -1;
-            for (int i = 0; i < 5; i++) if (!strcmp(name, INSTINCT_ATOM[i])) atom = i;
-            if (atom < 0) return 0;
-            unsigned bit = 1u << atom;
-            if (neg) {
-                if (yes & bit) return 0;
-                no |= bit;
+            /* Parameterized ply tests are positive predicates; negation is
+             * expressed by choosing the complementary comparison. */
+            int pkind = -1, pvalue = -1;
+            int is_ply = parse_ply_atom(name, &pkind, &pvalue);
+            if (neg && is_ply) return 0;
+            if (is_ply < 0) return 0;
+            if (is_ply > 0) {
+                if (pkind == 0) {
+                    if (ply_eq >= 0 && ply_eq != pvalue) return 0;
+                    ply_eq = pvalue;
+                } else if (pkind == 1) {
+                    if (pvalue > ply_more) ply_more = pvalue;
+                } else {
+                    if (ply_less < 0 || pvalue < ply_less) ply_less = pvalue;
+                }
             } else {
-                if (no & bit) return 0;
-                yes |= bit;
+                /* Every observed/input atom is legal in an instinct expression.
+                 * Compare case-insensitively so no_moves_left and No_moves_left
+                 * name the same atom; output atoms are not observations. */
+                for (int i = 0; i < N_INPUT; i++)
+                    if (!strcasecmp(name, NAMES[i])) { atom = i; break; }
+                if (atom < 0) return 0;
+                uint64_t bit = UINT64_C(1) << atom;
+                if (neg) {
+                    if (yes & bit) return 0;
+                    no |= bit;
+                } else {
+                    if (no & bit) return 0;
+                    yes |= bit;
+                }
             }
             terms++;
             expect_atom = 0;
@@ -106,60 +156,105 @@ static int parse_instinct_expr(char *expr, InstinctRule *rule) {
         }
     }
     if (!terms || expect_atom) return 0;
+    if (ply_eq >= 0 && ((ply_more >= 0 && ply_eq <= ply_more) ||
+                        (ply_less >= 0 && ply_eq >= ply_less))) return 0;
+    if (ply_more >= 0 && ply_less >= 0 && (long long)ply_more + 1 >= ply_less) return 0;
     rule->yes = yes;
     rule->no = no;
+    rule->ply_eq = ply_eq;
+    rule->ply_more = ply_more;
+    rule->ply_less = ply_less;
+    return 1;
+}
+
+static int instinct_file_load(const char *path, InstinctRule *rule) {
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "chessy: cannot read instinct '%s'\n", path);
+        return 0;
+    }
+    char line[256];
+    int found = 0, lineno = 0;
+    while (fgets(line, sizeof line, f)) {
+        lineno++;
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '\n' || *p == '\r' || *p == '#' || !strncmp(p, "```", 3)) continue;
+        if (!strchr(p, '\n') && !feof(f)) {
+            fprintf(stderr, "chessy: instinct line too long at %s:%d\n", path, lineno);
+            fclose(f);
+            return 0;
+        }
+        if (found || !parse_instinct_expr(p, rule)) {
+            fprintf(stderr, "chessy: invalid instinct expression at %s:%d\n", path, lineno);
+            fclose(f);
+            return 0;
+        }
+        found = 1;
+    }
+    if (ferror(f)) {
+        fprintf(stderr, "chessy: error reading instinct '%s'\n", path);
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    if (!found) {
+        fprintf(stderr, "chessy: empty instinct '%s'\n", path);
+        return 0;
+    }
     return 1;
 }
 
 static int instincts_load(void) {
-    for (int i = 0; i < N_INSTINCT; i++) {
-        FILE *f = fopen(INSTINCT_FILE[i], "r");
-        if (!f) {
-            fprintf(stderr, "chessy: cannot read instinct '%s'\n", INSTINCT_FILE[i]);
-            return 0;
+    for (int i = 0; i < N_INSTINCT; i++)
+        if (!instinct_file_load(INSTINCT_FILE[i], &instinct_rules[i])) return 0;
+
+    for (int i = 0; i < N_INPUT; i++) {
+        char name[64];
+        size_t n = 0;
+        for (const char *p = NAMES[i]; *p && n + 1 < sizeof name; p++) {
+            unsigned char c = (unsigned char)*p;
+            if (c == '_') name[n++] = '_';
+            else if (c >= 'A' && c <= 'Z') name[n++] = (char)(c - 'A' + 'a');
+            else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) name[n++] = (char)c;
+            else name[n++] = '-';
         }
-        char line[256];
-        int found = 0, lineno = 0;
-        while (fgets(line, sizeof line, f)) {
-            lineno++;
-            char *p = line;
-            while (*p == ' ' || *p == '\t') p++;
-            if (!*p || *p == '\n' || *p == '\r' || *p == '#' || !strncmp(p, "```", 3)) continue;
-            if (!strchr(p, '\n') && !feof(f)) {
-                fprintf(stderr, "chessy: instinct line too long at %s:%d\n", INSTINCT_FILE[i], lineno);
-                fclose(f);
-                return 0;
-            }
-            if (found || !parse_instinct_expr(p, &instinct_rules[i])) {
-                fprintf(stderr, "chessy: invalid instinct expression at %s:%d\n", INSTINCT_FILE[i], lineno);
-                fclose(f);
-                return 0;
-            }
-            found = 1;
-        }
-        if (ferror(f)) {
-            fprintf(stderr, "chessy: error reading instinct '%s'\n", INSTINCT_FILE[i]);
-            fclose(f);
-            return 0;
-        }
-        fclose(f);
-        if (!found) {
-            fprintf(stderr, "chessy: empty instinct '%s'\n", INSTINCT_FILE[i]);
-            return 0;
-        }
+        name[n] = '\0';
+        snprintf(INSTINCT_FILE[N_INSTINCT + i], sizeof INSTINCT_FILE[0],
+                 "kaa/instincts/atoms/%02d-%s.md", i, name);
+        if (!instinct_file_load(INSTINCT_FILE[N_INSTINCT + i], &atom_instinct_rules[i])) return 0;
     }
     instincts_loaded = 1;
     return 1;
 }
 
-static int instinct_matches(int instinct, const int signals[5]) {
-    if (!instincts_loaded || instinct < 0 || instinct >= N_INSTINCT) return 0;
-    for (int i = 0; i < 5; i++) {
-        unsigned bit = 1u << i;
-        if ((instinct_rules[instinct].yes & bit) && !signals[i]) return 0;
-        if ((instinct_rules[instinct].no & bit) && signals[i]) return 0;
+static int position_ply(const Pos *p) {
+    /* Absolute half-move index: initial White-to-move position is ply 0. */
+    long long ply_index = ((long long)p->full - 1) * 2 + p->side;
+    return ply_index > INT_MAX ? INT_MAX : (ply_index < 0 ? 0 : (int)ply_index);
+}
+
+static int instinct_rule_matches(const InstinctRule *r, const int observations[N_INPUT], int current_ply) {
+    if (r->ply_eq >= 0 && current_ply != r->ply_eq) return 0;
+    if (r->ply_more >= 0 && current_ply <= r->ply_more) return 0;
+    if (r->ply_less >= 0 && current_ply >= r->ply_less) return 0;
+    for (int i = 0; i < N_INPUT; i++) {
+        uint64_t bit = UINT64_C(1) << i;
+        int active = atom_enabled[i] && observations[i];
+        if ((r->yes & bit) && !active) return 0;
+        if ((r->no & bit) && active) return 0;
     }
     return 1;
+}
+
+static int instinct_matches(int instinct, const int observations[N_INPUT], int current_ply) {
+    if (!instincts_loaded || instinct < 0 || instinct >= N_INSTINCT) return 0;
+    return instinct_rule_matches(&instinct_rules[instinct], observations, current_ply);
+}
+
+static int atom_instinct_matches(int atom, const int observations[N_INPUT], int current_ply) {
+    if (!instincts_loaded || atom < 0 || atom >= N_INPUT) return 0;
+    return instinct_rule_matches(&atom_instinct_rules[atom], observations, current_ply);
 }
 
 static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
@@ -964,19 +1059,16 @@ static int cmp_desc(const void *a, const void *b) {
     return 0;
 }
 
-static int instinct_rank(const Eval *ev) {
-    int signals[5] = {
-        atom_enabled[A_PREFIX] && ev->obs[A_PREFIX],
-        atom_enabled[A_PKT] && ev->obs[A_PKT],
-        atom_enabled[A_AP] && ev->obs[A_AP],
-        atom_enabled[A_IC] && ev->obs[A_IC],
-        atom_enabled[A_EXACT_PREFIX] && ev->obs[A_EXACT_PREFIX]
-    };
-    if (instinct_matches(I_EXACT_PREFIX, signals)) return R_EXACT_PREFIX;
-    if (instinct_matches(I_PREFIX, signals)) return R_PREFIX;
-    if (instinct_matches(I_PKT, signals)) return R_PKT;
-    if (instinct_matches(I_AP, signals)) return R_AP;
-    if (instinct_matches(I_IC, signals)) return R_IC;
+static int instinct_rank(const Eval *ev, int current_ply) {
+    /* Keep the original five slots' precedence. Atom-specific instincts are
+     * a lower-priority layer, ordered by their registry/file number. */
+    if (instinct_matches(I_EXACT_PREFIX, ev->obs, current_ply)) return R_EXACT_PREFIX;
+    if (instinct_matches(I_PREFIX, ev->obs, current_ply)) return R_PREFIX;
+    if (instinct_matches(I_PKT, ev->obs, current_ply)) return R_PKT;
+    if (instinct_matches(I_AP, ev->obs, current_ply)) return R_AP;
+    if (instinct_matches(I_IC, ev->obs, current_ply)) return R_IC;
+    for (int i = 0; i < N_INPUT; i++)
+        if (atom_instinct_matches(i, ev->obs, current_ply)) return R_ATOM_BASE + (N_INPUT - 1 - i);
     return R_NEUTRAL;
 }
 
@@ -995,6 +1087,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     int nullmob = 0;
     if (narrow_w_g) { Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; nullmob = gen_legal(&q, tl); }
     int maxp = 0;
+    int current_ply = position_ply(p);
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
         detect(p, lm[i], hist, nh, base_hold, &cs[i].ev);
@@ -1008,7 +1101,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         for (int a = 0; a < N_INPUT; a++) co->obs[a] = c->ev.obs[a];
         CoCnf f; co_compile(co, &f);
         for (int k = 0; k < 5; k++) c->f[k] = co_forced(&f, O_STRONG + k);
-        c->instinct_rank = instinct_rank(&c->ev);
+        c->instinct_rank = instinct_rank(&c->ev, current_ply);
         int strong = c->f[0] == 1, good = c->f[1] == 1, bad = c->f[2] == 1, forbid = c->f[3] == 1;
         c->tier = forbid ? -3 : strong ? 3 : bad ? -1 : good ? 2 : 0;
         int support = 0;                                          /* independent reasons in favour */
@@ -1145,8 +1238,17 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     }
     if (trace && cs[best].tier == 3) printf("  path: a STRONG move exists (mate or free material): the best of them is played\n");
     else if (trace) {
-        static const char *rank_name[] = {"PKT", "AP", "neutral", "IC", "PREFIX", "EXACT_PREFIX"};
-        printf("  path: %s instinct selected\n", rank_name[cs[best].instinct_rank]);
+        const char *rank_name = "neutral";
+        if (cs[best].instinct_rank == R_PKT) rank_name = "PKT";
+        else if (cs[best].instinct_rank == R_AP) rank_name = "AP";
+        else if (cs[best].instinct_rank == R_IC) rank_name = "IC";
+        else if (cs[best].instinct_rank >= R_ATOM_BASE && cs[best].instinct_rank < R_PREFIX) {
+            int atom = N_INPUT - 1 - (cs[best].instinct_rank - R_ATOM_BASE);
+            if (atom >= 0 && atom < N_INPUT) rank_name = NAMES[atom];
+        }
+        else if (cs[best].instinct_rank == R_PREFIX) rank_name = "PREFIX";
+        else if (cs[best].instinct_rank == R_EXACT_PREFIX) rank_name = "EXACT_PREFIX";
+        printf("  path: %s instinct selected\n", rank_name);
     }
     if (cur_policy != P_BASE && cs[best].tier < 3) {                 /* STRONG (mate, free material) is always taken */
         int W0[256], n0 = 0, W[256], nw = 0;
