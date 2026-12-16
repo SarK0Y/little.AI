@@ -131,7 +131,7 @@ For an external-opponent experiment, run `python3 kaa/prefix_trial.py ./chessy "
 `./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
 
 ## Use
-Toggle CoEn atoms with repeatable CLI flags: `--atom-off AP` masks an atom and `--atom-on AP` re-enables it. Flags can appear before or after the command; atom names are case-sensitive (for example `./chessy --atom-off AP why`). All atoms are enabled by default.
+Toggle CoEn atoms with repeatable CLI flags: `--atom-off AP` masks an atom and `--atom-on AP` re-enables it. Flags can appear before or after the command; atom names are case-sensitive (for example `./chessy --atom-off AP why`). All atoms are enabled by default except `good_potential`, which is opt-in because its detector can be noisy. Use `--atom-on good_potential` to enable its detection and influence; `--atom-off good_potential` keeps it fully disabled.
 Set `KAA_RULES=path` to load a different bootstrap rule file; its format is documented in `kaa/README.md`.
 
     make test                 # perft suite + 20 games vs a random mover

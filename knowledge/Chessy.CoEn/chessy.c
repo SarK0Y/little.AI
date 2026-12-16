@@ -46,6 +46,8 @@ static int instincts_loaded;
 
 static int parse_atom_flags(int *argc, char **argv) {
     for (int i = 0; i < N_ATOMS; i++) atom_enabled[i] = 1;
+    /* good_potential is opt-in: it is relatively noisy and can be expensive. */
+    atom_enabled[A_GOOD_POTENTIAL] = 0;
     int out = 1;
     for (int i = 1; i < *argc; i++) {
         const char *arg = argv[i], *name = NULL;
@@ -966,7 +968,8 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
     ALResult al = al_exchange(p, m, s);
     ev->obs[A_AL] = al.found;
     ev->al_loss = atom_enabled[A_AL] && al.found ? al.loss : 0;
-    ev->obs[A_GOOD_POTENTIAL] = count_att(&n, to, s) >= count_att(&n, to, s ^ 1);
+    ev->obs[A_GOOD_POTENTIAL] = atom_enabled[A_GOOD_POTENTIAL] &&
+                                count_att(&n, to, s) >= count_att(&n, to, s ^ 1);
     ev->obs[A_MATE]   = cnt == 0 && chk;
     ev->obs[A_ATTACK] =
         ((atom_enabled[A_GOOD_POTENTIAL] && ev->obs[A_GOOD_POTENTIAL]) ||
@@ -1347,13 +1350,20 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
     for (int i = 0; i < n; i++) if (cs[i].m == chosen) {
         char atoms[1024] = "";
         size_t used = 0;
+        char masked[512] = "";
+        size_t masked_used = 0;
         for (int a = 0; a < N_INPUT; a++) if (cs[i].ev.obs[a]) {
-            int wrote = snprintf(atoms + used, sizeof atoms - used, "%s%s", used ? "," : "", NAMES[a]);
-            if (wrote < 0 || (size_t)wrote >= sizeof atoms - used) break;
-            used += (size_t)wrote;
+            char *dst = atom_enabled[a] ? atoms : masked;
+            size_t *dst_used = atom_enabled[a] ? &used : &masked_used;
+            size_t cap = atom_enabled[a] ? sizeof atoms : sizeof masked;
+            int wrote = snprintf(dst + *dst_used, cap - *dst_used, "%s%s",
+                                 *dst_used ? "," : "", NAMES[a]);
+            if (wrote < 0 || (size_t)wrote >= cap - *dst_used) continue;
+            *dst_used += (size_t)wrote;
         }
         if (!used) snprintf(atoms, sizeof atoms, "none");
-        printf("info string Chessy atoms=%s gain=%d loss=%d net=%d", atoms,
+        if (!masked_used) snprintf(masked, sizeof masked, "none");
+        printf("info string Chessy atoms=%s masked=%s gain=%d loss=%d net=%d", atoms, masked,
                cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net);
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         printf("\n");
@@ -1406,7 +1416,8 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     int ci = 0; for (int i = 0; i < n; i++) if (cs[i].m == m) ci = i;
     Cand *c = &cs[ci];
     printf("4. why it looks like this to CoEn:\n");
-    printf("  observed atoms:"); for (int a = 0; a < N_INPUT; a++) if (c->ev.obs[a]) printf(" %s", NAMES[a]);
+    printf("  active atoms:"); for (int a = 0; a < N_INPUT; a++) if (atom_enabled[a] && c->ev.obs[a]) printf(" %s", NAMES[a]);
+    printf("\n  masked observations:"); for (int a = 0; a < N_INPUT; a++) if (!atom_enabled[a] && c->ev.obs[a]) printf(" %s", NAMES[a]);
     printf("\n  material: gain %d, loss %d (opponent's best immediate material threat), net %+d; Poc %.2f = %d free moves for us / %d for the opponent; AP %lld; IC area change %+d; support %d\n",
            c->ev.gain, c->ev.threat, c->ev.net, c->ev.poc / 1000.0, c->ev.ourmob, c->ev.oppmoves, c->ev.ap, c->ev.ic_delta, c->support);
     if (fatal_cur > 0) {
@@ -1444,7 +1455,9 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
         printf("%-6s tier %2d  gain %4d loss %4d ALcost %4d  AP %8lld  IC %+3d  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.al_loss, cs[i].ev.ap, cs[i].ev.ic_delta, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
         for (int k = 0; k < 5; k++) if (cs[i].f[k] == 1) printf(" %s", NAMES[O_STRONG + k]);
         printf("  atoms:");
-        for (int a = 0; a < N_INPUT; a++) if (cs[i].ev.obs[a]) printf(" %s", NAMES[a]);
+        for (int a = 0; a < N_INPUT; a++) if (atom_enabled[a] && cs[i].ev.obs[a]) printf(" %s", NAMES[a]);
+        printf("  masked:");
+        for (int a = 0; a < N_INPUT; a++) if (!atom_enabled[a] && cs[i].ev.obs[a]) printf(" %s", NAMES[a]);
         printf("\n");
     }
 }

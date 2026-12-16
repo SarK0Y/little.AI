@@ -27,6 +27,8 @@ test: all
 	@printf 'position startpos moves e2e4 d7d6\ngo\n' | CHESSY_MEM=none CHESSY_BOOK=none CHESSY_OPPONENT_PREFIX='e2e4 e7e5 g1f3 b8c6' ./chessy | grep -q 'bestmove g1f3' && echo "EXACT_PREFIX ignores opponent deviation"
 	@printf 'position startpos moves e2e4 d7d6 g1f3\ngo\n' | CHESSY_MEM=none CHESSY_BOOK=none CHESSY_OPPONENT_PREFIX='e2e4 e7e5 g1f3 b8c6' ./chessy | grep -q 'bestmove b8c6' && echo "EXACT_PREFIX advances by ply"
 	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off IC bestmove)" != d2d4 && echo "IC atom mask active"
+	@! CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain | grep -q good_potential && echo "good_potential disabled by default"
+	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-on good_potential explain | grep -q good_potential && echo "good_potential opt-in re-enable works"
 	@printf "uci\nquit\n" | CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off IC -recording /tmp/chessy-flag-forward-test | grep -q uciok && echo "engine flags coexist with recording option"
 	@printf "position startpos moves e2e4 e7e5\ngo\nquit\n" | CHESSY_MEM=none CHESSY_BOOK=none ./chessy | grep -q '^info string Chessy atoms=.* gain=.* loss=.* net=' && echo "UCI chosen-move atom/gain/loss report"
 	@tmp=$$(mktemp); cp kaa/instincts/04-ic.md $$tmp; trap 'cp $$tmp kaa/instincts/04-ic.md; rm -f $$tmp' EXIT; printf 'attack /\\ good_potential /\\ !no_moves_left /\\ _castle /\\ !move_king\n' > kaa/instincts/04-ic.md; CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove >/dev/null && echo 'instinct parser accepts general input atoms'
