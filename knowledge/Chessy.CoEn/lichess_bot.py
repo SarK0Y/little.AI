@@ -15,7 +15,7 @@ import urllib.request
 
 API = "https://lichess.org"
 MOVE_RE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
-REPORT_RE = re.compile(r"^info string Chessy atoms=(\S+) gain=(-?\d+) loss=(-?\d+) net=(-?\d+)(?: fatal_loss=(-?\d+))?\s*$")
+REPORT_RE = re.compile(r"^info string Chessy atoms=(\S+)(?: masked=(\S+))? gain=(-?\d+) loss=(-?\d+) net=(-?\d+)(?: fatal_loss=(-?\d+))?\s*$")
 PREFIX_STORE_LOCK = threading.Lock()
 
 
@@ -292,9 +292,10 @@ class UciEngine:
             fields = line.split()
             report_match = REPORT_RE.match(line.strip())
             if report_match:
-                atoms, gain, loss, net, fatal_loss = report_match.groups()
+                atoms, masked, gain, loss, net, fatal_loss = report_match.groups()
                 self.last_report = {
                     "atoms": atoms.split(",") if atoms != "none" else [],
+                    "masked": masked.split(",") if masked and masked != "none" else [],
                     "gain": int(gain), "loss": int(loss), "net": int(net),
                     "fatal_loss": int(fatal_loss) if fatal_loss is not None else None,
                 }
@@ -377,6 +378,8 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start
                         if engine.last_report is not None:
                             report = engine.last_report
                             print("  atoms: {}".format(", ".join(report["atoms"]) or "none"), file=sys.stderr)
+                            if report.get("masked"):
+                                print("  masked: {}".format(", ".join(report["masked"])), file=sys.stderr)
                             print("  gain: {}  loss: {}  net: {:+d}".format(
                                 report["gain"], report["loss"], report["net"]), file=sys.stderr)
                             if report["fatal_loss"] is not None:

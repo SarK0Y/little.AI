@@ -255,8 +255,24 @@ class BotArgumentTests(unittest.TestCase):
         self.assertEqual(engine.best_move(""), "e2e4")
         self.assertEqual(sent, ["position startpos", "go"])
         self.assertEqual(engine.last_report, {
-            "atoms": ["IC", "attack"], "gain": 100, "loss": 200,
+            "atoms": ["IC", "attack"], "masked": [], "gain": 100, "loss": 200,
             "net": -100, "fatal_loss": 300,
+        })
+
+    def test_best_move_parses_masked_atom_report(self):
+        class FakeProcess:
+            stdout = iter([
+                "info string Chessy atoms=IC,attack masked=good_potential gain=0 loss=120 net=-120\n",
+                "bestmove e2e4\n",
+            ])
+
+        engine = lichess_bot.UciEngine.__new__(lichess_bot.UciEngine)
+        engine.process = FakeProcess()
+        engine.send = lambda _command: None
+        self.assertEqual(engine.best_move(""), "e2e4")
+        self.assertEqual(engine.last_report, {
+            "atoms": ["IC", "attack"], "masked": ["good_potential"],
+            "gain": 0, "loss": 120, "net": -120, "fatal_loss": None,
         })
 
     def test_best_move_clears_report_when_engine_emits_none(self):
