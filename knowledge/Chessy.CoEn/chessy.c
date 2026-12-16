@@ -26,6 +26,18 @@ enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRAD
 static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
 
 static int atom_enabled[N_ATOMS];
+static int max_depth = 6;
+static int depth_cli_set;
+
+static int parse_depth_value(const char *s, int *out) {
+    char *end = NULL;
+    long v;
+    if (!s || !*s) return 0;
+    v = strtol(s, &end, 10);
+    if (*end || v < 1 || v > 64) return 0;
+    *out = (int)v;
+    return 1;
+}
 
 enum { I_EXACT_PREFIX, I_PREFIX, I_PKT, I_AP, I_IC, N_INSTINCT };
 enum { R_PKT, R_AP, R_NEUTRAL, R_ATOM_BASE, R_IC = R_ATOM_BASE + N_INPUT,
@@ -52,7 +64,21 @@ static int parse_atom_flags(int *argc, char **argv) {
     for (int i = 1; i < *argc; i++) {
         const char *arg = argv[i], *name = NULL;
         int enabled = 0, consumed = 0;
-        if (!strcmp(arg, "--atom-on") || !strcmp(arg, "--atom-off")) {
+        if (!strcmp(arg, "--depth")) {
+            if (++i >= *argc || !parse_depth_value(argv[i], &max_depth)) {
+                fprintf(stderr, "chessy: --depth requires an integer from 1 to 64\n");
+                return 0;
+            }
+            depth_cli_set = 1;
+            continue;
+        } else if (!strncmp(arg, "--depth=", 8)) {
+            if (!parse_depth_value(arg + 8, &max_depth)) {
+                fprintf(stderr, "chessy: --depth requires an integer from 1 to 64\n");
+                return 0;
+            }
+            depth_cli_set = 1;
+            continue;
+        } else if (!strcmp(arg, "--atom-on") || !strcmp(arg, "--atom-off")) {
             enabled = !strcmp(arg, "--atom-on");
             if (++i >= *argc) {
                 fprintf(stderr, "chessy: %s requires an atom name\n", arg);
@@ -1165,8 +1191,6 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
 
 /* ---------- brute force over a narrowed set ---------- */
 static long nodes, node_limit = 6000;
-static int max_depth = 6;
-
 static int static_eval(const Pos *p) { return material(p, p->side) - material(p, p->side ^ 1); }
 static int is_capture(const Pos *p, Move m) {
     return p->sq[MTO(m)] || (PTYPE(p->sq[MFROM(m)]) == PAWN && (MFROM(m) & 7) != (MTO(m) & 7));
@@ -1718,7 +1742,10 @@ int main(int argc, char **argv) {
     arena_pol = cur_policy;
     if (getenv("CHESSY_SMALL")) small_set = atoi(getenv("CHESSY_SMALL"));
     if (getenv("CHESSY_NODES")) node_limit = atol(getenv("CHESSY_NODES"));
-    if (getenv("CHESSY_DEPTH")) max_depth = atoi(getenv("CHESSY_DEPTH"));
+    if (!depth_cli_set && getenv("CHESSY_DEPTH") && !parse_depth_value(getenv("CHESSY_DEPTH"), &max_depth)) {
+        fprintf(stderr, "chessy: CHESSY_DEPTH must be an integer from 1 to 64\n");
+        return 2;
+    }
     if (getenv("CHESSY_PFX_EPS")) pfx_eps = atoi(getenv("CHESSY_PFX_EPS"));
     if (getenv("CHESSY_PFX_MAXPLY")) pfx_maxply = atoi(getenv("CHESSY_PFX_MAXPLY"));
     Game g;
@@ -1828,7 +1855,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }

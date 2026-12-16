@@ -17,6 +17,10 @@ First CoEn application: a chess engine in C whose move choice is a context query
 3. **Context (LCM)** from phase and material switches rule modules (opening / middlegame / endgame, draw-avoid vs draw-seek, trades) and flips the polarity of TRADE when behind.
 4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Candidate ordering uses the derived outputs and the strategic and per-atom Kaa instincts, then the CoEn score; optional policies can further change how the workable set is selected.
 
+## Search depth
+
+Set the brute-force iterative-deepening limit directly on the Chessy executable with `--depth N` (valid range 1–64; default 6). Both `./chessy --depth 8 bestmove` and `./chessy --depth=8 bestmove` work; the flag may appear before or after the mode. The command-line value overrides `CHESSY_DEPTH`. This controls the existing narrowed-root alpha-beta search, not the CoEn candidate-generation stage; the node budget remains controlled by `CHESSY_NODES` (default 6000).
+
 ## Additional move atoms
 
 - **`_castle`** is a separate composite signal: it fires when any of `AP`, `IC`, or `PKT` fires. The original **`CASTLE`** atom remains the ordinary king-side/queen-side castling move detector.
@@ -75,7 +79,7 @@ Example, back-rank check (2 workable moves): the tier ranking prefers `e1d2` (Po
 ## Policy: the workable set narrows with every move
 Chess is a game of prefixes: stay on a workable line or collapse. For each position CoEn derives the **workable set** W: legal moves not marked NOGO (loses material by static exchange, or forbidden), and not soft-BAD if that leaves anything. Then:
 1. a STRONG move (mate, free material) is always taken;
-2. **W small** (at most `CHESSY_SMALL`, default 4): **brute force**: iterative-deepening alpha-beta (full width for the replies, quiescence on captures, node budget `CHESSY_NODES` default 6000, depth `CHESSY_DEPTH` default 6) over the workable moves only;
+2. **W small** (at most `CHESSY_SMALL`, default 4): **brute force**: iterative-deepening alpha-beta (full width for the replies, quiescence on captures, node budget `CHESSY_NODES` default 6000, depth `--depth N` (default 6; `CHESSY_DEPTH` is the environment fallback) over the workable moves only;
 3. **W large**: the CoEn tier ranking (tiers, net material, support, position).
 Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `base`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC, CHESSY_FATAL and CHESSY_NARROW apply to side A only there; CHESSY_B_POC=1 gives side B Poc too). AP/PKT instincts are on by default (`CHESSY_AP=0` disables their detector and score); `CHESSY_POC`, `CHESSY_FATAL`, and `CHESSY_NARROW` default to off.
 
