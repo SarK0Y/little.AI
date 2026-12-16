@@ -23,7 +23,7 @@ First CoEn application: a chess engine in C whose move choice is a context query
 - **`No_moves_left`** fires when the opponent has no legal reply after the candidate move (checkmate or stalemate).
 - **`Move_king`** is the composite `No_moves_left OR _castle`.
 - **`fair_exchange`** fires on a capture when the capturing piece and captured piece are the same class: queen-for-queen, rook-for-rook, pawn-for-pawn; bishop and knight count as interchangeable.
-- **`AL`** is now `fair_exchange OR No_moves_left` (so it also fires for mate or stalemate).
+- **`AL`** now explores every legal capture continuation on the candidate move's destination square (a one-square exchange tree, not a general/deep search). It fires only when a line contains a `fair_exchange` by the player or ends in checkmate. Stalemate does not qualify. A check by itself is not enough: an empty check, or a checking line that can only continue by leaving the target square, is rejected. Among qualifying lines, AL chooses the one with the smallest net material sacrifice; that `AL` cost is also used as a ranking penalty between candidate moves, so a lower-cost accepted exchange is preferred. Mate overrides material loss and has zero `AL` cost. `--atom-off fair_exchange` and `--atom-off MATE` disable those respective qualifying outcomes.
 - **`good_potential`** fires when the mover has at least as many attacking pieces as the opponent on the move's destination square, measured after the move.
 - **`attack`** is `(good_potential OR No_moves_left OR MATE) AND (AL OR No_moves_left OR MATE)`.
 

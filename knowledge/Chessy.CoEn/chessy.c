@@ -405,6 +405,83 @@ static int count_att(const Pos *p, int sq, int color) {
     }
     return c;
 }
+/* AL evaluates every legal capture continuation on the candidate's destination.
+ * It is deliberately a one-square exchange tree, not a general search. A line
+ * qualifies only if one of our captures is a fair exchange (same piece class,
+ * with bishop/knight interchangeable), or the line ends in checkmate. A check
+ * without one of those outcomes is never sufficient. Among qualifying lines,
+ * retain the smallest material sacrifice. */
+typedef struct { int found, loss; } ALResult;
+
+static int fair_capture_types(int attacker, int victim) {
+    return attacker == victim ||
+           ((attacker == BISHOP || attacker == KNIGHT) &&
+            (victim == BISHOP || victim == KNIGHT));
+}
+
+static int capture_value(const Pos *p, Move m) {
+    int from = MFROM(m), to = MTO(m), victim = PTYPE(p->sq[to]);
+    int attacker = PTYPE(p->sq[from]), promo = MPROMO(m);
+    if (attacker == PAWN && !p->sq[to] && (from & 7) != (to & 7))
+        victim = PAWN; /* en passant */
+    return VAL[victim] + (promo ? VAL[promo] - VAL[PAWN] : 0);
+}
+
+static void al_exchange_walk(const Pos *p, int target, int root_side,
+                             int material_delta, int fair_seen, ALResult *best) {
+    Move moves[256];
+    int n = gen_legal(p, moves), captures = 0;
+    for (int i = 0; i < n; i++) {
+        Move m = moves[i];
+        int from = MFROM(m), to = MTO(m);
+        if (to != target || !p->sq[to] || PCOL(p->sq[to]) == p->side)
+            continue;
+        captures++;
+        int attacker = PTYPE(p->sq[from]);
+        int victim = PTYPE(p->sq[to]);
+        int fair = atom_enabled[A_FAIR_EXCHANGE] && p->side == root_side &&
+                   fair_capture_types(attacker, victim);
+        int delta = material_delta + (p->side == root_side ? 1 : -1) * capture_value(p, m);
+        Pos next = make_move(p, m);
+        Move replies[256];
+        int nr = gen_legal(&next, replies);
+        int mate = atom_enabled[A_MATE] && nr == 0 && in_check(&next, next.side);
+        if (mate) {
+            /* Mate overrides any material loss on this exchange line. */
+            best->found = 1;
+            best->loss = 0;
+            continue;
+        }
+        al_exchange_walk(&next, target, root_side, delta, fair_seen || fair, best);
+    }
+    if (!captures && fair_seen) {
+        int loss = material_delta < 0 ? -material_delta : 0;
+        if (!best->found || loss < best->loss) {
+            best->found = 1;
+            best->loss = loss;
+        }
+    }
+}
+
+static ALResult al_exchange(const Pos *before, Move candidate, int root_side) {
+    ALResult result = {0, INT_MAX};
+    int target = MTO(candidate);
+    Pos after = make_move(before, candidate);
+    int initial_delta = capture_value(before, candidate);
+    int attacker = PTYPE(before->sq[MFROM(candidate)]);
+    int victim = PTYPE(before->sq[target]);
+    int fair = victim && fair_capture_types(attacker, victim);
+    Move replies[256];
+    int nr = gen_legal(&after, replies);
+    if (atom_enabled[A_MATE] && nr == 0 && in_check(&after, after.side)) {
+        result.found = 1; /* the candidate itself is mate */
+        result.loss = 0;
+        return result;
+    }
+    al_exchange_walk(&after, target, root_side, initial_delta, fair, &result);
+    return result;
+}
+
 static int support_bucket(const Pos *after, int to, int mover) {
     int net = count_att(after, to, mover) - count_att(after, to, mover ^ 1);
     return net <= -1 ? 0 : net == 0 ? 1 : net == 1 ? 2 : 3;
@@ -765,7 +842,7 @@ static long long assault_potential(const Pos *p, int us, int *pkt) {
 }
 
 /* ---------- detectors ---------- */
-typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense, ic_delta; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
+typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense, ic_delta, al_loss; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
 
 static int cheb(int sq, int tr, int tf) { int dr = abs((sq >> 3) - tr), df = abs((sq & 7) - tf); return dr > df ? dr : df; }
 static int center_dist(int sq) {
@@ -931,8 +1008,9 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
     int fair_types = (t == victim) ||
                      ((t == BISHOP || t == KNIGHT) && (victim == BISHOP || victim == KNIGHT));
     ev->obs[A_FAIR_EXCHANGE] = gain > 0 && fair_types;
-    ev->obs[A_AL] = (atom_enabled[A_FAIR_EXCHANGE] && ev->obs[A_FAIR_EXCHANGE]) ||
-                    (atom_enabled[A_NO_MOVES_LEFT] && ev->obs[A_NO_MOVES_LEFT]);
+    ALResult al = al_exchange(p, m, s);
+    ev->obs[A_AL] = al.found;
+    ev->al_loss = atom_enabled[A_AL] && al.found ? al.loss : 0;
     ev->obs[A_GOOD_POTENTIAL] = count_att(&n, to, s) >= count_att(&n, to, s ^ 1);
     ev->obs[A_MATE]   = cnt == 0 && chk;
     ev->obs[A_ATTACK] =
@@ -1112,6 +1190,9 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
             if (PRO[k].phases & (1 << ctx->phase)) support += c->ev.obs[PRO[k].atom];
         c->support = support;
         c->key = (long long)c->tier * 100000000LL + (long long)c->ev.net * 1000LL;
+        /* AL's prime rule: among accepted exchange lines, prefer the least
+         * material sacrifice. Mate lines have al_loss=0 by definition. */
+        c->key -= (long long)c->ev.al_loss * 1000LL;
         c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
         if (atom_enabled[A_AP] || (atom_enabled[A_PKT] && c->ev.obs[A_PKT]))
             c->key -= c->ev.ap * ap_cur / 10;
@@ -1402,7 +1483,7 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     qsort(cs, n, sizeof *cs, cmp_desc);
     for (int i = 0; i < n; i++) {
         move_to_str(cs[i].m, ms);
-        printf("%-6s tier %2d  gain %4d loss %4d  AP %8lld  IC %+3d  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.ap, cs[i].ev.ic_delta, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
+        printf("%-6s tier %2d  gain %4d loss %4d ALcost %4d  AP %8lld  IC %+3d  poc %.2f  mem %d/%d%%  forced:", ms, cs[i].tier, cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.al_loss, cs[i].ev.ap, cs[i].ev.ic_delta, cs[i].ev.poc / 1000.0, cs[i].ev.memn, cs[i].ev.mempct);
         for (int k = 0; k < 5; k++) if (cs[i].f[k] == 1) printf(" %s", NAMES[O_STRONG + k]);
         printf("  atoms:");
         for (int a = 0; a < N_INPUT; a++) if (cs[i].ev.obs[a]) printf(" %s", NAMES[a]);
