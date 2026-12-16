@@ -24,6 +24,40 @@ static int matches(const char *expr, int ply) {
 int main(void) {
     for (int i = 0; i < N_ATOMS; i++) atom_enabled[i] = 1;
 
+    /* Queen atoms are candidate-move observations, separated by mover color. */
+    {
+        Pos p;
+        Move moves[256], queen_move = 0;
+        Eval ev = {0};
+        int n;
+        ap_cur = fatal_cur = 0;
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1"));
+        n = gen_legal(&p, moves);
+        for (int i = 0; i < n; i++)
+            if (PTYPE(p.sq[MFROM(moves[i])]) == QUEEN) { queen_move = moves[i]; break; }
+        assert(queen_move);
+        detect(&p, queen_move, NULL, 0, -1, &ev);
+        assert(ev.obs[A_QUEEN_W] && !ev.obs[A_QUEEN_B]);
+
+        memset(&ev, 0, sizeof ev);
+        queen_move = 0;
+        assert(pos_from_fen(&p, "4k3/4q3/8/8/8/8/8/4K3 b - - 0 1"));
+        n = gen_legal(&p, moves);
+        for (int i = 0; i < n; i++)
+            if (PTYPE(p.sq[MFROM(moves[i])]) == QUEEN) { queen_move = moves[i]; break; }
+        assert(queen_move);
+        detect(&p, queen_move, NULL, 0, -1, &ev);
+        assert(ev.obs[A_QUEEN_B] && !ev.obs[A_QUEEN_W]);
+
+        memset(&ev, 0, sizeof ev);
+        /* A non-queen move must leave both observations silent. */
+        assert(pos_from_fen(&p, START_FEN));
+        n = gen_legal(&p, moves);
+        assert(n > 0);
+        detect(&p, moves[0], NULL, 0, -1, &ev);
+        assert(!ev.obs[A_QUEEN_W] && !ev.obs[A_QUEEN_B]);
+    }
+
     /* Every registered input observation must be editable in every instinct.
      * Output atoms are intentionally excluded from the input registry. */
     for (int i = 0; i < N_INPUT; i++) {
@@ -67,12 +101,23 @@ int main(void) {
     /* Startup now loads both the five legacy priority slots and one
      * independently editable rule for every registered input atom. */
     assert(instincts_load());
+    {
+        int obs[N_INPUT] = {0};
+        obs[A_QUEEN_W] = 1;
+        assert(!atom_instinct_matches(A_QUEEN_W, obs, 0));
+        obs[A_QUEEN_W] = 0; obs[A_QUEEN_B] = 1;
+        assert(!atom_instinct_matches(A_QUEEN_B, obs, 0));
+    }
     for (int i = 0; i < N_INPUT; i++) {
         int obs[N_INPUT] = {0};
         obs[i] = 1;
-        assert(atom_instinct_matches(i, obs, 0));
-        obs[i] = 0;
-        assert(!atom_instinct_matches(i, obs, 0));
+        if (i == A_QUEEN_W || i == A_QUEEN_B) {
+            assert(!atom_instinct_matches(i, obs, 0)); /* intentionally dormant */
+        } else {
+            assert(atom_instinct_matches(i, obs, 0));
+            obs[i] = 0;
+            assert(!atom_instinct_matches(i, obs, 0));
+        }
     }
     assert(instinct_rank(&(Eval){.obs = { [A_ATTACK] = 1 }}, 0) ==
            R_ATOM_BASE + (N_INPUT - 1 - A_ATTACK));

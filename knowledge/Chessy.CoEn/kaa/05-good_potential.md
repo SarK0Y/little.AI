@@ -38,6 +38,8 @@ this reference and its tests together.
 | `PUSH` | A non-capturing pawn move. |
 | `REPEAT` | The resulting position hash already occurs in the supplied game history. |
 | `CTRSTEP` | A knight, bishop, rook, or queen moves to a square with a lower precomputed centre-step distance. |
+| `queen_w` | The candidate move is made by White's queen. |
+| `queen_b` | The candidate move is made by Black's queen. |
 | `PROTECT` | The number of friendly protected pieces increases after the move. |
 | `LOOSE` | The number of friendly loose pieces increases after the move. |
 

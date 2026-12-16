@@ -3,7 +3,7 @@
  * Variables: v(atom) = 2*atom+1, e(atom) = 2*atom+2. */
 #ifndef COEN_H
 #define COEN_H
-#define CO_MAXATOM 40
+#define CO_MAXATOM 42
 #define CO_MAXRULE 64
 #define CO_MAXMOD  14
 #define CO_MAXCL   400

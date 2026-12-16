@@ -30,7 +30,7 @@ conditions with AND. For example:
 attack /\ good_potential /\ !no_moves_left /\ ply_more<12>
 ```
 
-All 35 registered input atoms have their own default file in
+All 37 registered input atoms have their own default file in
 `instincts/atoms/`, initially containing that atom as its expression. Edit a
 file to add conditions, negate observations, or add ply restrictions. The
 five strategic files remain separate and may also use any input atom. The
@@ -38,6 +38,8 @@ authoritative catalogue, including detector semantics and composite
  dependencies, is in [`05-good_potential.md`](05-good_potential.md). The five
 derived output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not
 candidate observations and cannot be used in instinct expressions.
+
+The `queen_w` and `queen_b` atom files are dormant by default (`queen_w /\ ply_less<0>` and `queen_b /\ ply_less<0>`), so adding the observations does not automatically promote queen moves. Use these atoms in any instinct expression, or edit their own files to define a deliberate color-specific queen policy.
 
 The legacy ranking order remains PKT, AP, neutral, IC. Atom-specific instincts
 form an additional layer between neutral and IC; EXACT_PREFIX and PREFIX keep
