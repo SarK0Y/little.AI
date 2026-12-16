@@ -65,3 +65,20 @@ is playing. A loss replaces that color's line with the game's moves; wins and
 draws leave the store unchanged. If that selected line has no move at a
 position, the shared `chessy.book` is tried before normal instinct and rule
 ranking.
+
+## Assault Potential and choke points
+
+AP is a geometric choke-point balance. Positive AP is a liability for the
+side being evaluated: count that side's blocked routes, then subtract the
+opponent's blocked routes. Chessy therefore prefers moves that create more
+choke points for the opponent and fewer for itself.
+
+- Fast choke points cover bishops, knights, rooks and queens. Their geometric
+  reach is computed without occupancy restrictions; occupancy-aware reach is
+  computed separately. Missing squares behind blockers are choke points.
+  Counts are per piece, so independent blocked routes are retained.
+- Slow choke points cover king-and-pawn movement. They are counted only when
+  the board contains exactly the two kings and pawns; they are zero in the
+  opening and middlegame.
+- Geometry uses 64-bit square bitmaps and population counts rather than
+  searching move trees.

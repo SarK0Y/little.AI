@@ -13,6 +13,8 @@ perft: chess.c perft_main.c chess.h
 test: all
 	$(CC) $(CFLAGS) -o test_instinct_ply chess.c coen.c test_instinct_ply.c
 	./test_instinct_ply
+	$(CC) $(CFLAGS) -o test_assault chess.c test_assault.c
+	./test_assault
 	python3 -m unittest -v test_lichess_bot.py
 	@test "$$(./perft 4)" = 197281 && echo "perft startpos d4 ok"
 	@test "$$(./perft 3 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1')" = 97862 && echo "perft kiwipete d3 ok"
@@ -34,7 +36,7 @@ test: all
 	CHESSY_MEM=none CHESSY_BOOK=none ./chessy vsrandom 20
 
 clean:
-	rm -f chessy perft test_instinct_ply
+	rm -f chessy perft test_instinct_ply test_assault
 
 FORCE:
 .PHONY: all test clean FORCE

@@ -27,6 +27,9 @@ typedef struct {
 int      pos_from_fen(Pos *p, const char *fen);
 void     pos_to_fen(const Pos *p, char *out);
 int      attacked(const Pos *p, int sq, int by);
+int      fast_choke_points(const Pos *p, int color);
+int      slow_choke_points(const Pos *p, int color);
+int      is_king_pawn_endgame(const Pos *p);
 int      in_check(const Pos *p, int color);
 int      gen_legal(const Pos *p, Move *out);       /* returns count */
 Pos      make_move(const Pos *p, Move m);

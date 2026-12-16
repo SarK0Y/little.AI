@@ -768,77 +768,32 @@ static void cohesion(const Pos *p, int color, int *loose, int *prot) {
     }
 }
 
-/* ---------- Assault Potential: weighted enemy attack vectors against our pieces ----------
- * The king square has weight 80 per attacking vector. Other occupied squares have
- * weight 80/D, where D is Chebyshev distance to our king (minimum 1).
- * Sliding vectors count only when the path is clear; each attacking piece contributes once. */
-static int attack_vectors_to(const Pos *p, int target, int by) {
-    int tr = target >> 3, tf = target & 7, count = 0;
-    for (int from = 0; from < 64; from++) {
-        int pc = p->sq[from];
-        if (!pc || PCOL(pc) != by) continue;
-        int t = PTYPE(pc), dr = tr - (from >> 3), df = tf - (from & 7);
-        int adr = abs(dr), adf = abs(df), hit = 0;
-        if (t == PAWN) hit = (dr == (by == WHITE ? 1 : -1) && adf == 1);
-        else if (t == KNIGHT) hit = (adr == 1 && adf == 2) || (adr == 2 && adf == 1);
-        else if (t == KING) hit = adr <= 1 && adf <= 1 && (adr + adf);
-        else {
-            int diagonal = adr == adf && adr > 0;
-            int straight = ((dr == 0) != (df == 0));
-            int shape = t == QUEEN ? (diagonal || straight) :
-                        t == BISHOP ? diagonal : t == ROOK ? straight : 0;
-            if (shape) {
-                int sr = (dr > 0) - (dr < 0), sf = (df > 0) - (df < 0);
-                int r = (from >> 3) + sr, f = (from & 7) + sf;
-                hit = 1;
-                while (r != tr || f != tf) {
-                    if (p->sq[r * 8 + f]) { hit = 0; break; }
-                    r += sr; f += sf;
-                }
-            }
-        }
-        if (hit) count++;
-    }
-    return count;
-}
+/* ---------- Assault Potential: geometric choke-point balance ----------
+ * Positive AP is a liability for the player being evaluated: own routes blocked
+ * minus the opponent's blocked routes.  Slow king/pawn pressure is counted only
+ * in pure king-and-pawn endings; it is intentionally absent in opening/middlegame. */
 static int knight_attacks_to(const Pos *p, int target, int by) {
-    int tr = target >> 3, tf = target & 7, count = 0;
-    for (int from = 0; from < 64; from++) {
-        int pc = p->sq[from];
-        if (!pc || PCOL(pc) != by || PTYPE(pc) != KNIGHT) continue;
-        int dr = abs(tr - (from >> 3)), df = abs(tf - (from & 7));
-        if ((dr == 1 && df == 2) || (dr == 2 && df == 1)) count++;
+    int tr=target>>3, tf=target&7, count=0;
+    for(int from=0;from<64;from++) {
+        int pc=p->sq[from]; if(!pc || PCOL(pc)!=by || PTYPE(pc)!=KNIGHT) continue;
+        int dr=abs(tr-(from>>3)), df=abs(tf-(from&7));
+        if((dr==1&&df==2)||(dr==2&&df==1)) count++;
     }
     return count;
 }
 static long long assault_potential(const Pos *p, int us, int *pkt) {
-    int king = -1;
-    long long ap = 0;
     *pkt = 0;
-    for (int sq = 0; sq < 64; sq++)
-        if (p->sq[sq] == (KING | (us << 3))) { king = sq; break; }
-    if (king < 0) return 0;
-    if (in_check(p, us)) return 0;                              /* direct threat to the king suppresses PKT/AP */
-    for (int sq = 0; sq < 64; sq++) {
-        int pc = p->sq[sq];
-        if (!pc || PCOL(pc) != us) continue;
-        int n = attack_vectors_to(p, sq, us ^ 1);
-        if (!n) continue;
-        if (sq == king) ap += (long long)n * 80;
-        else {
-            int dr = abs((sq >> 3) - (king >> 3));
-            int df = abs((sq & 7) - (king & 7));
-            int d = dr > df ? dr : df;
-            if (d < 1) d = 1;
-            long long contribution = (long long)n * 80 / d;
-            if (atom_enabled[A_PKT] && knight_attacks_to(p, sq, us ^ 1)) {
-                *pkt = 1;
-                contribution *= 80000000LL;
-            }
-            ap += contribution;
-        }
+    int own = fast_choke_points(p, us);
+    int opp = fast_choke_points(p, us ^ 1);
+    for (int sq=0;sq<64;sq++) {
+        int pc=p->sq[sq];
+        if(pc && PCOL(pc)==us && PTYPE(pc)!=KING && knight_attacks_to(p,sq,us^1)) { *pkt=1; break; }
     }
-    return ap;
+    if (is_king_pawn_endgame(p)) {
+        own += slow_choke_points(p, us);
+        opp += slow_choke_points(p, us ^ 1);
+    }
+    return (long long)own - opp;
 }
 
 /* ---------- detectors ---------- */

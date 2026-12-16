@@ -40,6 +40,83 @@ int attacked(const Pos *p, int sq, int by) {
     return 0;
 }
 
+
+/* Geometric choke-point accounting.  A fast piece's geometric mask ignores
+ * occupancy; its actual mask stops at the first occupied square.  The missing
+ * squares are routes suppressed by blockers.  Counts are per-piece (not a union),
+ * so two independent blocked lines remain two choke points. */
+static uint64_t sqbit(int sq) { return UINT64_C(1) << sq; }
+static int pop64(uint64_t x) { return __builtin_popcountll(x); }
+
+static void fast_masks(const Pos *p, int from, uint64_t *geometric, uint64_t *actual) {
+    int pc = p->sq[from], t = PTYPE(pc), r = from >> 3, f = from & 7;
+    uint64_t g = 0, a = 0;
+    if (t == KNIGHT) {
+        static const int dr[8]={2,2,-2,-2,1,1,-1,-1}, df[8]={1,-1,1,-1,2,-2,2,-2};
+        for (int i=0;i<8;i++) { int rr=r+dr[i], ff=f+df[i]; if(rr>=0&&rr<8&&ff>=0&&ff<8) g|=sqbit(rr*8+ff); }
+        a = g;
+    } else if (t == BISHOP || t == ROOK || t == QUEEN) {
+        static const int dr[8]={1,1,-1,-1,1,-1,0,0}, df[8]={1,-1,1,-1,0,0,1,-1};
+        for (int d=0;d<8;d++) {
+            if ((d<4 && t==ROOK) || (d>=4 && t==BISHOP)) continue;
+            int rr=r+dr[d], ff=f+df[d], blocked=0;
+            while(rr>=0&&rr<8&&ff>=0&&ff<8) {
+                int sq=rr*8+ff; g|=sqbit(sq);
+                if (!blocked) { a|=sqbit(sq); if(p->sq[sq]) blocked=1; }
+                rr+=dr[d]; ff+=df[d];
+            }
+        }
+    }
+    *geometric=g; *actual=a;
+}
+
+int fast_choke_points(const Pos *p, int color) {
+    int total=0;
+    for(int sq=0;sq<64;sq++) {
+        int pc=p->sq[sq], t=PTYPE(pc);
+        if(!pc || PCOL(pc)!=color || t<KNIGHT || t>QUEEN) continue;
+        uint64_t g,a; fast_masks(p,sq,&g,&a);
+        total += pop64(g & ~a);
+    }
+    return total;
+}
+
+int is_king_pawn_endgame(const Pos *p) {
+    int kings=0;
+    for(int sq=0;sq<64;sq++) if(p->sq[sq]) {
+        int t=PTYPE(p->sq[sq]);
+        if(t==KING) kings++;
+        else if(t!=PAWN) return 0;
+    }
+    return kings==2;
+}
+
+/* Slow geometry is deliberately dormant until only kings and pawns remain.
+ * Pawn forward routes and king-neighbour routes blocked by occupied squares
+ * are counted; pawn diagonals are attack vectors, not movement choke points. */
+int slow_choke_points(const Pos *p, int color) {
+    if(!is_king_pawn_endgame(p)) return 0;
+    int total=0, dir=color==WHITE?1:-1;
+    for(int sq=0;sq<64;sq++) {
+        int pc=p->sq[sq]; if(!pc || PCOL(pc)!=color) continue;
+        int t=PTYPE(pc), r=sq>>3, f=sq&7;
+        if(t==PAWN) {
+            int rr=r+dir;
+            if(rr>=0&&rr<8) {
+                int one=rr*8+f;
+                if(p->sq[one]) total++;
+                else if((color==WHITE?r==1:r==6) && p->sq[(r+2*dir)*8+f]) total++;
+            }
+        } else if(t==KING) {
+            for(int dr=-1;dr<=1;dr++) for(int df=-1;df<=1;df++) if(dr||df) {
+                int rr=r+dr, ff=f+df;
+                if(rr>=0&&rr<8&&ff>=0&&ff<8 && p->sq[rr*8+ff] && PCOL(p->sq[rr*8+ff])==color) total++;
+            }
+        }
+    }
+    return total;
+}
+
 int in_check(const Pos *p, int color) {
     for (int s = 0; s < 64; s++)
         if (p->sq[s] == (KING | (color << 3))) return attacked(p, s, color ^ 1);
