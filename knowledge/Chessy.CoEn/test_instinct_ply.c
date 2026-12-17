@@ -21,6 +21,14 @@ static int matches(const char *expr, int ply) {
     return instinct_matches(I_IC, obs, ply);
 }
 
+static Move find_move(const Pos *p, int from, int to) {
+    Move moves[256];
+    int n = gen_legal(p, moves);
+    for (int i = 0; i < n; i++)
+        if (MFROM(moves[i]) == from && MTO(moves[i]) == to) return moves[i];
+    return 0;
+}
+
 int main(void) {
     for (int i = 0; i < N_ATOMS; i++) atom_enabled[i] = 1;
 
@@ -149,6 +157,90 @@ int main(void) {
         assert(instinct_matches(I_IC, (int[N_INPUT]){0}, 6));
         assert(!instinct_matches(I_IC, (int[N_INPUT]){0}, 5));
         assert(!instinct_matches(I_IC, (int[N_INPUT]){0}, 7));
+    }
+
+    /* AL heavy-piece urgency covers all four heavy classes (Q/R/B/N) at the
+     * earliest ply; a pawn-only fair exchange never becomes urgent. */
+    {
+        Pos p; ALResult r;
+        /* knight-for-knight fair exchange taken on the candidate move */
+        assert(pos_from_fen(&p, "4k3/5p2/4n3/8/3N4/8/8/4K3 w - - 0 1"));
+        r = al_exchange(&p, find_move(&p, 27, 44), WHITE);          /* Nd4xe6 */
+        assert(r.found && r.loss == 0 && r.heavy_ply == 0);
+        /* bishop-for-knight interchange is fair but keeps its 10 material
+         * cost (330 vs 320); the urgency applies, the loss penalty remains */
+        assert(pos_from_fen(&p, "4k3/5p2/4n3/8/2B5/8/8/4K3 w - - 0 1"));
+        r = al_exchange(&p, find_move(&p, 26, 44), WHITE);          /* Bc4xe6 */
+        assert(r.found && r.loss == 10 && r.heavy_ply == 0);
+        /* rook-for-rook keeps its urgent ply 0 */
+        assert(pos_from_fen(&p, "4k3/5p2/4r3/8/8/8/8/4R1K1 w - - 0 1"));
+        r = al_exchange(&p, find_move(&p, 4, 44), WHITE);           /* Re1xe6 */
+        assert(r.found && r.heavy_ply == 0);
+        /* a fair pawn exchange captures no heavy piece */
+        assert(pos_from_fen(&p, "4k3/3p4/8/4p3/3P4/8/8/4K3 w - - 0 1"));
+        r = al_exchange(&p, find_move(&p, 27, 36), WHITE);           /* d4xe5 */
+        assert(r.found && r.loss == 0 && r.heavy_ply == INT_MAX);
+    }
+
+    /* Pawn blockade: landing on the push square of an enemy pawn that was
+     * still free to advance. */
+    {
+        Pos p; Move m; Eval ev;
+        /* White Nf2-e4 stops the black e5 pawn; Nf2-h3 does not */
+        assert(pos_from_fen(&p, "4k3/8/8/4p3/8/8/5N2/4K3 w - - 0 1"));
+        m = find_move(&p, 13, 28); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.obs[A_BLOCKADE]);
+        m = find_move(&p, 13, 23); assert(m);                        /* Nf2-h3 */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_BLOCKADE]);
+        /* Black Ng6-e5 stops the white e4 pawn */
+        assert(pos_from_fen(&p, "4k3/8/6n1/8/4P3/8/8/4K3 b - - 0 1"));
+        m = find_move(&p, 46, 36); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.obs[A_BLOCKADE]);
+        /* the L1 mask switches the detector off */
+        atom_enabled[A_BLOCKADE] = 0;
+        assert(pos_from_fen(&p, "4k3/8/8/4p3/8/8/5N2/4K3 w - - 0 1"));
+        m = find_move(&p, 13, 28); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_BLOCKADE]);
+        atom_enabled[A_BLOCKADE] = 1;
+    }
+
+    /* Friendly-piece clearance: pawn moves that open lines for our sliders. */
+    {
+        Pos p; Move m; Eval ev;
+        /* 1.e4 opens lines for the queen and the f1 bishop */
+        assert(pos_from_fen(&p, START_FEN));
+        m = find_move(&p, 12, 28); assert(m);                        /* e2-e4 */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.obs[A_CLEARANCE] && ev.clr_delta > 0);
+        /* a pawn with no slider behind it opens nothing */
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"));
+        m = find_move(&p, 12, 28); assert(m);                        /* e2-e4 */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_CLEARANCE] && ev.clr_delta == 0);
+        /* a knight move in front of a rook is not a clearance move */
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/8/3N4/3R4 w - - 0 1"));
+        m = find_move(&p, 11, 21); assert(m);                        /* Nd2-f3 */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_CLEARANCE] && ev.clr_delta == 0);
+        /* the L1 mask switches the detector off */
+        atom_enabled[A_CLEARANCE] = 0;
+        assert(pos_from_fen(&p, START_FEN));
+        m = find_move(&p, 12, 28); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_CLEARANCE]);
+        atom_enabled[A_CLEARANCE] = 1;
     }
 
     puts("Kaa instinct atom and ply tests passed");

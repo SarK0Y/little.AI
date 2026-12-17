@@ -42,6 +42,11 @@ test: all
 	@tmp=$$(mktemp); cp kaa/instincts/04-ic.md $$tmp; trap 'cp $$tmp kaa/instincts/04-ic.md; rm -f $$tmp' EXIT; printf 'attack /\\ good_potential /\\ !no_moves_left /\\ _castle /\\ !move_king\n' > kaa/instincts/04-ic.md; CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove >/dev/null && echo 'instinct parser accepts general input atoms'
 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain '4k3/8/8/5p2/4n3/2R5/8/4K3 w - - 0 1' | grep -q PKT && echo "PKT instinct active"
 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain '7k/8/5KQ1/8/8/8/8/8 w - - 0 1' | grep -q "MATE CHECK AP _castle No_moves_left Move_king" && echo "composite castle / no-moves atoms active"
+	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain '4k3/8/8/4p3/8/8/5N2/4K3 w - - 0 1' | grep -q 'atoms:.*blockade' && echo "blockade detector active"
+	@! CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off blockade explain '4k3/8/8/4p3/8/8/5N2/4K3 w - - 0 1' | grep -q blockade && echo "blockade atom mask active"
+	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain | grep -q 'atoms:.*clearance' && echo "clearance detector active"
+	@! CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off clearance explain | grep -q clearance && echo "clearance atom mask active"
+	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove '4k3/5p2/4n3/8/3N4/8/8/4K3 w - - 0 1')" = d4e6 && echo "AL heavy urgency keeps the fair knight exchange"
 	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FATAL=1 KAA_RULES=kaa/legacy.rules ./chessy why 'r2qk2r/p4pp1/1pn4p/1b2p3/1b2P3/2K5/PP1BP1PP/R4BNR w kq - 1 17' | grep -q 'FATAL -> NOGO' && echo "fatal checker uses legal recaptures"
 	CHESSY_MEM=none CHESSY_BOOK=none ./chessy vsrandom 20
 

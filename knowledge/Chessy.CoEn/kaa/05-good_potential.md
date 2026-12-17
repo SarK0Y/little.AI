@@ -23,7 +23,7 @@ this reference and its tests together.
 | `TRADE` | The candidate captures and the immediate static-exchange net is zero. |
 | `FATAL` | The optional fatal-move checker finds at least one fatal opponent reply; enabled with `CHESSY_FATAL=1`. |
 | `fair_exchange` | A capture where mover and victim are the same piece class; bishop and knight are treated as interchangeable. |
-| `AL` | `fair_exchange OR No_moves_left`, subject to the existing atom-enable dependencies. |
+| `AL` | `fair_exchange OR No_moves_left`, subject to the existing atom-enable dependencies. When AL is true and AP is false, capturing an enemy heavy piece (queen, rook, bishop, or knight) earlier in the accepted exchange line earns an urgency bonus in the candidate key. |
 | `attack` | `(good_potential OR No_moves_left OR MATE) AND (AL OR No_moves_left OR MATE)`, subject to atom-enable dependencies. |
 | `good_potential` | After the move, the mover has at least as many attacking pieces on the destination square as the opponent: `count_att(after, to, mover) >= count_att(after, to, opponent)`. |
 
@@ -42,6 +42,8 @@ this reference and its tests together.
 | `queen_b` | The candidate move is made by Black's queen. |
 | `PROTECT` | The number of friendly protected pieces increases after the move. |
 | `LOOSE` | The number of friendly loose pieces increases after the move. |
+| `blockade` | The destination is the single-push square of an enemy pawn that was free to advance (the square was empty before the move); the move stops that pawn. |
+| `clearance` | A non-promoting pawn move after which the mover's rooks, bishops, and queen see more squares along their rays than before (lines opened for the heavy pieces). |
 
 ## Pressure and derived tactical signals
 

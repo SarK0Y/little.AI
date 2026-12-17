@@ -18,10 +18,10 @@
 #include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_FAIR_EXCHANGE, A_AL, A_GOOD_POTENTIAL, A_ATTACK, A_QUEEN_W, A_QUEEN_B, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_FAIR_EXCHANGE, A_AL, A_GOOD_POTENTIAL, A_ATTACK, A_QUEEN_W, A_QUEEN_B, A_BLOCKADE, A_CLEARANCE, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "fair_exchange", "AL", "good_potential", "attack", "queen_w", "queen_b", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "fair_exchange", "AL", "good_potential", "attack", "queen_w", "queen_b", "blockade", "clearance", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, N_MOD };
 static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD"};
 
@@ -441,6 +441,10 @@ static int count_att(const Pos *p, int sq, int color) {
  * retain the smallest material sacrifice. */
 typedef struct { int found, loss, heavy_ply; } ALResult;
 
+/* A heavy piece for the AL urgency rule: queen, rook, bishop or knight.
+ * A captured king cannot occur in legal play; the exclusion is defensive. */
+static int is_heavy(int victim) { return victim >= KNIGHT && victim < KING; }
+
 static int fair_capture_types(int attacker, int victim) {
     return attacker == victim ||
            ((attacker == BISHOP || attacker == KNIGHT) &&
@@ -468,7 +472,7 @@ static void al_exchange_walk(const Pos *p, int target, int root_side,
         int attacker = PTYPE(p->sq[from]);
         int victim = PTYPE(p->sq[to]);
         int next_heavy_ply = line_heavy_ply;
-        if (p->side == root_side && victim >= ROOK && ply < next_heavy_ply)
+        if (p->side == root_side && is_heavy(victim) && ply < next_heavy_ply)
             next_heavy_ply = ply;
         int fair = atom_enabled[A_FAIR_EXCHANGE] && p->side == root_side &&
                    fair_capture_types(attacker, victim);
@@ -505,7 +509,7 @@ static ALResult al_exchange(const Pos *before, Move candidate, int root_side) {
     int attacker = PTYPE(before->sq[MFROM(candidate)]);
     int victim = PTYPE(before->sq[target]);
     int fair = victim && fair_capture_types(attacker, victim);
-    if (victim >= ROOK) result.heavy_ply = 0; /* the candidate itself takes a rook or queen */
+    if (is_heavy(victim)) result.heavy_ply = 0; /* the candidate itself takes a heavy piece (Q/R/B/N) */
     Move replies[256];
     int nr = gen_legal(&after, replies);
     if (atom_enabled[A_MATE] && nr == 0 && in_check(&after, after.side)) {
@@ -515,6 +519,31 @@ static ALResult al_exchange(const Pos *before, Move candidate, int root_side) {
     }
     al_exchange_walk(&after, target, root_side, initial_delta, fair, 1, result.heavy_ply, &result);
     return result;
+}
+
+/* Geometric ray reach of one side's sliders: for every rook, bishop and
+ * queen, the number of squares each ray sees, counting the first occupied
+ * square. A pawn move that raises this total opens lines for the heavy
+ * pieces behind it. */
+static int slider_reach(const Pos *p, int side) {
+    static const int DIRS[8][2] = {{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}};
+    int total = 0;
+    for (int i = 0; i < 64; i++) {
+        int pc = p->sq[i];
+        if (!pc || PCOL(pc) != side) continue;
+        int t = PTYPE(pc);
+        if (t != BISHOP && t != ROOK && t != QUEEN) continue;
+        for (int d = 0; d < 8; d++) {
+            if ((t == BISHOP && d < 4) || (t == ROOK && d >= 4)) continue;   /* bishops: diagonals, rooks: ranks/files */
+            int r = (i >> 3) + DIRS[d][0], f = (i & 7) + DIRS[d][1];
+            while (r >= 0 && r < 8 && f >= 0 && f < 8) {
+                total++;
+                if (p->sq[r * 8 + f]) break;
+                r += DIRS[d][0]; f += DIRS[d][1];
+            }
+        }
+    }
+    return total;
 }
 
 static int support_bucket(const Pos *after, int to, int mover) {
@@ -832,7 +861,7 @@ static long long assault_potential(const Pos *p, int us, int *pkt) {
 }
 
 /* ---------- detectors ---------- */
-typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense, ic_delta, al_loss, al_heavy_ply; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
+typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense, ic_delta, al_loss, al_heavy_ply, clr_delta; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
 
 static int cheb(int sq, int tr, int tf) { int dr = abs((sq >> 3) - tr), df = abs((sq & 7) - tf); return dr > df ? dr : df; }
 static int center_dist(int sq) {
@@ -941,6 +970,16 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
     int victim = PTYPE(p->sq[to]);
     if (t == PAWN && !p->sq[to] && (from & 7) != (to & 7)) victim = PAWN;
     int gain = VAL[victim] + (promo ? VAL[promo] - 100 : 0);
+    int blockading = 0;
+    if (atom_enabled[A_BLOCKADE] && !p->sq[to]) {
+        /* The square directly in front of an enemy pawn, seen from our side:
+         * our piece landing there stops that pawn from advancing. The square
+         * must have been empty, so the pawn was genuinely free to push. */
+        int ahead = to + (s == WHITE ? 8 : -8);
+        if (ahead >= 0 && ahead < 64 && p->sq[ahead] &&
+            PCOL(p->sq[ahead]) != s && PTYPE(p->sq[ahead]) == PAWN)
+            blockading = 1;
+    }
 
     Pos n = make_move(p, m);
     Move lm[256]; int cnt = gen_legal(&n, lm);
@@ -1028,6 +1067,20 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
     /* Color-specific queen atoms describe the piece moved by this candidate. */
     ev->obs[A_QUEEN_W] = t == QUEEN && s == WHITE;
     ev->obs[A_QUEEN_B] = t == QUEEN && s == BLACK;
+    /* Pawn blockade: the candidate occupies the push square of an enemy
+     * pawn that could still advance, restricting it. */
+    ev->obs[A_BLOCKADE] = blockading;
+    /* Friendly-piece clearance: a pawn move that opens lines for our
+     * rooks, bishops and queen, so they can reach captures sooner. Graded
+     * by how many squares the sliders gain (clr_delta). Promotions are
+     * excluded: they add a piece instead of opening lines. */
+    ev->clr_delta = 0;
+    ev->obs[A_CLEARANCE] = 0;
+    if (atom_enabled[A_CLEARANCE] && t == PAWN && !promo) {
+        int before = slider_reach(p, s), after = slider_reach(&n, s);
+        ev->clr_delta = after - before;
+        ev->obs[A_CLEARANCE] = ev->clr_delta > 0;
+    }
     int lb, pb, la, pa;
     cohesion(p, s, &lb, &pb); cohesion(&n, s, &la, &pa);
     ev->obs[A_PROTECT] = pa > pb;
@@ -1185,7 +1238,8 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         int support = 0;                                          /* independent reasons in favour */
         static const struct { int atom, phases; } PRO[] = {            /* phases: bit0 opening, bit1 middle, bit2 end */
             {A_DEVELOP, 3}, {A_CENTER, 3}, {A_CASTLE, 3}, {A_CTRSTEP, 3}, {A_PROTECT, 3},
-            {A_CHECK, 7}, {A_KINGACT, 4}, {A_MEMGOOD, 7}, {A_PSGOOD, 7}, {A_POCMAX, 7}};
+            {A_CHECK, 7}, {A_KINGACT, 4}, {A_MEMGOOD, 7}, {A_PSGOOD, 7}, {A_POCMAX, 7},
+            {A_BLOCKADE, 7}, {A_CLEARANCE, 7}};
         for (unsigned k = 0; k < sizeof PRO / sizeof *PRO; k++)
             if (PRO[k].phases & (1 << ctx->phase)) support += c->ev.obs[PRO[k].atom];
         c->support = support;
@@ -1193,9 +1247,10 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         /* AL's prime rule: among accepted exchange lines, prefer the least
          * material sacrifice. Mate lines have al_loss=0 by definition. */
         c->key -= (long long)c->ev.al_loss * 1000LL;
-        /* If AL accepts the exchange and AP is clear, make taking a rook or
-         * queen the urgent objective. Captures on the candidate move are ply 0;
-         * later captures in the same-square exchange tree lose priority. */
+        /* If AL accepts the exchange and AP is clear, make taking an enemy
+         * heavy piece (queen, rook, bishop or knight) the urgent objective.
+         * Captures on the candidate move are ply 0; later captures in the
+         * same-square exchange tree lose priority. */
         if (atom_enabled[A_AL] && c->ev.obs[A_AL] && !c->ev.obs[A_AP] &&
             c->ev.al_heavy_ply != INT_MAX) {
             int urgency = 2000000 - c->ev.al_heavy_ply * 250000;
@@ -1217,6 +1272,18 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
              (atom_enabled[A_QUEEN_B] && c->ev.obs[A_QUEEN_B])))
             c->key -= 50000;
         c->key += c->ev.poc * poc_cur / 10;
+        /* Pawn blockade: reward stopping an enemy pawn's advance by
+         * occupying its push square. Maskable with --atom-off blockade. */
+        if (atom_enabled[A_BLOCKADE] && c->ev.obs[A_BLOCKADE])
+            c->key += 6000;
+        /* Friendly-piece clearance: reward pawn moves that open lines for
+         * our rooks, bishops and queen, graded by the squares opened.
+         * Maskable with --atom-off clearance. */
+        if (atom_enabled[A_CLEARANCE] && c->ev.obs[A_CLEARANCE]) {
+            long long clr = (long long)c->ev.clr_delta * 2000;
+            if (clr > 10000) clr = 10000;
+            c->key += clr;
+        }
         if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;
     }
     return n;

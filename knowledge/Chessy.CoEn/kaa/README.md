@@ -30,7 +30,7 @@ conditions with AND. For example:
 attack /\ good_potential /\ !no_moves_left /\ ply_more<12>
 ```
 
-All 37 registered input atoms have their own default file in
+All 39 registered input atoms have their own default file in
 `instincts/atoms/`, initially containing that atom as its expression. Edit a
 file to add conditions, negate observations, or add ply restrictions. The
 five strategic files remain separate and may also use any input atom. The
