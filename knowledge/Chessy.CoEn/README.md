@@ -106,6 +106,12 @@ AP measures attacking pressure against the player's occupied squares after a can
 
 **PKT: Prevent Knight's Threat.** When a knight geometrically attacks a friendly non-king occupied square, that square's AP contribution is multiplied by `80,000,000`; the PKT atom fires and the PKT module marks the move BAD. If the candidate position gives the friendly king a direct check threat, PKT/AP is suppressed and returns `0`, so the king-defense side can be handled normally.
 
+## Dynamic enemy-heavy ranking
+
+Each opposing queen, rook, bishop and knight receives a live mobility rank in every evaluated position. The metric is that piece's number of geometrically reachable squares hidden behind the first blocker on each ray (`piece_choke_points`); knights have no occupancy-blocked destinations in this metric. Fewer blocked destinations means a higher rank. Ties prefer the more valuable piece (queen, rook, bishop, knight), then the lower square for deterministic ordering.
+
+Candidate moves are rewarded for capturing a ranked target, newly attacking it, or increasing its blocked-destination count. Capturing is weighted most strongly; attacks and additional restriction are smaller bonuses so the existing opening-queen guard and tactical safeguards remain effective. The rank is calculated from the position before the candidate move, then each candidate is scored against those same targets. The feature is active while either the `attack` or `blockade` atom is enabled; disabling both turns this scoring layer off. The existing AP choke-point balance is unchanged.
+
 ## Poc: positional coefficient
 `Poc = (free moves of the player) / (free moves of the opponent)`, measured after the move: the player's legal moves as if it were to move again, over the opponent's legal replies. Rule: the move(s) with the maximal Poc (within 3%) fire the atom POCMAX (`-POCMAX -e:HANG GOOD`, module POC), and Poc is added to the ranking inside each tier right after net material (`CHESSY_POC` = weight, default 0/off). Set `CHESSY_POC=10` to enable the rule. It favours moves that open lines and restrict the opponent (after 1.e4: 30 vs 20 moves, Poc 1.50).
 Measured with rules only (no memory), same `bf` policy on both sides, Poc for side A only, 100 games each: weight 3: 57.5%, 10: 59.5% and 51.5% (second seed), 30: 56.0%; about 56% over 400 games (about +6 points, 2.4 sigma).

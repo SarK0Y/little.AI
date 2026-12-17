@@ -70,6 +70,15 @@ static void fast_masks(const Pos *p, int from, uint64_t *geometric, uint64_t *ac
     *geometric=g; *actual=a;
 }
 
+int piece_choke_points(const Pos *p, int sq) {
+    if (!p || sq < 0 || sq >= 64) return 0;
+    int pc = p->sq[sq], t = PTYPE(pc);
+    if (!pc || t < KNIGHT || t > QUEEN) return 0;
+    uint64_t g, a;
+    fast_masks(p, sq, &g, &a);
+    return pop64(g & ~a);
+}
+
 int fast_choke_points(const Pos *p, int color) {
     int total=0;
     for(int sq=0;sq<64;sq++) {

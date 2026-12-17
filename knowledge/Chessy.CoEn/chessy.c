@@ -1203,6 +1203,67 @@ static int instinct_rank(const Eval *ev, int current_ply) {
     return R_NEUTRAL;
 }
 
+
+/* Rank the opponent's heavy pieces by current freedom of movement.
+ * Fewer blocked geometric destinations means a higher rank. Ties prefer
+ * the more valuable piece, then the lower square for deterministic ordering. */
+static int heavy_piece_value(int type) {
+    return type == QUEEN ? 4 : type == ROOK ? 3 : type == BISHOP ? 2 :
+           type == KNIGHT ? 1 : 0;
+}
+
+static void rank_enemy_heavies(const Pos *p, int us, int rank[64]) {
+    int squares[16], counts[16], values[16], n = 0;
+    for (int sq = 0; sq < 64; sq++) {
+        int pc = p->sq[sq], t = PTYPE(pc);
+        if (!pc || PCOL(pc) == us || t < KNIGHT || t > QUEEN) continue;
+        if (n >= 16) break;
+        squares[n] = sq;
+        counts[n] = piece_choke_points(p, sq);
+        values[n] = heavy_piece_value(t);
+        n++;
+    }
+    for (int i = 0; i < 64; i++) rank[i] = 0;
+    for (int i = 0; i < n; i++) {
+        int before = 0;
+        for (int j = 0; j < n; j++) {
+            if (counts[j] < counts[i] ||
+                (counts[j] == counts[i] && values[j] > values[i]) ||
+                (counts[j] == counts[i] && values[j] == values[i] && squares[j] < squares[i]))
+                before++;
+        }
+        rank[squares[i]] = before + 1;
+    }
+}
+
+/* Reward moves that remove, newly attack, or further restrict the currently
+ * highest-ranked enemy heavy pieces. Rank is recomputed for every position. */
+static long long heavy_target_score(const Pos *before, const Pos *after, int us,
+                                    const int ranks[64], Move m) {
+    long long score = 0;
+    int to = MTO(m);
+    int captured = before->sq[to];
+    if (captured && PCOL(captured) != us) {
+        int r = ranks[to];
+        if (r > 0) score += (long long)(5 - r) * 250000LL;
+    }
+    for (int sq = 0; sq < 64; sq++) {
+        int r = ranks[sq];
+        if (!r || !after->sq[sq]) continue; /* captured target */
+        int weight = 5 - r;
+        int old_choke = piece_choke_points(before, sq);
+        int new_choke = piece_choke_points(after, sq);
+        int delta = new_choke - old_choke;
+        if (delta > 0) {
+            if (delta > 12) delta = 12;
+            score += (long long)delta * weight * 1000LL;
+        }
+        if (!attacked(before, sq, us) && attacked(after, sq, us))
+            score += (long long)weight * 8000LL;
+    }
+    return score;
+}
+
 static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Cand *cs, Ctx *ctx) {
     Move lm[256]; int n = gen_legal(p, lm);
     *ctx = set_context(co, p);
@@ -1219,6 +1280,8 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     if (narrow_w_g) { Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; nullmob = gen_legal(&q, tl); }
     int maxp = 0;
     int current_ply = position_ply(p);
+    int enemy_heavy_rank[64];
+    rank_enemy_heavies(p, p->side, enemy_heavy_rank);
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
         detect(p, lm[i], hist, nh, base_hold, &cs[i].ev);
@@ -1256,6 +1319,12 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
             int urgency = 2000000 - c->ev.al_heavy_ply * 250000;
             if (urgency < 250000) urgency = 250000;
             c->key += urgency;
+        }
+        /* Dynamic enemy-heavy ranking: the least obstructed enemy piece is
+         * rank 1 and receives the strongest kill/block priority. */
+        if (atom_enabled[A_ATTACK] || atom_enabled[A_BLOCKADE]) {
+            Pos after = make_move(p, c->m);
+            c->key += heavy_target_score(p, &after, p->side, enemy_heavy_rank, c->m);
         }
         c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
         if (atom_enabled[A_AP] || (atom_enabled[A_PKT] && c->ev.obs[A_PKT]))
