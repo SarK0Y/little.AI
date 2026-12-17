@@ -439,7 +439,7 @@ static int count_att(const Pos *p, int sq, int color) {
  * with bishop/knight interchangeable), or the line ends in checkmate. A check
  * without one of those outcomes is never sufficient. Among qualifying lines,
  * retain the smallest material sacrifice. */
-typedef struct { int found, loss; } ALResult;
+typedef struct { int found, loss, heavy_ply; } ALResult;
 
 static int fair_capture_types(int attacker, int victim) {
     return attacker == victim ||
@@ -456,7 +456,7 @@ static int capture_value(const Pos *p, Move m) {
 }
 
 static void al_exchange_walk(const Pos *p, int target, int root_side,
-                             int material_delta, int fair_seen, ALResult *best) {
+                             int material_delta, int fair_seen, int ply, int line_heavy_ply, ALResult *best) {
     Move moves[256];
     int n = gen_legal(p, moves), captures = 0;
     for (int i = 0; i < n; i++) {
@@ -467,6 +467,9 @@ static void al_exchange_walk(const Pos *p, int target, int root_side,
         captures++;
         int attacker = PTYPE(p->sq[from]);
         int victim = PTYPE(p->sq[to]);
+        int next_heavy_ply = line_heavy_ply;
+        if (p->side == root_side && victim >= ROOK && ply < next_heavy_ply)
+            next_heavy_ply = ply;
         int fair = atom_enabled[A_FAIR_EXCHANGE] && p->side == root_side &&
                    fair_capture_types(attacker, victim);
         int delta = material_delta + (p->side == root_side ? 1 : -1) * capture_value(p, m);
@@ -478,9 +481,11 @@ static void al_exchange_walk(const Pos *p, int target, int root_side,
             /* Mate overrides any material loss on this exchange line. */
             best->found = 1;
             best->loss = 0;
+            if (next_heavy_ply < best->heavy_ply) best->heavy_ply = next_heavy_ply;
             continue;
         }
-        al_exchange_walk(&next, target, root_side, delta, fair_seen || fair, best);
+        al_exchange_walk(&next, target, root_side, delta, fair_seen || fair,
+                         ply + 1, next_heavy_ply, best);
     }
     if (!captures && fair_seen) {
         int loss = material_delta < 0 ? -material_delta : 0;
@@ -488,17 +493,19 @@ static void al_exchange_walk(const Pos *p, int target, int root_side,
             best->found = 1;
             best->loss = loss;
         }
+        if (line_heavy_ply < best->heavy_ply) best->heavy_ply = line_heavy_ply;
     }
 }
 
 static ALResult al_exchange(const Pos *before, Move candidate, int root_side) {
-    ALResult result = {0, INT_MAX};
+    ALResult result = {0, INT_MAX, INT_MAX};
     int target = MTO(candidate);
     Pos after = make_move(before, candidate);
     int initial_delta = capture_value(before, candidate);
     int attacker = PTYPE(before->sq[MFROM(candidate)]);
     int victim = PTYPE(before->sq[target]);
     int fair = victim && fair_capture_types(attacker, victim);
+    if (victim >= ROOK) result.heavy_ply = 0; /* the candidate itself takes a rook or queen */
     Move replies[256];
     int nr = gen_legal(&after, replies);
     if (atom_enabled[A_MATE] && nr == 0 && in_check(&after, after.side)) {
@@ -506,7 +513,7 @@ static ALResult al_exchange(const Pos *before, Move candidate, int root_side) {
         result.loss = 0;
         return result;
     }
-    al_exchange_walk(&after, target, root_side, initial_delta, fair, &result);
+    al_exchange_walk(&after, target, root_side, initial_delta, fair, 1, result.heavy_ply, &result);
     return result;
 }
 
@@ -825,7 +832,7 @@ static long long assault_potential(const Pos *p, int us, int *pkt) {
 }
 
 /* ---------- detectors ---------- */
-typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense, ic_delta, al_loss; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
+typedef struct { int gain, threat, net, pst, memn, mempct, oppmoves, ourmob, poc, nfatal, fatal_loss, fatal_kind, offense, ic_delta, al_loss, al_heavy_ply; long long ap; int obs[N_INPUT]; } Eval;   /* poc x1000 */
 
 static int cheb(int sq, int tr, int tf) { int dr = abs((sq >> 3) - tr), df = abs((sq & 7) - tf); return dr > df ? dr : df; }
 static int center_dist(int sq) {
@@ -994,6 +1001,7 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
     ALResult al = al_exchange(p, m, s);
     ev->obs[A_AL] = al.found;
     ev->al_loss = atom_enabled[A_AL] && al.found ? al.loss : 0;
+    ev->al_heavy_ply = atom_enabled[A_AL] && al.found ? al.heavy_ply : INT_MAX;
     ev->obs[A_GOOD_POTENTIAL] = atom_enabled[A_GOOD_POTENTIAL] &&
                                 count_att(&n, to, s) >= count_att(&n, to, s ^ 1);
     ev->obs[A_MATE]   = cnt == 0 && chk;
@@ -1180,6 +1188,15 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         /* AL's prime rule: among accepted exchange lines, prefer the least
          * material sacrifice. Mate lines have al_loss=0 by definition. */
         c->key -= (long long)c->ev.al_loss * 1000LL;
+        /* If AL accepts the exchange and AP is clear, make taking a rook or
+         * queen the urgent objective. Captures on the candidate move are ply 0;
+         * later captures in the same-square exchange tree lose priority. */
+        if (atom_enabled[A_AL] && c->ev.obs[A_AL] && !c->ev.obs[A_AP] &&
+            c->ev.al_heavy_ply != INT_MAX) {
+            int urgency = 2000000 - c->ev.al_heavy_ply * 250000;
+            if (urgency < 250000) urgency = 250000;
+            c->key += urgency;
+        }
         c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
         if (atom_enabled[A_AP] || (atom_enabled[A_PKT] && c->ev.obs[A_PKT]))
             c->key -= c->ev.ap * ap_cur / 10;

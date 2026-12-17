@@ -239,12 +239,12 @@ class BotArgumentTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "-start-prefix-from requires"):
                     lichess_bot.parse_bot_args(args)
 
-    def test_best_move_captures_chessy_info_string_report(self):
+    def test_best_move_captures_chessy_report_with_masked_observations(self):
         class FakeProcess:
             def __init__(self):
                 self.stdout = iter([
                     "info depth 8 score cp 23\n",
-                    "info string Chessy atoms=IC,attack gain=100 loss=200 net=-100 fatal_loss=300\n",
+                    "info string Chessy atoms=IC,attack masked=good_potential gain=100 loss=200 net=-100 fatal_loss=300\n",
                     "bestmove e2e4\n",
                 ])
 
@@ -255,8 +255,24 @@ class BotArgumentTests(unittest.TestCase):
         self.assertEqual(engine.best_move(""), "e2e4")
         self.assertEqual(sent, ["position startpos", "go"])
         self.assertEqual(engine.last_report, {
-            "atoms": ["IC", "attack"], "gain": 100, "loss": 200,
-            "net": -100, "fatal_loss": 300,
+            "atoms": ["IC", "attack"], "masked": ["good_potential"],
+            "gain": 100, "loss": 200, "net": -100, "fatal_loss": 300,
+        })
+
+    def test_best_move_remains_compatible_with_legacy_chessy_report(self):
+        class FakeProcess:
+            stdout = iter([
+                "info string Chessy atoms=IC,attack gain=100 loss=200 net=-100\n",
+                "bestmove e2e4\n",
+            ])
+
+        engine = lichess_bot.UciEngine.__new__(lichess_bot.UciEngine)
+        engine.process = FakeProcess()
+        engine.send = lambda _command: None
+        self.assertEqual(engine.best_move(""), "e2e4")
+        self.assertEqual(engine.last_report, {
+            "atoms": ["IC", "attack"], "masked": [],
+            "gain": 100, "loss": 200, "net": -100, "fatal_loss": None,
         })
 
     def test_best_move_clears_report_when_engine_emits_none(self):
