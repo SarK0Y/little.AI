@@ -41,6 +41,11 @@ candidate observations and cannot be used in instinct expressions.
 
 The `queen_w` and `queen_b` atom files are dormant by default (`queen_w /\ ply_less<0>` and `queen_b /\ ply_less<0>`), so adding the observations does not automatically promote queen moves. Use these atoms in any instinct expression, or edit their own files to define a deliberate color-specific queen policy.
 
+Early queen policy: the queen's long reach dominates the geometric metrics (IC's hold-area delta, AP choke points), so before this policy quiet queen sorties outranked developing moves in the opening. The engine now handles this in two places, both switchable through the atoms' L1 masks:
+
+- `04-ic.md` excludes queen moves (`!queen_w /\ !queen_b`), so the IC instinct never selects a queen move; PKT and AP are demotion reflexes and keep applying to queens.
+- The candidate key demotes any opening-phase queen move that the rules do not already mark GOOD/STRONG, so materially winning queen captures and mates are unaffected. Masking `queen_w`/`queen_b` switches the guard off per color and restores the old behavior.
+
 The legacy ranking order remains PKT, AP, neutral, IC. Atom-specific instincts
 form an additional layer between neutral and IC; EXACT_PREFIX and PREFIX keep
 their original top-level precedence and direct-move behavior. Within the

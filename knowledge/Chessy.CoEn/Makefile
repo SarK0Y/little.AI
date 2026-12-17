@@ -35,6 +35,10 @@ test: all
 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-on good_potential explain | grep -q good_potential && echo "good_potential opt-in re-enable works"
 	@printf "uci\nquit\n" | CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off IC -recording /tmp/chessy-flag-forward-test | grep -q uciok && echo "engine flags coexist with recording option"
 	@printf "position startpos moves e2e4 e7e5\ngo\nquit\n" | CHESSY_MEM=none CHESSY_BOOK=none ./chessy | grep -q '^info string Chessy atoms=.* gain=.* loss=.* net=' && echo "UCI chosen-move atom/gain/loss report"
+	@! printf "position startpos moves e2e4 e7e5\ngo\nquit\n" | CHESSY_MEM=none CHESSY_BOOK=none ./chessy | grep -q '^bestmove d1' && echo "no early queen sortie after 1.e4 e5"
+	@! printf "position startpos moves e2e4 e7e5 g1f3\ngo\nquit\n" | CHESSY_MEM=none CHESSY_BOOK=none ./chessy | grep -q '^bestmove d8' && echo "no early queen sortie after 1.e4 e5 2.Nf3"
+	@printf "position startpos moves e2e4 e7e5 f1c4 b8c6 d1h5 g8f6\ngo\nquit\n" | CHESSY_MEM=none CHESSY_BOOK=none ./chessy | grep -q '^bestmove h5f7' && echo "queen mate preferred over a material grab"
+	@test "$$(printf "position startpos moves e2e4 e7e5\ngo\nquit\n" | CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off queen_w | grep bestmove)" = "bestmove d1h5" && echo "queen_w mask restores the old sortie behavior"
 	@tmp=$$(mktemp); cp kaa/instincts/04-ic.md $$tmp; trap 'cp $$tmp kaa/instincts/04-ic.md; rm -f $$tmp' EXIT; printf 'attack /\\ good_potential /\\ !no_moves_left /\\ _castle /\\ !move_king\n' > kaa/instincts/04-ic.md; CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove >/dev/null && echo 'instinct parser accepts general input atoms'
 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain '4k3/8/8/5p2/4n3/2R5/8/4K3 w - - 0 1' | grep -q PKT && echo "PKT instinct active"
 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain '7k/8/5KQ1/8/8/8/8/8 w - - 0 1' | grep -q "MATE CHECK AP _castle No_moves_left Move_king" && echo "composite castle / no-moves atoms active"

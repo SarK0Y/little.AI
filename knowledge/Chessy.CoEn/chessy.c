@@ -1116,6 +1116,11 @@ static int candidate_better(const Cand *x, const Cand *y) {
         return x->instinct_rank == R_EXACT_PREFIX;
     if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
         return x->instinct_rank == R_PREFIX;
+    /* A mate in hand beats every other candidate, material included:
+     * STRONG covers both WINS and MATE, so without this check a pawn grab
+     * can outrank a mating move on the geometric tie-breakers. */
+    if ((atom_enabled[A_MATE] && x->ev.obs[A_MATE]) != (atom_enabled[A_MATE] && y->ev.obs[A_MATE]))
+        return atom_enabled[A_MATE] && x->ev.obs[A_MATE];
     if ((x->f[0] == 1) != (y->f[0] == 1)) return x->f[0] == 1;
     if ((x->f[4] != 1) != (y->f[4] != 1)) return x->f[4] != 1;
     if ((x->tier >= 0) != (y->tier >= 0)) return x->tier >= 0;
@@ -1200,6 +1205,17 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
         if (atom_enabled[A_AP] || (atom_enabled[A_PKT] && c->ev.obs[A_PKT]))
             c->key -= c->ev.ap * ap_cur / 10;
+        /* Early-queen guard: the queen's long reach dominates the geometric
+         * tie-breakers (the AP key term above, IC's hold-area delta), so a
+         * quiet or equal-material queen sortie outranks quiet piece moves in
+         * the opening. Demote any opening-phase queen move that the rules do
+         * not already mark GOOD/STRONG; a materially winning queen capture
+         * forces WINS -> STRONG and keeps its tier. Masking queen_w/queen_b
+         * (L1) switches the guard off per color. */
+        if (ctx->phase == 0 && c->tier <= 0 &&
+            ((atom_enabled[A_QUEEN_W] && c->ev.obs[A_QUEEN_W]) ||
+             (atom_enabled[A_QUEEN_B] && c->ev.obs[A_QUEEN_B])))
+            c->key -= 50000;
         c->key += c->ev.poc * poc_cur / 10;
         if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;
     }
