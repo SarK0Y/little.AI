@@ -1,5 +1,5 @@
 # CTRSTEP instinct
 
 ```text
-CTRSTEP
+CTRSTEP /\ ply_less<12>
 ```

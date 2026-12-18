@@ -1,5 +1,5 @@
 # PUSH instinct
 
 ```text
-PUSH
+PUSH /\ ply_less<36>
 ```

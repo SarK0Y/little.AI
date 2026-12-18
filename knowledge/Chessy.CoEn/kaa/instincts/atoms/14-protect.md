@@ -1,5 +1,5 @@
 # PROTECT instinct
 
 ```text
-PROTECT
+PROTECT /\ ply_less<50>
 ```

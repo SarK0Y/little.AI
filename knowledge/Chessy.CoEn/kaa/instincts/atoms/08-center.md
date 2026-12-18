@@ -1,5 +1,5 @@
 # CENTER instinct
 
 ```text
-CENTER
+CENTER /\ ply_less<20>
 ```

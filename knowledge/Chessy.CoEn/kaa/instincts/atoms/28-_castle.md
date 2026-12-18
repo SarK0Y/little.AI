@@ -1,5 +1,5 @@
 # _castle instinct
 
 ```text
-_castle
+_castle /\ ply_less<40>
 ```

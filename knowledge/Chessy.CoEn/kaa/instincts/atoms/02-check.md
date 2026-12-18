@@ -1,5 +1,5 @@
 # CHECK instinct
 
 ```text
-CHECK
+CHECK /\ ply_less<50>
 ```

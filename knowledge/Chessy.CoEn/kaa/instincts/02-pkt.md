@@ -1,5 +1,5 @@
-# PKT
+# PKT: Prevent Knight's Threat
 
 ```text
-!prefix /\ !exact_prefix /\ pkt
+!prefix /\ pkt
 ```
