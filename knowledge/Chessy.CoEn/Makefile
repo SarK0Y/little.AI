@@ -46,8 +46,19 @@ test: all
 	@! CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off blockade explain '4k3/8/8/4p3/8/8/5N2/4K3 w - - 0 1' | grep -q blockade && echo "blockade atom mask active"
 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain | grep -q 'atoms:.*clearance' && echo "clearance detector active"
 	@! CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off clearance explain | grep -q clearance && echo "clearance atom mask active"
+	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain '4k3/8/8/8/8/8/8/4K1N1 w - - 0 1' | grep -q 'atoms:.*mutual' && echo "mutual support detector active"
+	@! CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off mutual explain '4k3/8/8/8/8/8/8/4K1N1 w - - 0 1' | grep -q mutual && echo "mutual atom mask active"
+	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove '4k3/8/8/8/8/8/8/4K1N1 w - - 0 1')" = g1f3 && echo "mutual support ranks the king-protecting move first"
+	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none ./chessy --atom-off mutual bestmove '4k3/8/8/8/8/8/8/4K1N1 w - - 0 1')" = g1h3 && echo "mutual atom mask restores the old preference"
+	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none CHESSY_MUTUAL=0 ./chessy bestmove '4k3/8/8/8/8/8/8/4K1N1 w - - 0 1')" = g1h3 && echo "CHESSY_MUTUAL=0 switches the ranking off"
+	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove '4k3/8/8/3q4/8/8/8/3RK1N1 w - - 0 1')" = d1d5 && echo "mutual support never overrides material"
 	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove '4k3/5p2/4n3/8/3N4/8/8/4K3 w - - 0 1')" = d4e6 && echo "AL heavy urgency keeps the fair knight exchange"
 	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FATAL=1 KAA_RULES=kaa/legacy.rules ./chessy why 'r2qk2r/p4pp1/1pn4p/1b2p3/1b2P3/2K5/PP1BP1PP/R4BNR w kq - 1 17' | grep -q 'FATAL -> NOGO' && echo "fatal checker uses legal recaptures"
+	@! CHESSY_MEM=none CHESSY_BOOK=none ./chessy explain '1r6/r7/6k1/8/8/8/5PPP/7K w - - 0 1' | grep -q 'atoms:.*mate_threat' && echo "mate_threat silent by default"
+	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_THREAT=1 ./chessy explain '1r6/r7/6k1/8/8/8/5PPP/7K w - - 0 1' | grep -q 'atoms:.*mate_threat' && echo "mate_threat flags the back-rank mate (h1g1, f-pawn moves)"
+	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_THREAT=1 ./chessy why '4r3/6k1/b7/8/8/8/5PPP/3Q2K1 w - - 0 1' | grep -q 'mate_threat_checker' && echo "mate_threat_checker reports its verdict in why"
+	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none CHESSY_THREAT=1 ./chessy bestmove '4r3/6k1/b7/8/8/8/5PPP/3Q2K1 w - - 0 1')" = g1h1 && echo "mate_threat keeps the queen guarding the back rank"
+	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove '4r3/6k1/b7/8/8/8/5PPP/3Q2K1 w - - 0 1')" = d1d6 && echo "without mate_threat the queen sortie is not prevented"
 	CHESSY_MEM=none CHESSY_BOOK=none ./chessy vsrandom 20
 
 clean:

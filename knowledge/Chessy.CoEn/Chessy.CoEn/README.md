@@ -1,0 +1,265 @@
+# Chessy.CoEn
+
+First CoEn application: a chess engine in C whose move choice is a context query (see `../CoEn/drafts` and `CoEn.1.md`).
+
+| File | Role |
+|---|---|
+| `chess.c/.h` | board, legal movegen, castling/ep/promotion, FEN, perft (verified on 5 standard positions) |
+| `coen.c/.h` | CoEn core: atoms with `v`/`e`, rule atoms grouped in modules, LCM L1 (on/off), L2 (polarity flip), L3 (emptiness setting), compile to 3-CNF, built-in DPLL |
+| `chessy.c` | detectors (seed reflexes), context selector, move choice, game memory, UCI loop |
+| `kaa/` | bootstrap atom rules and the home for acquired knowledge |
+| `match.py` | plays two UCI engines against each other (`pip install chess`) |
+| `lichess_bot.py` | streams Lichess bot events and plays standard-chess games through the UCI engine |
+
+## How a move is chosen
+1. **Detectors** observe each legal move: MATE, STALE, CHECK, WINS/LOSES (static exchange), HANG, TRADE, DEVELOP, CENTER, CASTLE, KINGACT, PUSH, REPEAT, plus the memory atoms and the derived `_castle`, `No_moves_left`, `Move_king`, `fair_exchange`, `AL`, `good_potential`, `attack`, `blockade`, `clearance`, and `mutual` atoms. Each atom is *triggered* (`v`) or *silent* (`e`); silence is used as information (`-e:HANG` = "nothing hangs").
+2. **Seed rules** (3-CNF) derive the output atoms STRONG / GOOD / BAD / FORBID.
+3. **Context (LCM)** from phase and material switches rule modules (opening / middlegame / endgame, draw-avoid vs draw-seek, trades) and flips the polarity of TRADE when behind.
+4. Per move the masked CNF plus observations is compiled and DPLL asks which outputs are *forced*. Candidate ordering uses the derived outputs and the strategic and per-atom Kaa instincts, then the CoEn score; optional policies can further change how the workable set is selected.
+
+## Search depth
+
+Set the brute-force iterative-deepening limit directly on the Chessy executable with `--depth N` (valid range 1–64; default 6). Both `./chessy --depth 8 bestmove` and `./chessy --depth=8 bestmove` work; the flag may appear before or after the mode. The command-line value overrides `CHESSY_DEPTH`. This controls the existing narrowed-root alpha-beta search, not the CoEn candidate-generation stage; the node budget remains controlled by `CHESSY_NODES` (default 6000).
+
+## Additional move atoms
+
+- **`_castle`** is a separate composite signal: it fires when any of `AP`, `IC`, or `PKT` fires. The original **`CASTLE`** atom remains the ordinary king-side/queen-side castling move detector.
+- **`No_moves_left`** fires when the opponent has no legal reply after the candidate move (checkmate or stalemate).
+- **`Move_king`** is the composite `No_moves_left OR _castle`.
+- **`fair_exchange`** fires on a capture when the capturing piece and captured piece are the same class: queen-for-queen, rook-for-rook, pawn-for-pawn; bishop and knight count as interchangeable.
+- **`AL`** now explores every legal capture continuation on the candidate move's destination square (a one-square exchange tree, not a general/deep search). It fires only when a line contains a `fair_exchange` by the player or ends in checkmate. Stalemate does not qualify. A check by itself is not enough: an empty check, or a checking line that can only continue by leaving the target square, is rejected. Among qualifying lines, AL chooses the one with the smallest net material sacrifice; that `AL` cost is also used as a ranking penalty between candidate moves, so a lower-cost accepted exchange is preferred. When `AL` is true and `AP` is false, a qualifying line that captures an enemy heavy piece (queen, rook, bishop, or knight) receives an additional urgency bonus; taking it on the candidate move is preferred over taking it later in the same exchange sequence. The bonus is applied only to accepted AL lines. Mate overrides material loss and has zero `AL` cost. `--atom-off fair_exchange` and `--atom-off MATE` disable those respective qualifying outcomes.
+- **`blockade`** fires when the candidate lands on the square directly in front of an enemy pawn that was still free to advance, stopping its push. The ranking adds a small positional bonus for such moves, so the engine prefers to restrict enemy pawn expansion; `--atom-off blockade` removes both the observation and the bonus.
+- **`clearance`** fires on a pawn move that opens lines for the mover's rooks, bishops, and queen (their total ray reach grows; promotions are excluded). The ranking adds a bonus graded by the number of squares the sliders gain, so our own pawns stop blocking the heavy pieces; `--atom-off clearance` removes both the observation and the bonus.
+- **`mutual`** fires on any candidate move (piece and colour alike) that raises S(P), the number of directed protection relations between friendly pieces: a relation (defender, defended) exists when the defender attacks the defended piece's square, so a recapture is geometrically available if that piece is taken. The full protection graph is compared across the move with piece identity, so castling, en passant and promotions are handled and a defended piece that keeps its defender on a new square does not count as broken. The ranking adds `Score_support = alpha*dS - beta*B_existing`, where `dS = S(P_after) - S(P_before)` rewards newly established support and `B_existing` counts broken protection relations; the formula orders candidates exactly like `alpha*S_after - beta*B_existing` because `alpha*S_before` is constant within one position. `--atom-off mutual` removes both the observation and the bonus; `CHESSY_MUTUAL=0` switches the layer off, and `CHESSY_MUTUAL_A` / `CHESSY_MUTUAL_B` (default 2000 / 3000) tune alpha and beta.
+- **`good_potential`** fires when the mover has at least as many attacking pieces as the opponent on the move's destination square, measured after the move.
+- **`attack`** is `(good_potential OR No_moves_left OR MATE) AND (AL OR No_moves_left OR MATE)`.
+
+All these atoms are visible in `explain`/`why` output and can be masked with `--atom-off NAME` like other input atoms.
+
+## Kaa rules and active instincts
+Kaa has two distinct inputs at startup; changing one does not replace or disable the other:
+
+| Input | What it controls |
+|---|---|
+| `kaa/seed.rules` (default), or the file selected by `KAA_RULES` | CoEn CNF rules that derive STRONG / GOOD / BAD / FORBID / NOGO. `kaa/legacy.rules` is the older, larger rule set; select it explicitly with `KAA_RULES=kaa/legacy.rules`. |
+| `kaa/instincts/00-exact-prefix.md` through `04-ic.md` | Five strategic editable conjunctions. EXACT_PREFIX and PREFIX retain their direct-move behavior and top-level precedence; PKT/AP/IC keep their original ranking roles. |
+| `kaa/instincts/atoms/` | One editable conjunction per registered input atom (39 files). Loaded into the expanded `INSTINCT_FILE` table and checked after the five strategic slots; the first matching atom file wins. These guide candidate ordering separately from CNF derivation and load regardless of `KAA_RULES`. |
+
+The strategic and per-atom instinct expressions are editable in their respective files. Use any input atom listed below, joined with `/\`; prefix a name with `!` to require that atom to be false. Atom names are case-insensitive. Output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not observations and cannot be used in instinct expressions. Parameterized ply predicates are also available: `ply<N>` matches exactly ply N, `ply_more<N>` matches plies greater than N, and `ply_less<N>` matches plies less than N. Ply numbering is zero-based: the initial White-to-move position is ply 0, then Black-to-move is ply 1. For example, `ply<12> /\ attack` applies only on ply 12 when ATTACK fires, while `ply_more<20> /\ !check` applies after ply 20 when CHECK is silent. Combine predicates with `/\`; use the complementary comparison rather than prefixing a ply predicate with `!`.
+
+All 39 registered input atoms have their own editable file under `kaa/instincts/atoms/`, in addition to being usable in the five strategic files. Each per-atom file defaults to its atom name; edit its expression to add positive/negative observations or ply predicates. Their current definitions and dependencies are documented in [`kaa/05-good_potential.md`](kaa/05-good_potential.md). The five derived output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not candidate observations and remain unavailable in instinct expressions. For example: `attack /\ good_potential /\ !no_moves_left`.
+
+The default instinct expressions are:
+
+| Instinct | Condition | Meaning |
+|---|---|---|
+| EXACT_PREFIX | `exact_prefix` | Candidate is the next move from the opponent-specific saved line at the current ply. It ignores the opponent’s chosen move and does not require a position-hash match; the move is played if it is legal in the current position. |
+| PREFIX | `prefix` | Candidate is the stable move recorded in the global opening book. If available, that book move is played directly. |
+| PKT | `!prefix /\ pkt` | Assigns the PKT rank when the candidate leaves a friendly non-king piece under a knight threat. |
+| AP | `!pkt /\ !prefix /\ ap` | Assigns the AP rank when assault pressure is detected but PKT does not apply. |
+| IC | `!prefix /\ !pkt /\ !ap /\ ic` | Assigns the IC rank when neither risk signal applies and the candidate reduces the opponent's distinct legal destinations that are not immediately capturable without a defender. |
+
+EXACT_PREFIX is an independent atom from PREFIX: the former marks the opponent-specific saved line, while the latter marks the global opening book. The exact-prefix instinct is ranked first and plays the saved line’s move for the current ply, regardless of the opponent’s deviations, provided that move remains legal; `--atom-off EXACT_PREFIX` disables that instinct without disabling the book prefix. For non-book choices, candidate ordering prioritizes STRONG, then non-NOGO moves, then non-negative tiers. It next orders instinct ranks as PKT, AP, neutral, atom-specific instincts, then IC; the first matching atom file in registry order wins within the atom-specific layer. The CoEn score breaks ties within each rank; IC ties prefer a larger reduction. PKT/AP observations also feed the CNF and AP score, so their rank is only one part of the resulting decision—not a simple reward for a safer move. Instincts are active ranking guidance, not learned CNF rules. `CHESSY_AP=0` disables AP/PKT detection and scoring; `--atom-off` can mask an instinct's atoms.
+
+The prefix trial runner is separate from the live instinct loader. `--extend-prefix` extends an opponent-specific experiment, and `--crystallize` writes its recorded outcomes to a unit-CNF file; neither automatically updates the opening book, the strategic or per-atom instinct files, or the rules loaded by Chessy.
+
+## Legacy hand-written knowledge
+The older full rule set is preserved in `kaa/legacy.rules` for comparison. Load it with `KAA_RULES=kaa/legacy.rules`; it is not the default seed.
+
+- **CTRSTEP, min steps to attack the center:** for N/B/R/Q a table gives the minimal number of moves (empty board) to reach a square that attacks d4/e4/d5/e5. A move that strictly reduces it for the moved piece triggers CTRSTEP, which is GOOD when nothing hangs (opening, middlegame).
+- **PROTECT / LOOSE, pieces protect each other:** counts non-pawn pieces defended by a friendly piece. A move that raises the count triggers PROTECT (GOOD when safe); a move that creates an undefended piece triggers LOOSE (BAD). Module COHESION, opening and middlegame only.
+- Within a tier, moves are ranked by net material, then by the number of independent positive reasons (phase-aware), then position.
+
+## Reading a decision: `./chessy why [fen]`
+Prints the whole path for one position: (1) the context and the modules it switched on, (2) the decision path: book move / STRONG move / workable set and which branch it took, with the brute-force search depth by depth, (3) the move played, (4) its atoms, numbers (material, Poc, support), forced outputs and the rules that fired (`[MODULE] antecedent -> output`), (5) the ranking table of the top moves. `explain [fen]` lists every move with its atoms and forced outputs. During normal UCI play Chessy also emits a protocol-safe line before `bestmove`, for example `info string Chessy atoms=CHECK,DEVELOP gain=0 loss=0 net=0`. The atom list contains every observed input atom fired for the chosen move. `gain` is immediate captured/promotion material; `loss` is the opponent's best immediate material threat after the move (a one-ply estimate, not a guaranteed eventual loss); `net = gain - loss`. `fatal_loss`, when present, is the worst fatal reply found by the optional fatal checker.
+Example, back-rank check (2 workable moves): the tier ranking prefers `e1d2` (Poc 0.50, support 2), the brute force finds it loses more at depth 5 (-600 vs -500) and plays `e1e2`:
+    workable set: 2 legal moves, 2 not NOGO, 2 after dropping soft-bad ones; policy bf, small = 4 -> brute force
+      depth 4: e1d2:-500 e1e2:<=-500   [733 nodes]
+      depth 5: e1d2:-600 e1e2:-500   [4637 nodes]
+      depth 6: node budget (6000) exhausted, keeping the result of depth 5
+    engine plays: e1e2
+
+## Policy: the workable set narrows with every move
+Chess is a game of prefixes: stay on a workable line or collapse. For each position CoEn derives the **workable set** W: legal moves not marked NOGO (loses material by static exchange, or forbidden), and not soft-BAD if that leaves anything. Then:
+1. a STRONG move (mate, free material) is always taken;
+2. **W small** (at most `CHESSY_SMALL`, default 4): **brute force**: iterative-deepening alpha-beta (full width for the replies, quiescence on captures, node budget `CHESSY_NODES` default 6000, depth `--depth N` (default 6; `CHESSY_DEPTH` is the environment fallback) over the workable moves only;
+3. **W large**: the CoEn tier ranking (tiers, net material, support, position).
+Select with `CHESSY_POLICY=base|bf|rng|rngbf|violent|kill` (default `base`); `./chessy duel N POL_A POL_B` plays two policies against each other (CHESSY_POC, CHESSY_FATAL and CHESSY_NARROW apply to side A only there; CHESSY_B_POC=1 gives side B Poc too). AP/PKT instincts are on by default (`CHESSY_AP=0` disables their detector and score); `CHESSY_POC`, `CHESSY_FATAL`, and `CHESSY_NARROW` default to off.
+
+Tested against `base` (CoEn tiers only), rules only, no memory (100-200 games):
+| Policy A | Score vs base |
+|---|---|
+| bf: brute force on small W, tiers otherwise | 59.5-67% |
+| rngbf: RNG over W when large, brute force when small | 33% |
+| violent: kill-rate ranking when large (captures, checks, opponent replies removed), brute force when small | 46.5% |
+| kill: kill-rate ranking always | 35% |
+| rng: uniform over W | 19.5% |
+| bf with a narrowing bonus in the ranking (side A only, 10 / 30 per reply removed) | 58.5% / 63.0% (no gain over plain bf) |
+So brute force on the narrowed set is what pays off; replacing the tier ranking with RNG or with a kill rate costs strength, and the violent idea gave nothing as a ranking term at this level. Complementary with learning (arena vs the plain memoryless base engine, 200 games): brute force only 62.0%, trained memory + statistics only 62.5%, both 70.2%.
+
+## fatal_move_checker: can the opponent run an offensive on the next move?
+For every candidate move the checker looks at all replies of the opponent in the position after it. A reply is **fatal** if it (1) mates, (2) wins at least 300 by capture (static exchange), or (3) gives check and every escape still loses at least 300 (royal fork). Exchange recaptures are checked with legal move generation, not geometric attack maps, so a king cannot be counted as a recapturer when the destination is protected by another enemy piece. It also counts the offensive replies (captures and checks). The atom FATAL fires when any reply is fatal; module GUARD turns it into NOGO (not a workable move) and BAD. The ranking additionally subtracts the severity of the worst fatal reply and 5 per offensive reply, so the preventive position wins, and when every move is fatal the least bad one is played. Among the preventive moves AP (default on) is applied first as a danger penalty; Poc is off by default and can be enabled as the next positional term. **Off by default** (deep checkers are avoided on purpose); `CHESSY_FATAL=1` switches it on, `./chessy why` shows its verdict for the played move when it is on.
+Examples: after 1.f3 e5, `g2g4` is FATAL (mate in 1: Qh4#); with a black knight on b4 aiming at c2, every move that ignores it is FATAL (royal fork of Ke1 and Ra1) while `e1d1`, `a1c1`, `a1b1` stay workable.
+Measured when switched on (`CHESSY_FATAL=1` for side A only in `duel`), same `bf` policy and Poc on both sides, 100 games per seed: 58.5% and 59.5% (about +9 points over 200 games). Games get longer (fewer quick collapses).
+
+## AP: Assault Potential
+AP measures attacking pressure against the player's occupied squares after a candidate move. For each friendly piece, it counts the opponent's geometrically attacking vectors (sliding vectors count only with a clear path). The king square contributes `n * 80`; every other occupied square contributes `n * 80 / D`, where `D` is its Chebyshev distance from the king (minimum 1). Contributions are summed into the move's AP score. Any positive AP triggers the AP atom and the AP module marks that move BAD; the ranking also subtracts `AP * CHESSY_AP / 10` (default weight 10, `0` disables AP/PKT). AP is evaluated and applied before Poc; Poc's existing calculation and rule are unchanged. `./chessy explain` and `./chessy why` show the AP value.
+
+**PKT: Prevent Knight's Threat.** When a knight geometrically attacks a friendly non-king occupied square, that square's AP contribution is multiplied by `80,000,000`; the PKT atom fires and the PKT module marks the move BAD. If the candidate position gives the friendly king a direct check threat, PKT/AP is suppressed and returns `0`, so the king-defense side can be handled normally.
+
+## Dynamic enemy-heavy ranking
+
+Each opposing queen, rook, bishop and knight receives a live mobility rank in every evaluated position. The metric is that piece's number of geometrically reachable squares hidden behind the first blocker on each ray (`piece_choke_points`); knights have no occupancy-blocked destinations in this metric. Fewer blocked destinations means a higher rank. Ties prefer the more valuable piece (queen, rook, bishop, knight), then the lower square for deterministic ordering.
+
+Candidate moves are rewarded for capturing a ranked target, newly attacking it, or increasing its blocked-destination count. Capturing is weighted most strongly; attacks and additional restriction are smaller bonuses so the existing opening-queen guard and tactical safeguards remain effective. The rank is calculated from the position before the candidate move, then each candidate is scored against those same targets. The feature is active while either the `attack` or `blockade` atom is enabled; disabling both turns this scoring layer off. The existing AP choke-point balance is unchanged.
+
+## mate_threat_checker: forced mate by the two highest-ranked enemy heavies
+After a candidate move the checker takes the two opponent pieces with the highest dynamic rank from the enemy-heavy ranking above (if only one heavy piece exists, that one is used), and runs a **restricted search of depth 4**. At the attacker's plies only those two tracked pieces may move (a tracked square follows its piece); on the attacker's final ply only checking moves are tried, since a non-checking move can never deliver mate and every non-mating reply scores exactly 0. Our defensive replies are not searched full width: a reply is evaluated only if it moves the king, captures a tracked piece, checks the attacker's king, or touches a square that can influence the mate -- the king zone, the geometric reach of the tracked pieces within the horizon, and the rays of enemy pieces already aiming at the zone. All remaining replies leave the mating geometry untouched and therefore share one value; a single representative of them is evaluated. A score above 29000 proves a forced mate within the horizon; the atom `mate_threat` fires and the module THREAT turns it into NOGO and BAD, so a move that allows the mate leaves the workable set. The ranking additionally subtracts `(30000 - mate ply) * 1000`, which sinks every mate-threatened move below the safe alternatives and prefers the slowest mate when every move is threatened. Mates that need more than 4 plies are not seen by design; escapes that keep the mate beyond the horizon (for example opening a king flight square) correctly do not fire the atom. The geometric pruning keeps the verdicts bit-for-bit identical to the full-width search while cutting the search nodes by roughly an order of magnitude.
+
+**Off by default** (like the fatal checker); `CHESSY_THREAT=1` switches it on, `./chessy why` shows the verdict for the played move together with the node count of the restricted search, and `./chessy h2fen FEN` runs the checker on a single position directly (`CHESSY_H2TRACE=1` prints the restricted search tree). Example: with a white queen guarding the back rank (`4r3/6k1/b7/8/8/8/5PPP/3Q2K1 w`), every queen sortie is flagged (the black rook, the top-ranked heavy, mates on e1) and the engine keeps the guard with `g1h1`; without the checker it plays the sortie `d1d6`. The atom can also be used in instinct expressions; `mate_threat=N` is included in the UCI info line when the chosen move is threatened.
+
+## Mutual support optimization
+
+Friendly piece-to-piece protection is maximized for every candidate move. The protection graph of the side to move is built before and after each legal move: every friendly piece is a node, and a directed edge (defender, defended) is drawn when the defender attacks the defended piece's square (sliders defend the first piece on each ray, pawns defend their two forward diagonals, king and knight defend their geometric neighbours). So
+
+```
+S(P)       = number of directed protection relations between friendly pieces
+dS         = S(P_after) - S(P_before)
+B_existing = protection relations that held before the move and no longer hold
+Score_support = alpha * dS - beta * B_existing
+```
+
+Equivalently, up to the per-position constant `alpha*S_before`, this is the `alpha*S_after - beta*B_existing` formulation; the ordering of candidates within one position is identical. `dS` rewards newly established support (a mutually protecting pair contributes 2 to S), `B_existing` penalizes moves that strip defenders - including a mover that interposes on its own side's defending ray. The graph is compared with piece identity across the move, so castling (two pieces move), en passant and promotions are handled correctly, and a defended piece that stays defended on a new square does not count as broken.
+
+The term is deliberately small relative to material (`net * 1000`), the AL urgency bonus and the dynamic enemy-heavy ranking (weights 2000 / 3000, capped at 30000), so captures, accepted exchanges and the heavy-piece hunt keep precedence; among quiet moves it is the tie-breaker that keeps the army connected. The atom `mutual` triggers when `dS > 0`; it is also an editable Kaa instinct (`kaa/instincts/atoms/39-mutual.md`) and a reason in favour in all phases. Mask with `--atom-off mutual`, switch off with `CHESSY_MUTUAL=0`, tune with `CHESSY_MUTUAL_A` (alpha) and `CHESSY_MUTUAL_B` (beta); for asymmetric tests side B can be given the layer with `CHESSY_B_MUTUAL=1`. Example: from `4k3/8/8/8/8/8/8/4K1N1 w - - 0 1` the engine plays `Ng1-f3` (the knight steps to a square where it defends the king) instead of the aimless `Ng1-h3` it chooses when the layer is masked.
+
+## Poc: positional coefficient
+`Poc = (free moves of the player) / (free moves of the opponent)`, measured after the move: the player's legal moves as if it were to move again, over the opponent's legal replies. Rule: the move(s) with the maximal Poc (within 3%) fire the atom POCMAX (`-POCMAX -e:HANG GOOD`, module POC), and Poc is added to the ranking inside each tier right after net material (`CHESSY_POC` = weight, default 0/off). Set `CHESSY_POC=10` to enable the rule. It favours moves that open lines and restrict the opponent (after 1.e4: 30 vs 20 moves, Poc 1.50).
+Measured with rules only (no memory), same `bf` policy on both sides, Poc for side A only, 100 games each: weight 3: 57.5%, 10: 59.5% and 51.5% (second seed), 30: 56.0%; about 56% over 400 games (about +6 points, 2.4 sigma).
+Caveat: memory, statistics and the book are learned from the games the engine plays, so they belong to the policy that produced them. The shipped `trained.games` was learned before Poc existed: with it, Poc on gives 63.2% vs the plain base engine, Poc off (`CHESSY_POC=0`) 70.2%, because under Poc the memory fires on 1% of moves instead of 7%. For the best combination, retrain under the final policy (`./chessy train ...` with Poc on, starting from an empty log).
+
+## Learning
+Bootstrap decision rules are loaded from `kaa/seed.rules` at startup (`KAA_RULES` selects another file). The default seed is deliberately minimal: checkmate/free material, avoid material-losing moves, and honor explicit FORBID. Chessy does not yet invent or validate new CNF rules. Game observations are still stored separately in the `$CHESSY_MEM` log (`chessy.games` by default; `none` disables it): one line per game, result, optional `@k`, then UCI moves. Position memory and piece statistics are rebuilt from this log.
+
+**1. Self-play and failure replay** (`./chessy train ROUNDS GAMES ARENA [ALTS [DECISIONS]]`, or `selfplay N` with `CHESSY_REPLAY=<alts>`)
+- Chessy plays itself with random choice among near-equal moves (`CHESSY_SEED`, default 1 in selfplay).
+- Every lost game is **replayed counterfactually**: at the last `DECISIONS` own moves before the collapse (material falling for good, or the mate), the best `ALTS` alternatives are played out to the end. The decision whose alternatives improved the result most is the one that mattered; there the original move and its alternatives get the **lesson weight** (`CHESSY_LESSON`, default 5) and the game lines are marked `@k`. All branches are logged. (Blaming the material-collapse move itself did not work: the side that lost lost again 69% of the time from there.)
+
+**2. Position memory.** Counts per position (n, points). A position seen at least `CHESSY_MINN` times (default 5, the confidence) with >=75% for the mover fires MEMGOOD, <=25% MEMBAD.
+
+**3. Statistics of pieces and support** (`./chessy stats` prints them). Generalizes across positions:
+- *Moves:* piece type x net support of the destination (defenders - attackers) x phase -> how the mover's game ended. Cells with n >= `CHESSY_PSN` (300) and a score >= 50+`CHESSY_PSMARGIN`% (6) fire PSGOOD, <= 50-margin fire PSBAD ("good moves with the best support").
+- *Losses:* piece type lost x its defenders -> was the position kept (material after the reply no worse than -50)? A moved piece that is attacked and sits in a low-keep cell fires KEEPLOW. Typical learned values: a knight lost undefended keeps the position 3% of the time, with one defender 32%, with two 86%.
+Rules (`-PSGOOD -e:HANG GOOD`, `-PSBAD BAD`, `-KEEPLOW BAD`, MEMGOOD/MEMBAD likewise) live in modules STATS and MEMORY, so the context can switch them like everything else.
+
+**4. The prefix: stable moves, grown by replay.** A game's *prefix* is its stable part, like an opening: moves that both sides keep playing because they stay good enough. `chessy.book` (`CHESSY_BOOK`, `none` disables, `CHESSY_BOOK_OFF=1` ignores it) maps a position to its stable move with `n` playouts and the mover's score. This book is the source of the PREFIX instinct's observation; PREFIX does not itself extend the book. Each replay (`./chessy prefix ITER [ARENA EVERY ALTS ROLLS]`):
+1. walks the book from the start (with probability `CHESSY_PFX_EPS`, default 25%, it samples another line, so the book becomes a tree) until the first position without a stable move: the frontier;
+2. tries the top `ALTS` candidates there with `ROLLS` playouts each, and commits the best one, so the prefix grows by one ply (limit `CHESSY_PFX_MAXPLY`, default 16);
+3. credits those playouts to every stable move above (cumulative score over everything that went through it), and demotes the first one that fell below 38% after n >= 48 (re-explored later; demotions persist);
+4. logs the playouts as games with the lesson weight on the frontier decision, so position memory and piece statistics keep learning from them.
+The engine plays book moves directly (for the learned side). `./chessy book` prints the main line; `explain` shows the book move of the position. The existing book-growth command remains self-play; use the Kaa trial runner below for opponent-specific alternating-color frontier experiments.
+
+For an external-opponent experiment, run `python3 kaa/prefix_trial.py ./chessy "/path/to/opponent" 2 --prefix "e2e4 e7e5" --frontier`. The runner tests every legal next move after the supplied prefix, plays each continuation against the named UCI opponent for the requested even number of games (Chessy white, then black, repeated), and appends one JSONL record per game to `kaa/prefix-trials.jsonl`. Chessy's game log defaults to `kaa/prefix-games.log` and is reloaded between games. The frontier is called empirically draw-stable only when every tested game is an actual draw; ply-limit unfinished games do not count as draws. `--extend-prefix` recursively appends the first lexicographic continuation only after every candidate at a frontier is draw-stable, bounded by `--max-prefix-plies` (default 16). `--crystallize` writes the recorded outcomes as deterministic unit-CNF atoms to `kaa/prefix-atoms.cnf` (override with `--crystallize-output`). These remain opponent- and prefix-specific observations and are not automatically loaded as Chessy's rules or book.
+
+`./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
+
+## Use
+Toggle CoEn atoms with repeatable CLI flags: `--atom-off AP` masks an atom and `--atom-on AP` re-enables it. Flags can appear before or after the command; atom names are case-sensitive (for example `./chessy --atom-off AP why`). All atoms are enabled by default except `good_potential`, which is opt-in because its detector can be noisy. Use `--atom-on good_potential` to enable its detection and influence; `--atom-off good_potential` keeps it fully disabled.
+Set `KAA_RULES=path` to load a different bootstrap rule file; its format is documented in `kaa/README.md`.
+
+    make test                 # perft suite + 20 games vs a random mover
+    ./chessy                  # UCI (cutechess-cli, Arena, ...)
+    ./chessy explain [fen]    # context, modules, and every move with its atoms and forced outputs
+    ./chessy why [fen]        # the decision path, rules fired, ranking
+    ./chessy bestmove [fen]
+    ./chessy duel 100 bf base  # policy against policy (CHESSY_MEM=none CHESSY_BOOK=none for rules only)
+    ./chessy vsrandom N
+    ./chessy train 6 100 400 2 4   # self-play + failure replay, measures each round (about 40 s/round)
+    ./chessy prefix 40 300 20  # grow the stable-move prefix by replay, measure every 20 replays
+    ./chessy book             # the learned opening line
+    ./chessy stats            # learned piece/support tables
+    ./chessy memory
+    CHESSY_MEM=trained.games ./chessy      # start from the shipped trained log (copy it first: UCI games are appended)
+    python3 match.py ./chessy /path/to/other_uci_engine 30
+
+### Play on Lichess
+
+Use a Lichess bot account and create an API token with the `bot:play` scope. The default Kaa seed and all four instinct files load automatically. Against a known opponent, Chessy first follows that opponent's saved longest line for the color Chessy is playing, then falls back to the global book, then ordinary instinct/rule ranking:
+
+    make chessy
+    export LICHESS_TOKEN='your-token'
+    python3 lichess_bot.py ./chessy
+
+To select a different Kaa rule file, set `KAA_RULES` for the bot process. The instincts remain enabled:
+
+    KAA_RULES=kaa/legacy.rules CHESSY_POLICY=bf python3 lichess_bot.py ./chessy
+
+The bot also works when started outside the engine directory; Kaa paths are resolved relative to the Chessy executable:
+
+    # From the repository root, after exporting LICHESS_TOKEN:
+    python3 knowledge/Chessy.CoEn/lichess_bot.py knowledge/Chessy.CoEn/chessy
+
+To record bot games, pass `-recording` and a directory:
+
+    python3 lichess_bot.py ./chessy -recording ./lichess-recordings
+
+All other command-line arguments are forwarded unchanged to Chessy. This
+includes repeatable atom switches and future engine options; their values are
+preserved too:
+
+    python3 lichess_bot.py ./chessy \
+        -recording ./lichess-recordings \
+        -prefix-store ./prefix/stockfish.json \
+        -start-prefix-from 3 \
+        --atom-on IC --atom-off CASTLE
+
+The bridge-specific `-recording`, `-prefix-store`, and `-start-prefix-from`
+options can appear before or after engine options. `-start-prefix-from N`
+sets the maximum initial prefix length to N plies; the actual seed is
+`min(N, floor(first_capture_ply / 2))`. If omitted, the existing half-capture
+rule is used without a cap. Later losses still grow the saved prefix by one
+ply each, regardless of this initial cap. The option also accepts
+`-start-prefix-from=N`. If the engine path is omitted, `./chessy` is used.
+Use `--` to explicitly mark the remaining arguments as engine arguments.
+
+Chessy writes each game to a separate `<game-id>.game` file in that directory
+using its raw game-log format. Recorded games are available to Chessy's memory.
+Without `-recording`, the runner sets `CHESSY_MEM=none`, so games do not modify
+local learning data; Kaa rules and instincts are still used. The runner accepts
+standard-chess challenges and plays through the UCI engine. For every move,
+the bridge captures Chessy's `info string Chessy atoms=... gain=... loss=...`
+line and prints a compact report to stderr immediately after the move:
+
+    <game-id>: e2e4 (white)
+      atoms: CTRSTEP,PROTECT
+      gain: 0  loss: 100  net: -100
+
+If Chessy emits `fatal_loss`, that is printed as an additional line. Reports
+are per selected move; if no diagnostic is emitted, the bridge simply prints
+the move. Keep the token out of source control; stop the runner with Ctrl-C.
+
+The prefix-store file identifies the opponent (for example,
+`-prefix-store ./prefix/stockfish.json`); Lichess opponent IDs are not needed.
+Each file keeps separate White and Black lines. Chessy uses the line for the
+color it is playing; the two color lines are independent chronological game
+records and are never mirrored or borrowed across colors (rank-flipping and
+swapping plies can reverse captures and create illegal moves). If Chessy loses,
+that game's line replaces the saved line for that color. Wins and draws do not
+change the saved lines. If the selected line has no move at a position, the
+global book and then normal ranking remain available. The default file is
+`kaa/opponent-prefixes.json`; override it with `-prefix-store /path/file.json`
+or `CHESSY_PREFIX_STORE`.
+
+## Measured
+- The measurements below describe the previous full-rule, brute-force-default configuration, not the new minimal bootstrap. Reproduce it with `KAA_RULES=kaa/legacy.rules CHESSY_POLICY=bf CHESSY_AP=10`.
+- Perft: 5 standard positions exact. Versus a random mover: 40/40 wins.
+- Learning curve, fresh log, 100 self-play games per round + counterfactual replay (2 alternatives at 4 decisions per loss), arena 400 games per round vs the memoryless engine: round 0 (nothing learned) 47.0%, then 62.2, 57.9, 58.2, 64.1% (3250 logged games). Standard error about 2.4%.
+- Ablation on that log (600 games, same random stream; identical engines score 46.2% here): memory + statistics 63.7%, statistics alone 41.2% (many draws), position memory alone 51.1%. The parts only work together.
+- Independent check over UCI, 30 games each, 0.1 s/move, against the earlier engine v0: trained 22-8, same engine without memory 16.5-13.5 (about +18 points; samples are small, +-8%).
+- Prefix book alone (no memory, empty start): 60 replays grew a coherent opening on its own (`g1f3 b8c6 d2d4 g8f6 b1c3 d7d5 c1e3 c8f5 ...`, every move scoring about 50%), arena 48-54%: no measurable gain, the book was used on 3.5% of moves.
+- Prefix on top of the learned log (6136 games, 58 stable moves; 600 games, same random stream): memory + statistics + book 58.8%, memory + statistics without book 63.0%, book alone 50.4%, nothing 46.2%. So the book does not add strength yet. Likely reasons: coverage (the opponent leaves the book by move 2-3, 3-7% of moves), and 12 playouts cannot tell apart opening moves that differ by a point or two at this playing strength. It needs far more replays, or an engine for which the opening matters.
+- Earlier attempts that did not work: whole-game results on exact positions (flat at about 50% after 5000 games), blaming the material-collapse move (flat).
+- Bug found on the way: the position table (4M entries now, no inserts above 70% load) had silently filled up at 524k positions, which made everything slow.
+
+## Limits (honest)
+Search only on narrowed sets (at most 4 workable moves, 6000 nodes); on larger sets it is one ply plus a static threat check, so any engine that searches every move two plies deep will beat it. COHESION also marks natural moves like Bc4 as BAD because the bishop is not yet defended; that is what the rule says. The learned effect is measured against the engine itself and one older engine, not against outside engines. Masks are fixed per query (context chosen in C); free mask bits, nested atoms, emptied clauses as objects, and the statistics as proper maybe atoms `A |- B (P)` with `n` kept per atom are not implemented yet (the tables are their first form).

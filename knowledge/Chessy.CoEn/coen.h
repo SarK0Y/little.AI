@@ -5,7 +5,7 @@
 #define COEN_H
 #define CO_MAXATOM 48
 #define CO_MAXRULE 64
-#define CO_MAXMOD  14
+#define CO_MAXMOD  16
 #define CO_MAXCL   400
 
 typedef struct { int atom, e, neg; } CoLit;            /* e=1: emptiness literal */

@@ -1,0 +1,5 @@
+# PSBAD instinct
+
+```text
+PSBAD
+```

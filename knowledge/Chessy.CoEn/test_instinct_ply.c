@@ -243,6 +243,56 @@ int main(void) {
         atom_enabled[A_CLEARANCE] = 1;
     }
 
+    /* Mutual support: directed protection relations between friendly pieces,
+     * compared across one move by piece identity. */
+    {
+        Pos p, after; Move m; Eval ev; SupportResult sp;
+        /* Ra1-f1 keeps the rook->king relation and adds king->rook: dS=+1 */
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/8/8/R5KR w - - 0 1"));
+        m = find_move(&p, 0, 5); assert(m);                        /* Ra1-f1 */
+        after = make_move(&p, m);
+        mutual_support(&p, &after, WHITE, m, &sp);
+        assert(sp.before == 3 && sp.after == 4);
+        assert(sp.delta == 1 && sp.broken == 0 && sp.fresh == 1);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.obs[A_MUTUAL] && ev.ms_delta == 1 && ev.ms_broken == 0);
+        /* Rh1-h5 abandons the mutual rook/king pair: 2 relations break */
+        m = find_move(&p, 7, 47); assert(m);                       /* Rh1-h5 */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_MUTUAL] && ev.ms_delta == -2 && ev.ms_broken == 2);
+        /* castling keeps rook->king and adds king->rook */
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/8/8/4K2R w K - 0 1"));
+        m = find_move(&p, 4, 6); assert(m);                        /* O-O */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.obs[A_CASTLE] && ev.obs[A_MUTUAL] &&
+               ev.ms_delta == 1 && ev.ms_broken == 0);
+        /* the mover can also interpose on a defending ray: Nd2-f1 breaks
+         * rook a1 -> king g1 while the knight gains two protectors */
+        assert(pos_from_fen(&p, "7k/8/8/8/8/8/3N4/R5K1 w - - 0 1"));
+        m = find_move(&p, 11, 5); assert(m);                      /* Nd2-f1 */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.ms_delta == 1 && ev.ms_broken == 1 && ev.ms_fresh == 2);
+        /* a pawn leaving its defended knight also abandons its own king
+         * defender: d2-d3 breaks pawn->N and king->pawn */
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/2N5/3P4/4K3 w - - 0 1"));
+        m = find_move(&p, 11, 19); assert(m);                     /* d2-d3 */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_MUTUAL] && ev.ms_delta == -2 && ev.ms_broken == 2);
+        /* the L1 mask switches the detector off */
+        atom_enabled[A_MUTUAL] = 0;
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/8/8/R5KR w - - 0 1"));
+        m = find_move(&p, 0, 5); assert(m);                       /* Ra1-f1 */
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_MUTUAL] && ev.ms_delta == 0);
+        atom_enabled[A_MUTUAL] = 1;
+    }
+
     puts("Kaa instinct atom and ply tests passed");
     return 0;
 }
