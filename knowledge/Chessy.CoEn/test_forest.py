@@ -76,6 +76,38 @@ class ForestTests(unittest.TestCase):
             self.assertIsNotNone(parsed)
             self.assertEqual(parsed[2], "black")
 
+    def test_perhaps_keeps_positive_prefixes_and_win_overrides_draw(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            games = root / "games"
+            games.mkdir()
+            (games / "draw.game").write_text(
+                "1/2 @chessy=white e2e4 e7e5\n", encoding="utf-8")
+            (games / "win.game").write_text(
+                "1-0 @chessy=white e2e4 e7e5\n", encoding="utf-8")
+            original = forest.diagnose_many
+            forest.diagnose_many = lambda _engine, move_lists: [[
+                {"ply": i + 1, "move": m, "side": "white" if i % 2 == 0 else "black",
+                 "gain": 0, "loss": 0, "net": 10, "al_cost": 0,
+                 "ic_delta": 2, "support": 0, "ms_delta": 1,
+                 "ms_broken": 0, "ms_fresh": 0} for i, m in enumerate(moves)]
+                for moves in move_lists]
+            try:
+                args = type("Args", (), {"forest": str(root / "forest"),
+                    "engine": str(root / "chessy"), "inputs": [str(games)],
+                    "length": 2, "min_losses": 2, "min_positive": 1, "reset": False})()
+                self.assertEqual(forest.learn(args), 0)
+            finally:
+                forest.diagnose_many = original
+            data = json.loads((root / "forest/perhaps/prefixes.json").read_text())
+            self.assertEqual(len(data["prefixes"]), 1)
+            item = data["prefixes"][0]
+            self.assertEqual(item["side"], "white")
+            self.assertEqual(item["moves"], ["e2e4", "e7e5"])
+            self.assertEqual(item["result"], "win")
+            self.assertEqual(item["observations"], 2)
+            self.assertTrue(item["replaced"])
+
     def test_learn_stable_and_candidate_prefixes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

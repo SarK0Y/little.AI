@@ -14,6 +14,20 @@ python3 forest.py show
 Only stable entries are exported to the runtime index. Candidate prefixes are
 never used during live play.
 
+## Promising wins and draws
+
+Every completed win or draw contributes up to its first `--length` plies to
+`forest/perhaps/prefixes.json`, on the side that won (or Chessy's side for a
+draw; legacy untagged draws are recorded for both sides). This is a separate
+archive: `perhaps/` is not loaded by the engine and does not change `stable.tsv`.
+
+An identical side+move prefix is kept once. A better result replaces its saved
+variant: win outranks draw; equal results are compared by higher summed one-ply
+net and IC deltas, then lower material-risk and support-break totals, then
+higher support delta. These are transparent diagnostic proxies, not a deep
+search evaluation. The observation count is retained when a prefix is seen
+again. Different move sequences remain separate alternatives.
+
 ## Live use
 
 The C engine loads `forest/prefixes/stable.tsv` at startup. For each stable

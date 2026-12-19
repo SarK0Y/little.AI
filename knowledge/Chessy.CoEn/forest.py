@@ -221,15 +221,22 @@ def learn(args):
         elif record.get("analysis_length") != args.length:
             jobs.append(record)
 
-    # One engine startup for all new/stale losses. Each game contributes only
-    # its first N plies, and unchanged records reuse their cached diagnosis.
+    # Positive games also get a cheap one-ply quality pass. Their prefixes
+    # are kept separately in forest/perhaps and never promoted automatically
+    # into the trusted runtime index.
+    perhaps_jobs = [r for r in all_records
+                    if positive_sides_for(r) and r["moves"]
+                    and r.get("perhaps_length") != args.length]
+    replay_jobs = jobs + [r for r in perhaps_jobs if r not in jobs]
     try:
-        all_rows = diagnose_many(engine, [r["moves"][:args.length] for r in jobs])
+        all_rows = diagnose_many(engine, [r["moves"][:args.length] for r in replay_jobs])
     except RuntimeError as exc:
         print(f"forest: batch replay failed: {exc}", file=sys.stderr)
         return 1
 
-    for record, rows in zip(jobs, all_rows):
+    rows_by_id = {record["id"]: rows for record, rows in zip(replay_jobs, all_rows)}
+    for record in jobs:
+        rows = rows_by_id[record["id"]]
         record["analysis_length"] = args.length
         if not rows:
             record["diagnostics"] = []
@@ -243,6 +250,25 @@ def learn(args):
         record["candidate"] = first_bad is None
         record["first_bad_ply"] = first_bad
         record["reason"] = None if record["candidate"] else "premise inside target prefix"
+
+    for record in perhaps_jobs:
+        rows = rows_by_id[record["id"]]
+        quality = {}
+        if rows:
+            for side in positive_sides_for(record):
+                own = [row for row in rows if row["side"] == side]
+                quality[side] = {
+                    # Transparent one-ply proxies, not a deep-search position
+                    # score: higher net/IC is better; lower material risk and
+                    # fewer broken support links are better.
+                    "net": sum(row["net"] for row in own),
+                    "ic_delta": sum(row["ic_delta"] for row in own),
+                    "material_risk": sum(max(0, row["loss"]) for row in own),
+                    "support_broken": sum(max(0, row["ms_broken"]) for row in own),
+                    "support_delta": sum(row["ms_delta"] for row in own),
+                }
+        record["perhaps_length"] = args.length
+        record["perhaps_quality"] = quality
 
     buckets = {}
     report_rows = []
@@ -289,6 +315,39 @@ def learn(args):
             item["status"] = "candidate"
             candidates.append(item)
 
+    # Keep every distinct positive prefix in a separate, deliberately
+    # untrusted pool. For an identical side+move prefix, the best game wins:
+    # win > draw, then better one-ply net/IC, then lower material risk and
+    # fewer broken support links. A later inferior result cannot overwrite it.
+    perhaps_by_key = {}
+    for record in all_records:
+        if not record["moves"]:
+            continue
+        for side in positive_sides_for(record):
+            quality = record.get("perhaps_quality", {}).get(side)
+            if not quality:
+                continue
+            result = "draw" if record["result"] == "draw" else "win"
+            rank = (2 if result == "win" else 1, quality["net"],
+                    quality["ic_delta"], -quality["material_risk"],
+                    -quality["support_broken"], quality["support_delta"])
+            moves = record["moves"][:args.length]
+            key = (side, " ".join(moves))
+            previous = perhaps_by_key.get(key)
+            observations = 1 if previous is None else previous["observations"] + 1
+            entry = {"side": side, "moves": moves, "length": len(moves),
+                     "result": result, "quality": quality, "rank": list(rank),
+                     "source": record["source"], "game_id": record["id"],
+                     "observations": observations}
+            if previous is None or tuple(rank) > tuple(previous["rank"]):
+                entry["replaced"] = previous is not None
+                perhaps_by_key[key] = entry
+            else:
+                previous["observations"] = observations
+
+    perhaps = sorted(perhaps_by_key.values(),
+                     key=lambda x: (x["side"], " ".join(x["moves"])))
+
     # Persist the replay cache first. Future calls only analyze newly seen games
     # (or all losses when the requested prefix length changes).
     atomic_json(observations_path, {"format": 1, "prefix_length": args.length,
@@ -297,6 +356,12 @@ def learn(args):
         "format": 1, "prefix_length": args.length, "prefixes": stable})
     atomic_json(root / "prefixes" / "candidates.json", {
         "format": 1, "prefix_length": args.length, "prefixes": candidates})
+    atomic_json(root / "perhaps" / "prefixes.json", {
+        "format": 1, "prefix_length": args.length,
+        "description": "Promising prefixes from Chessy wins and draws; not loaded by the engine.",
+        "ranking": ["win over draw", "higher net", "higher IC delta",
+                    "lower material risk", "fewer broken support links", "higher support delta"],
+        "prefixes": perhaps})
 
     # Compact runtime index consumed directly by the C engine.  Each row is:
     # side loss_support positive_validation UCI-moves...  The engine replays
@@ -340,6 +405,7 @@ def learn(args):
               "chessy_results": dict(chessy_counts), "game_marks": game_marks,
               "analyzed_loss_games": analyzed_losses,
               "stable_prefixes": len(stable), "candidate_prefixes": len(candidates),
+              "perhaps_prefixes": len(perhaps),
               "min_losses": args.min_losses, "min_positive": args.min_positive,
               "premise_definitions": {
                   "BAD_TEMPO": "negative IC/hold-area delta",
@@ -350,6 +416,7 @@ def learn(args):
     atomic_json(root / "reports" / "learning.json", report)
     print(f"forest: {len(all_records)} games ({counts['white']} white wins, {counts['black']} black wins, {counts['draw']} draws); {new_count} new")
     print(f"forest: replayed {len(jobs)} loss games; {analyzed_losses} loss-derived prefixes at length {args.length}; {len(stable)} stable, {len(candidates)} candidates")
+    print(f"forest: {len(perhaps)} positive prefixes kept in {root / 'perhaps' / 'prefixes.json'}")
     print(f"forest: wrote {root / 'prefixes' / 'stable.json'}")
     print(f"forest: wrote C runtime index {runtime_index}")
     return 0
@@ -357,15 +424,27 @@ def learn(args):
 
 def show(args):
     root = Path(args.forest).resolve()
-    for name in ("stable", "candidates"):
-        path = root / "prefixes" / f"{name}.json"
+    for name in ("stable", "candidates", "perhaps"):
+        path = (root / "perhaps" / "prefixes.json" if name == "perhaps"
+                else root / "prefixes" / f"{name}.json")
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"prefixes": []}
-        items = sorted(data.get("prefixes", []),
-                       key=lambda x: (x["loss_support"], x["positive_validation"]), reverse=True)
+        if name == "perhaps":
+            items = sorted(data.get("prefixes", []),
+                           key=lambda x: tuple(x.get("rank", [])), reverse=True)
+        else:
+            items = sorted(data.get("prefixes", []),
+                           key=lambda x: (x["loss_support"], x["positive_validation"]), reverse=True)
         print(f"{name}: {len(items)}")
         shown = items if args.all else items[:args.limit]
         for item in shown:
-            print(f"  side={item['side']} n={item['loss_support']} positive={item['positive_validation']}  {' '.join(item['moves'])}")
+            if name == "perhaps":
+                quality = item["quality"]
+                print(f"  side={item['side']} result={item['result']} seen={item['observations']} "
+                      f"net={quality['net']} ic={quality['ic_delta']} "
+                      f"material-risk={quality['material_risk']} support-breaks={quality['support_broken']} "
+                      f"{' '.join(item['moves'])}")
+            else:
+                print(f"  side={item['side']} n={item['loss_support']} positive={item['positive_validation']}  {' '.join(item['moves'])}")
         if len(shown) < len(items):
             print(f"  ... {len(items) - len(shown)} more (use --all)")
     return 0

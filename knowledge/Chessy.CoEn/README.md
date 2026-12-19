@@ -339,4 +339,11 @@ python3 ./lichess_bot.py ./chessy -recording ./games \
 ```
 
 Automatic learning is only enabled when `-recording` is supplied. Aborted and
-no-start games are not added to the forest.
+no-start games are not added to the forest. Completed wins and draws also
+populate `forest/perhaps/prefixes.json`: up to the first `-forest-length` plies
+are kept as distinct positive prefixes, with shorter games contributing all
+available plies. Distinct positive prefixes are kept
+as alternatives, while a better result replaces the saved variant for an
+identical side+move prefix. This archive is separate from `stable.tsv` and is
+not consulted by live move selection yet. Equal outcomes are ranked using
+one-ply net/IC and material/support-risk diagnostics, not deep search.
