@@ -621,6 +621,90 @@ static uint64_t dem[DEM_MAX]; static int ndem;
 static int book_on = 1;
 static long book_hits;
 
+/* Stable forest continuations, indexed by the exact position hash and move.
+ * Python only builds the compact TSV; live lookup and ranking stay in C. */
+typedef struct { uint64_t h; Move m; uint16_t weight; uint8_t used; } ForestE;
+#define FOREST_SIZE (1u << 16)
+static ForestE forest_tab[FOREST_SIZE];
+static long forest_entries;
+static int forest_on;
+
+static ForestE *forest_slot(uint64_t h, Move m, int create) {
+    uint64_t key = h ^ ((uint64_t)(m + 1) * 0x9E3779B97F4A7C15ULL);
+    uint32_t i = (uint32_t)(key ^ (key >> 32)) & (FOREST_SIZE - 1);
+    for (uint32_t k = 0; k < FOREST_SIZE; k++, i = (i + 1) & (FOREST_SIZE - 1)) {
+        ForestE *e = &forest_tab[i];
+        if (!e->used) {
+            if (!create) return NULL;
+            e->used = 1; e->h = h; e->m = m; e->weight = 0;
+            forest_entries++;
+            return e;
+        }
+        if (e->h == h && e->m == m) return e;
+    }
+    return NULL;
+}
+
+static int forest_load(void) {
+    const char *path = getenv("CHESSY_FOREST");
+    if (!path) path = "forest/prefixes/stable.tsv";
+    if (!*path || !strcmp(path, "none")) return 1;
+    FILE *f = fopen(path, "r");
+    if (!f) return 1; /* An absent forest is a normal memoryless/fallback setup. */
+    char line[16384];
+    int lineno = 0;
+    while (fgets(line, sizeof line, f)) {
+        lineno++;
+        if (!strchr(line, '\n') && !feof(f)) {
+            fprintf(stderr, "chessy: forest line too long at %s:%d\n", path, lineno);
+            fclose(f); return 0;
+        }
+        char *save = NULL;
+        char *side = strtok_r(line, " \t\r\n", &save);
+        if (!side || side[0] == '#') continue;
+        int wanted_side = !strcmp(side, "white") ? WHITE :
+                          !strcmp(side, "black") ? BLACK : -1;
+        char *loss_s = strtok_r(NULL, " \t\r\n", &save);
+        char *positive_s = strtok_r(NULL, " \t\r\n", &save);
+        if (wanted_side < 0 || !loss_s || !positive_s) continue;
+        char *end = NULL;
+        unsigned long losses = strtoul(loss_s, &end, 10);
+        if (!end || *end) continue;
+        unsigned long positives = strtoul(positive_s, &end, 10);
+        if (!end || *end) continue;
+        Pos pos; pos_from_fen(&pos, START_FEN);
+        char *token;
+        int plies = 0, valid = 1;
+        while ((token = strtok_r(NULL, " \t\r\n", &save)) != NULL) {
+            Move m = str_to_move(&pos, token);
+            if (!m) { valid = 0; break; }
+            if (pos.side == wanted_side) {
+                ForestE *e = forest_slot(pos_hash(&pos), m, 1);
+                if (!e) { valid = 0; break; }
+                unsigned long w = losses * 8UL + positives * 4UL;
+                if (w > 65535UL) w = 65535UL;
+                unsigned long total = (unsigned long)e->weight + w;
+                e->weight = (uint16_t)(total > 65535UL ? 65535UL : total);
+            }
+            pos = make_move(&pos, m);
+            plies++;
+        }
+        if (!valid || plies == 0) {
+            fprintf(stderr, "chessy: ignoring invalid forest prefix at %s:%d\n", path, lineno);
+        }
+    }
+    if (ferror(f)) { fprintf(stderr, "chessy: error reading forest '%s'\n", path); fclose(f); return 0; }
+    fclose(f);
+    forest_on = forest_entries > 0;
+    return 1;
+}
+
+static unsigned forest_weight(uint64_t h, Move m) {
+    if (!forest_on) return 0;
+    ForestE *e = forest_slot(h, m, 0);
+    return e ? e->weight : 0;
+}
+
 static const char *book_path(void) {
     const char *e = getenv("CHESSY_BOOK");
     if (!e) return "chessy.book";
@@ -752,6 +836,9 @@ static void mem_save(const Move *mv, int nm, int res2, int branch) {
     FILE *f = fopen(path, "a"); if (!f) return;
     fprintf(f, "%s", res_str(res2));
     if (branch >= 0) fprintf(f, " @%d", branch);
+    const char *game_color = getenv("CHESSY_GAME_COLOR");
+    if (game_color && (!strcmp(game_color, "white") || !strcmp(game_color, "black")))
+        fprintf(f, " @chessy=%s", game_color);
     for (int i = 0; i < nm; i++) { char b[8]; move_to_str(mv[i], b); fprintf(f, " %s", b); }
     fputc('\n', f); fclose(f);
 }
@@ -783,7 +870,10 @@ static void mem_load(void) {
         int res = !strcmp(t, "1-0") ? 2 : !strcmp(t, "0-1") ? 0 : !strcmp(t, "1/2") ? 1 : -1;
         Pos p; pos_from_fen(&p, START_FEN); int nm = 0, ok = 1, branch = -1;
         for (t = strtok(NULL, " \n"); t && nm < 1024; t = strtok(NULL, " \n")) {
-            if (*t == '@') { branch = atoi(t + 1); continue; }
+            if (*t == '@') {
+                if (t[1] >= '0' && t[1] <= '9') branch = atoi(t + 1);
+                continue;
+            }
             Move m = str_to_move(&p, t); if (!m) { ok = 0; break; }
             p = make_move(&p, m); mv[nm++] = m;
         }
@@ -1301,7 +1391,7 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
 
 /* ---------- decision ---------- */
 static int narrow_w_g = 0, narrow_env = 0;                         /* CHESSY_NARROW: bonus per opponent reply removed */
-typedef struct { Move m; int tier, support, instinct_rank; long long key; Eval ev; int f[5]; } Cand;
+typedef struct { Move m; int tier, support, instinct_rank; unsigned forest_weight; long long key; Eval ev; int f[5]; } Cand;
 
 #define OPPONENT_PREFIX_MAX 512
 typedef struct { uint64_t h; Move m; } OpponentPrefixE;
@@ -1352,10 +1442,9 @@ static Move opponent_prefix_move(const Pos *p) {
 }
 
 static int candidate_better(const Cand *x, const Cand *y) {
+    /* EXACT_PREFIX is an explicitly requested deterministic continuation. */
     if ((x->instinct_rank == R_EXACT_PREFIX) != (y->instinct_rank == R_EXACT_PREFIX))
         return x->instinct_rank == R_EXACT_PREFIX;
-    if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
-        return x->instinct_rank == R_PREFIX;
     /* A mate in hand beats every other candidate, material included:
      * STRONG covers both WINS and MATE, so without this check a pawn grab
      * can outrank a mating move on the geometric tie-breakers. */
@@ -1364,6 +1453,11 @@ static int candidate_better(const Cand *x, const Cand *y) {
     if ((x->f[0] == 1) != (y->f[0] == 1)) return x->f[0] == 1;
     if ((x->f[4] != 1) != (y->f[4] != 1)) return x->f[4] != 1;
     if ((x->tier >= 0) != (y->tier >= 0)) return x->tier >= 0;
+    /* A safe stable-forest continuation beats a non-forest move.  If several
+     * branches match, the normal instinct/evaluation ordering ranks them. */
+    if ((x->forest_weight > 0) != (y->forest_weight > 0)) return x->forest_weight > 0;
+    if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
+        return x->instinct_rank == R_PREFIX;
     if (x->instinct_rank != y->instinct_rank) return x->instinct_rank > y->instinct_rank;
     if (x->instinct_rank == R_IC && x->ev.ic_delta != y->ev.ic_delta)
         return x->ev.ic_delta > y->ev.ic_delta;
@@ -1471,6 +1565,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     rank_enemy_heavies(p, p->side, enemy_heavy_rank);
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
+        cs[i].forest_weight = forest_weight(pos_hash(p), lm[i]);
         detect(p, lm[i], hist, nh, base_hold, &cs[i].ev);
         cs[i].ev.obs[A_EXACT_PREFIX] = opponent_prefix && opponent_prefix == lm[i];
         cs[i].ev.obs[A_PREFIX] = prefix && prefix->m == lm[i];
@@ -1560,6 +1655,12 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
             c->key += sup;
         }
         if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;
+        /* Confidence is deliberately a small tie-breaker, not a substitute
+         * for Chessy's tactical, exchange, tempo or support evaluation. */
+        if (c->forest_weight) {
+            unsigned fw = c->forest_weight > 255U ? 255U : c->forest_weight;
+            c->key += (long long)fw * 2LL;
+        }
     }
     return n;
 }
@@ -1661,6 +1762,10 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     if (!n) return 0;
     int best = 0;
     for (int i = 1; i < n; i++) if (candidate_better(&cs[i], &cs[best])) best = i;
+    if (cs[best].forest_weight && trace) {
+        char b[8]; move_to_str(cs[best].m, b);
+        printf("  path: stable FOREST continuation %s (confidence=%u)\n", b, cs[best].forest_weight);
+    }
     if (cs[best].instinct_rank == R_EXACT_PREFIX) {
         if (trace) { char b[8]; move_to_str(cs[best].m, b);
             printf("  path: EXACT_PREFIX instinct: %s\n", b); }
@@ -1678,7 +1783,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
         return cs[best].m;
     }
     if (trace && cs[best].tier == 3) printf("  path: a STRONG move exists (mate or free material): the best of them is played\n");
-    else if (trace) {
+    else if (trace && !cs[best].forest_weight) {
         const char *rank_name = "neutral";
         if (cs[best].instinct_rank == R_PKT) rank_name = "PKT";
         else if (cs[best].instinct_rank == R_AP) rank_name = "AP";
@@ -1764,6 +1869,7 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
         if (!masked_used) snprintf(masked, sizeof masked, "none");
         printf("info string Chessy atoms=%s masked=%s gain=%d loss=%d net=%d", atoms, masked,
                cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net);
+        if (cs[i].forest_weight) printf(" forest=stable confidence=%u", cs[i].forest_weight);
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         if (cs[i].ev.h2_mate) printf(" mate_threat=%d", cs[i].ev.h2_ply);
         printf("\n");
@@ -1834,7 +1940,7 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
     print_derivation(co, c);
     qsort(cs, n, sizeof *cs, cmp_desc);
-    printf("5. ranking (Prefix, strong/NOGO safeguards, instinct priority, then CoEn key):\n");
+    printf("5. ranking (EXACT_PREFIX, tactical safeguards, stable forest, instincts, then CoEn key):\n");
     printf("   %-6s %4s %6s %8s %5s %8s %7s %4s %3s\n", "move", "tier", "net", "AP", "poc", "support", "pos", "NOGO", "IC");
     for (int i = 0; i < n && i < 8; i++) {
         move_to_str(cs[i].m, ms);
@@ -1882,6 +1988,63 @@ static int game_move(Game *g, const char *s) {
     if (g->nh < 4095) g->hist[g->nh++] = pos_hash(&g->pos);
     if (g->nm < 1024) g->mv[g->nm++] = m;
     return 1;
+}
+/* Machine-readable, one-ply diagnostic stream used by forest.py.  It reuses
+ * Chessy's normal move evaluator; no search or counterfactual tree is run. */
+static int forest_line(Co *co, int argc, char **argv) {
+    (void)co;
+    Game verify; game_set(&verify, START_FEN);
+    for (int a = 0; a < argc; a++) if (!game_move(&verify, argv[a])) {
+        fprintf(stderr, "forest-line: illegal move at ply %d: %s\n", a + 1, argv[a]);
+        return 2;
+    }
+    Game g; game_set(&g, START_FEN);
+    puts("[ ");
+    int emitted = 0;
+    for (int a = 0; a < argc; a++) {
+        const char *played = argv[a];
+        Move wanted = str_to_move(&g.pos, played);
+        int base_hold = atom_enabled[A_IC] && !in_check(&g.pos, g.pos.side)
+                      ? hold_area(&g.pos, g.pos.side ^ 1) : -1;
+        Eval ev; memset(&ev, 0, sizeof ev);
+        detect(&g.pos, wanted, g.hist, g.nh, base_hold, &ev);
+        int ph = phase_of(&g.pos), support = 0;
+        static const struct { int atom, phases; } PRO[] = {
+            {A_DEVELOP, 3}, {A_CENTER, 3}, {A_CASTLE, 3}, {A_CTRSTEP, 3}, {A_PROTECT, 3},
+            {A_CHECK, 7}, {A_KINGACT, 4}, {A_MEMGOOD, 7}, {A_PSGOOD, 7}, {A_POCMAX, 7},
+            {A_BLOCKADE, 7}, {A_CLEARANCE, 7}, {A_MUTUAL, 7}};
+        for (unsigned k = 0; k < sizeof PRO / sizeof *PRO; k++)
+            if (PRO[k].phases & (1 << ph)) support += ev.obs[PRO[k].atom];
+        char fen[100], ms[8];
+        pos_to_fen(&g.pos, fen); move_to_str(wanted, ms);
+        printf("%s{\"ply\":%d,\"fen\":\"%s\",\"move\":\"%s\",\"side\":\"%s\",\"gain\":%d,\"loss\":%d,\"net\":%d,\"al_cost\":%d,\"ic_delta\":%d,\"support\":%d,\"ms_delta\":%d,\"ms_broken\":%d,\"ms_fresh\":%d,\"atoms\":[",
+               emitted ? ",\n" : "", a + 1, fen, ms, g.pos.side == WHITE ? "white" : "black",
+               ev.gain, ev.threat, ev.net, ev.al_loss, ev.ic_delta,
+               support, ev.ms_delta, ev.ms_broken, ev.ms_fresh);
+        int first = 1;
+        for (int k = 0; k < N_INPUT; k++) if (ev.obs[k]) {
+            printf("%s\"%s\"", first ? "" : ",", NAMES[k]); first = 0;
+        }
+        printf("]}"); emitted++;
+        if (!game_move(&g, played)) return 2;
+    }
+    puts("\n]");
+    return 0;
+}
+
+/* Batch mode keeps one initialized Chessy process for an entire recording
+ * corpus. Each stdin line is one UCI game prefix; output is one JSON array. */
+static int forest_batch(Co *co) {
+    char line[16384];
+    while (fgets(line, sizeof line, stdin)) {
+        char *moves[1024]; int n = 0;
+        for (char *t = strtok(line, " \t\r\n"); t; t = strtok(NULL, " \t\r\n")) {
+            if (n >= 1024) { fprintf(stderr, "forest-batch: too many plies in one line\n"); return 2; }
+            moves[n++] = t;
+        }
+        if (n && forest_line(co, n, moves) != 0) puts("[]");
+    }
+    return 0;
 }
 /* result in white points x2 (2 win, 1 draw, 0 loss); -1 undecided */
 static int game_result(const Game *g) {
@@ -2116,6 +2279,7 @@ int main(int argc, char **argv) {
     if (getenv("CHESSY_BOOK_OFF")) book_on = 0;
     book_load();
     if (!opponent_prefix_load()) return 1;
+    if (!forest_load()) return 1;
     if (getenv("CHESSY_POLICY")) { int pi = policy_from_name(getenv("CHESSY_POLICY")); if (pi >= 0) cur_policy = pi; }
     if (getenv("CHESSY_FATAL")) fatal_env = fatal_cur = atoi(getenv("CHESSY_FATAL"));
     if (getenv("CHESSY_THREAT")) threat_env = threat_cur = atoi(getenv("CHESSY_THREAT"));
@@ -2136,7 +2300,11 @@ int main(int argc, char **argv) {
     if (getenv("CHESSY_PFX_MAXPLY")) pfx_maxply = atoi(getenv("CHESSY_PFX_MAXPLY"));
     Game g;
     if (argc < 2) { uci_loop(&co); return 0; }
-    if (!strcmp(mode, "explain")) {
+    if (!strcmp(mode, "forest-line")) {
+        return forest_line(&co, argc - 2, argv + 2);
+    } else if (!strcmp(mode, "forest-batch")) {
+        return forest_batch(&co);
+    } else if (!strcmp(mode, "explain")) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN); explain(&g.pos, g.hist, g.nh, &co);
     } else if (!strcmp(mode, "why")) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN); why(&g.pos, g.hist, g.nh, &co);
@@ -2242,7 +2410,7 @@ int main(int argc, char **argv) {
         printf("games in memory: %ld (decided %ld), positions: %ld, file: %s\n",
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
-        fprintf(stderr, "usage: chessy [-recording /path/to/dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
+        fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
                         "flags: --depth N (1..64; default 6) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the two highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;

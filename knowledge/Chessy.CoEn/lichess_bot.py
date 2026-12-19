@@ -17,6 +17,7 @@ API = "https://lichess.org"
 MOVE_RE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
 REPORT_RE = re.compile(r"^info string Chessy atoms=(\S+)(?: masked=(\S+))? gain=(-?\d+) loss=(-?\d+) net=(-?\d+)(?: fatal_loss=(-?\d+))?\s*$")
 PREFIX_STORE_LOCK = threading.Lock()
+FOREST_LEARN_LOCK = threading.Lock()
 
 
 def prefix_store_path():
@@ -61,7 +62,63 @@ def start_game_engine(engine_path, engine_args, recording_dir, prefix_path, game
     else:
         print("{}: no {} prefix in {}; using instincts".format(
             game_id, chessy_color, prefix_path), file=sys.stderr)
-    return UciEngine(engine_path, recording_dir, game_id, prefix, engine_args)
+    return UciEngine(engine_path, recording_dir, game_id, prefix, engine_args, chessy_color)
+
+
+def completed_result(state):
+    """Map a finished Lichess game state to the recording result token."""
+    status = state.get("status")
+    if status in (None, "started", "aborted", "noStart"):
+        return None
+    winner = state.get("winner")
+    if winner == "white":
+        return "1-0"
+    if winner == "black":
+        return "0-1"
+    # Finished games without a winner are draws (stalemate, repetition,
+    # agreement, insufficient material, and other terminal draw statuses).
+    return "1/2"
+
+
+def write_completed_record(recording_dir, game_id, state, chessy_color):
+    """Replace the engine's provisional '*' record with Lichess' final result."""
+    result = completed_result(state)
+    moves = state.get("moves", "").split()
+    if not recording_dir or result is None or chessy_color not in ("white", "black"):
+        return None
+    if not moves or any(not MOVE_RE.fullmatch(move) for move in moves):
+        return None
+    safe_id = "".join(c for c in str(game_id) if c.isalnum() or c in "_-") or "game"
+    os.makedirs(recording_dir, exist_ok=True)
+    target = os.path.join(recording_dir, safe_id + ".game")
+    temporary = target + ".{}.tmp".format(threading.get_ident())
+    with open(temporary, "w", encoding="utf-8") as stream:
+        stream.write("{} @chessy={} {}\n".format(result, chessy_color, " ".join(moves)))
+    os.replace(temporary, target)
+    return target
+
+
+def run_forest_learning(recording_dir, engine_path, length=16):
+    """Incrementally ingest completed recordings and refresh the C forest index."""
+    if not recording_dir:
+        return False
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forest.py")
+    requested_engine = os.path.expanduser(engine_path)
+    resolved_engine = (os.path.abspath(requested_engine) if os.path.dirname(requested_engine)
+                       else (shutil.which(requested_engine) or os.path.abspath(requested_engine)))
+    command = [sys.executable, script, "learn", recording_dir,
+               "--length", str(length), "--engine", resolved_engine]
+    # Several Lichess games may finish concurrently. Serialize the read/merge/
+    # atomic-write cycle so observations and the runtime index cannot race.
+    with FOREST_LEARN_LOCK:
+        proc = subprocess.run(command, cwd=os.path.dirname(script), text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if proc.stdout:
+            print(proc.stdout.rstrip(), file=sys.stderr)
+        if proc.returncode:
+            print("forest: automatic learning failed: {}".format(proc.stderr.strip()), file=sys.stderr)
+            return False
+        return True
 
 
 def game_was_lost(state, chessy_color):
@@ -234,7 +291,7 @@ def game_color(game_full, user_id):
 
 
 class UciEngine:
-    def __init__(self, path, recording_dir=None, game_id=None, opponent_prefix=None, engine_args=None):
+    def __init__(self, path, recording_dir=None, game_id=None, opponent_prefix=None, engine_args=None, chessy_color=None):
         requested_path = os.path.expanduser(path)
         if os.path.dirname(requested_path):
             engine_path = os.path.abspath(requested_path)
@@ -246,6 +303,13 @@ class UciEngine:
         env.pop("CHESSY_OPPONENT_PREFIX", None)
         if opponent_prefix:
             env["CHESSY_OPPONENT_PREFIX"] = " ".join(opponent_prefix)
+        if chessy_color in ("white", "black"):
+            env["CHESSY_GAME_COLOR"] = chessy_color
+        # The engine may run with cwd=its own directory; point it at the
+        # project forest explicitly so custom engine paths still see updates.
+        if "CHESSY_FOREST" not in env:
+            env["CHESSY_FOREST"] = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "forest", "prefixes", "stable.tsv")
         args = [engine_path] + list(engine_args or [])
         if recording_dir:
             recording_dir = os.path.abspath(os.path.expanduser(recording_dir))
@@ -318,11 +382,12 @@ class UciEngine:
         self.close()
 
 
-def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, game_id, user_id):
+def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, game_id, user_id, forest_length=16):
     backoff = 1
     last_played_position = None
     engine = None
     chessy_color = None
+    completed_state = None
     try:
         while True:
             try:
@@ -339,6 +404,8 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start
                         else:
                             continue
                         if state.get("status") != "started":
+                            if completed_result(state) is not None:
+                                completed_state = dict(state)
                             moves = state.get("moves", "").split()
                             if moves and chessy_color and game_was_lost(state, chessy_color):
                                 growth = grow_losing_prefix(prefix_path, chessy_color, moves, start_prefix_from)
@@ -395,11 +462,24 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start
             time.sleep(backoff)
             backoff = min(backoff * 2, 30)
     finally:
-        if engine is not None:
-            engine.close()
+        try:
+            if engine is not None:
+                engine.close()
+        finally:
+            # Engine shutdown may append a provisional '*' result. Replace it
+            # with Lichess' authoritative outcome, even if engine shutdown fails.
+            if completed_state is not None and chessy_color and recording_dir:
+                try:
+                    record = write_completed_record(recording_dir, game_id, completed_state, chessy_color)
+                    if record:
+                        print("{}: recorded authoritative result {}".format(
+                            game_id, completed_result(completed_state)), file=sys.stderr)
+                        run_forest_learning(recording_dir, engine_path, forest_length)
+                except OSError as error:
+                    print("{}: cannot finalize forest recording: {}".format(game_id, error), file=sys.stderr)
 
 
-def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=None, start_prefix_from=None):
+def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=None, start_prefix_from=None, forest_length=16):
     prefix_path = prefix_path or prefix_store_path()
     with api_request(token, "/api/account") as response:
         user_id = json.load(response)["id"].lower()
@@ -443,7 +523,7 @@ def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=No
 
                             def run_and_forget(current_game):
                                 try:
-                                    play_game(token, engine_path, engine_args or [], recording_dir, prefix_path, start_prefix_from, current_game, user_id)
+                                    play_game(token, engine_path, engine_args or [], recording_dir, prefix_path, start_prefix_from, current_game, user_id, forest_length)
                                 except (OSError, RuntimeError, urllib.error.URLError, json.JSONDecodeError) as error:
                                     print("{}: {}".format(current_game, error), file=sys.stderr)
                                 finally:
@@ -471,6 +551,7 @@ def parse_bot_args(args):
     recording_dir = None
     prefix_path = prefix_store_path()
     start_prefix_from = None
+    forest_length = 16
     engine_path = "./chessy"
     engine_path_set = False
     engine_options_started = False
@@ -512,6 +593,24 @@ def parse_bot_args(args):
             if start_prefix_from < 1:
                 raise ValueError("-start-prefix-from requires a positive ply count")
             i += 1
+        elif arg == "-forest-length":
+            if i + 1 >= len(args):
+                raise ValueError("-forest-length requires a positive ply count")
+            try:
+                forest_length = int(args[i + 1])
+            except ValueError as error:
+                raise ValueError("-forest-length requires a positive ply count") from error
+            if forest_length < 1:
+                raise ValueError("-forest-length requires a positive ply count")
+            i += 2
+        elif arg.startswith("-forest-length="):
+            try:
+                forest_length = int(arg.split("=", 1)[1])
+            except ValueError as error:
+                raise ValueError("-forest-length requires a positive ply count") from error
+            if forest_length < 1:
+                raise ValueError("-forest-length requires a positive ply count")
+            i += 1
         elif arg == "--":
             engine_options_started = True
             engine_args.extend(args[i + 1:])
@@ -524,15 +623,15 @@ def parse_bot_args(args):
             engine_options_started = True
             engine_args.append(arg)
             i += 1
-    return engine_path, engine_args, recording_dir, prefix_path, start_prefix_from
+    return engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, forest_length
 
 
 if __name__ == "__main__":
     try:
-        engine_path, engine_args, recording_dir, prefix_path, start_prefix_from = parse_bot_args(sys.argv[1:])
+        engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, forest_length = parse_bot_args(sys.argv[1:])
     except ValueError as error:
         sys.exit(str(error))
     token = os.environ.get("LICHESS_TOKEN")
     if not token:
         sys.exit("Set LICHESS_TOKEN to a Lichess bot-play token.")
-    run(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from)
+    run(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, forest_length)

@@ -74,6 +74,31 @@ class OpponentPrefixTests(unittest.TestCase):
             )
         )
 
+    def test_completed_result_maps_wins_losses_draws_and_ignores_aborts(self):
+        self.assertEqual(lichess_bot.completed_result({"status": "mate", "winner": "white"}), "1-0")
+        self.assertEqual(lichess_bot.completed_result({"status": "resign", "winner": "black"}), "0-1")
+        self.assertEqual(lichess_bot.completed_result({"status": "draw", "winner": None}), "1/2")
+        self.assertIsNone(lichess_bot.completed_result({"status": "aborted"}))
+        self.assertIsNone(lichess_bot.completed_result({"status": "started"}))
+
+    def test_completed_record_overwrites_provisional_engine_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "game-1.game")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write("* @chessy=black e2e4 e7e5\n")
+            result = lichess_bot.write_completed_record(
+                directory, "game-1", {"status": "resign", "winner": "white",
+                                      "moves": "e2e4 e7e5"}, "black")
+            self.assertEqual(result, path)
+            with open(path, encoding="utf-8") as stream:
+                self.assertEqual(stream.read(), "1-0 @chessy=black e2e4 e7e5\n")
+
+    def test_forest_length_is_a_bridge_option(self):
+        parsed = lichess_bot.parse_bot_args(["./chessy", "-recording", "./games", "-forest-length=24"])
+        self.assertEqual(parsed[-1], 24)
+        with self.assertRaisesRegex(ValueError, "-forest-length requires"):
+            lichess_bot.parse_bot_args(["-forest-length", "0"])
+
     def test_game_color_does_not_require_an_opponent_id(self):
         color = lichess_bot.game_color(
             {
@@ -122,15 +147,15 @@ class OpponentPrefixTests(unittest.TestCase):
             loaded = []
 
             class FakeEngine:
-                def __init__(self, _path, _recording_dir, game_id, prefix, _engine_args=None):
-                    loaded.append((game_id, list(prefix)))
+                def __init__(self, _path, _recording_dir, game_id, prefix, _engine_args=None, chessy_color=None):
+                    loaded.append((game_id, list(prefix), chessy_color))
 
             with mock.patch.object(lichess_bot, "UciEngine", FakeEngine):
                 lichess_bot.start_game_engine("./chessy", [], None, path, "game-1", "white")
                 lichess_bot.save_losing_prefix(path, "white", second)
                 lichess_bot.start_game_engine("./chessy", [], None, path, "game-2", "white")
 
-            self.assertEqual(loaded, [("game-1", first), ("game-2", second)])
+            self.assertEqual(loaded, [("game-1", first, "white"), ("game-2", second, "white")])
 
     def test_first_capture_ply_is_one_based(self):
         self.assertEqual(
@@ -191,7 +216,7 @@ class OpponentPrefixTests(unittest.TestCase):
 
 class BotArgumentTests(unittest.TestCase):
     def test_forwards_repeated_engine_flags_and_values_verbatim(self):
-        engine, engine_args, recording, prefix, start_from = lichess_bot.parse_bot_args([
+        engine, engine_args, recording, prefix, start_from, forest_length = lichess_bot.parse_bot_args([
             "./chessy", "-recording", "./games", "-prefix-store=./prefixes.json",
             "--atom-on", "IC", "--atom-off=CASTLE", "--custom-option", "17",
             "-start-prefix-from", "3",
@@ -203,9 +228,10 @@ class BotArgumentTests(unittest.TestCase):
         self.assertEqual(recording, os.path.abspath("./games"))
         self.assertEqual(prefix, os.path.abspath("./prefixes.json"))
         self.assertEqual(start_from, 3)
+        self.assertEqual(forest_length, 16)
 
     def test_engine_flags_can_be_used_without_explicit_engine_path(self):
-        engine, engine_args, recording, _prefix, _start_from = lichess_bot.parse_bot_args([
+        engine, engine_args, recording, _prefix, _start_from, _forest_length = lichess_bot.parse_bot_args([
             "--atom-off", "IC", "--custom-option", "17", "-recording=./games",
         ])
         self.assertEqual(engine, "./chessy")
@@ -213,7 +239,7 @@ class BotArgumentTests(unittest.TestCase):
         self.assertEqual(recording, os.path.abspath("./games"))
 
     def test_double_dash_forwards_remaining_arguments(self):
-        engine, engine_args, _recording, _prefix, _start_from = lichess_bot.parse_bot_args([
+        engine, engine_args, _recording, _prefix, _start_from, _forest_length = lichess_bot.parse_bot_args([
             "./chessy", "--", "-odd-flag", "value",
         ])
         self.assertEqual(engine, "./chessy")
@@ -227,7 +253,7 @@ class BotArgumentTests(unittest.TestCase):
 
 
     def test_start_prefix_from_accepts_equals_form(self):
-        _engine, _args, _recording, _prefix, start_from = lichess_bot.parse_bot_args([
+        _engine, _args, _recording, _prefix, start_from, _forest_length = lichess_bot.parse_bot_args([
             "-start-prefix-from=7"
         ])
         self.assertEqual(start_from, 7)

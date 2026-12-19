@@ -2,6 +2,10 @@ CC ?= gcc
 CFLAGS ?= -O2 -Wall -Wextra
 ATOM_INSTINCTS := $(wildcard kaa/instincts/atoms/*.md)
 
+# Keep legacy unit/perft expectations isolated from the checked-in learned
+# forest; test_forest.py explicitly enables a fixture forest where required.
+export CHESSY_FOREST = none
+
 all: chessy perft
 
 chessy: FORCE chess.c coen.c chessy.c chess.h coen.h kaa/seed.rules kaa/instincts/00-exact-prefix.md kaa/instincts/01-prefix.md kaa/instincts/02-pkt.md kaa/instincts/03-ap.md kaa/instincts/04-ic.md $(ATOM_INSTINCTS) kaa/05-good_potential.md
@@ -16,6 +20,7 @@ test: all
 	$(CC) $(CFLAGS) -o test_assault chess.c test_assault.c
 	./test_assault
 	python3 -m unittest -v test_lichess_bot.py
+	python3 -m unittest -v test_forest.py
 	@test "$$(./perft 4)" = 197281 && echo "perft startpos d4 ok"
 	@test "$$(./perft 3 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1')" = 97862 && echo "perft kiwipete d3 ok"
 	@test "$$(./perft 4 '8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1')" = 43238 && echo "perft pos3 d4 ok"

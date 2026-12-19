@@ -163,6 +163,61 @@ For an external-opponent experiment, run `python3 kaa/prefix_trial.py ./chessy "
 
 `./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
 
+## Partial learning: `./forest`
+
+`forest.py` builds a separate, incremental set of fixed-length prefixes from the
+existing `.game` / `.games` recordings. It recognizes `1-0`, `0-1`, and `1/2`
+records (including optional `@branch` and `@chessy=white|black` metadata), diagnoses
+only Chessy's moves in tagged Lichess losses (legacy untagged records use the
+losing side of the absolute result), and uses Chessy's existing one-ply evaluator
+through the machine-readable `forest-line` command. It does not run a deep
+search.
+
+The three diagnostic premises are intentionally inexpensive proxies:
+
+- `BAD_TEMPO`: negative IC / hold-area delta.
+- `BAD_EXCHANGE`: a capture has negative immediate material net and Chessy's AL
+  checker does not accept the exchange.
+- `BAD_SUPPORT`: a loose piece is also under threat, or a negative mutual-support
+  delta coincides with a concrete material threat. This avoids labelling normal
+  opening pawn moves as failures merely because they alter protection links.
+
+A loss-derived prefix is a candidate only when no diagnosed premise occurs
+within its target length. It becomes stable after the same exact prefix is
+seen in at least `--min-losses` loss games for the same side and independently
+appears in at least `--min-positive` games where that side wins or draws. This
+is evidence of repeatability, not a claim that the prefix is universally
+winning. Stable and candidate data are kept separately under `./forest/`; source
+recordings are never modified.
+
+Learning is incremental. `forest/observations.json` caches each game's result,
+full move line and the diagnosis for the configured prefix length. Later runs
+only replay newly seen losses; changing `--length` replays the cached games at
+the new horizon. `--reset` discards the cache and rebuilds it from the supplied
+inputs. The C `forest-batch` path keeps one engine process for the whole corpus,
+and only diagnoses the first N plies, so replay stays inexpensive.
+
+    python3 forest.py learn ./games --length 16
+    python3 forest.py learn ./games --length 16 --min-losses 2 --min-positive 1
+    python3 forest.py show
+    python3 -m unittest -v test_forest.py
+
+The output files are `forest/prefixes/stable.json`,
+`forest/prefixes/candidates.json`, `forest/prefixes/stable.tsv`,
+`forest/observations.json`, and `forest/reports/learning.json`. The `stable.tsv`
+file is the compact runtime index loaded directly by the C engine at startup.
+For every stable line, C replays the moves and indexes the next move at each
+position where the line's stored side is to move. During live play, stable
+forest moves are preferred only after tactical / NOGO / soft-bad safeguards;
+when several branches match, normal Chessy evaluation ranks them. No matching
+stable branch means ordinary instincts continue unchanged. The UCI diagnostic
+line reports `forest=stable confidence=N` when the selected move comes from
+the forest. Set `CHESSY_FOREST=none` to disable it, or point that variable at a
+different `stable.tsv` file. The `forest-line` and `forest-batch` engine
+commands emit compact JSON diagnostics for the learner; they evaluate recorded
+moves only and do not alter normal UCI play. The initial checked-in forest was
+seeded from `trained.games` (3,694 unique games, 16-ply target).
+
 ## Use
 Toggle CoEn atoms with repeatable CLI flags: `--atom-off AP` masks an atom and `--atom-on AP` re-enables it. Flags can appear before or after the command; atom names are case-sensitive (for example `./chessy --atom-off AP why`). All atoms are enabled by default except `good_potential`, which is opt-in because its detector can be noisy. Use `--atom-on good_potential` to enable its detection and influence; `--atom-off good_potential` keeps it fully disabled.
 Set `KAA_RULES=path` to load a different bootstrap rule file; its format is documented in `kaa/README.md`.
@@ -263,3 +318,25 @@ or `CHESSY_PREFIX_STORE`.
 
 ## Limits (honest)
 Search only on narrowed sets (at most 4 workable moves, 6000 nodes); on larger sets it is one ply plus a static threat check, so any engine that searches every move two plies deep will beat it. COHESION also marks natural moves like Bc4 as BAD because the bishop is not yet defended; that is what the rule says. The learned effect is measured against the engine itself and one older engine, not against outside engines. Masks are fixed per query (context chosen in C); free mask bits, nested atoms, emptied clauses as objects, and the statistics as proper maybe atoms `A |- B (P)` with `n` kept per atom are not implemented yet (the tables are their first form).
+
+
+### Automatic forest feedback from Lichess games
+
+When the bot is launched with `-recording <directory>`, every completed Lichess game is
+written with its authoritative result (`1-0`, `0-1`, or `1/2`) and `@chessy=white|black`
+metadata. This replaces the engine's provisional unfinished-game record, so resignations
+and timeouts are classified correctly. After each completed game, the bridge runs the
+incremental forest learner against that recording directory and refreshes
+`forest/prefixes/stable.tsv`. The next game engine process loads the refreshed index;
+an already-running game keeps its startup snapshot.
+
+The target learning horizon defaults to 16 plies and can be changed with
+`-forest-length <plies>` (or `-forest-length=<plies>`). Example:
+
+```bash
+python3 ./lichess_bot.py ./chessy -recording ./games \
+  -prefix-store ./prefix/stockfish.json -forest-length 16
+```
+
+Automatic learning is only enabled when `-recording` is supplied. Aborted and
+no-start games are not added to the forest.
