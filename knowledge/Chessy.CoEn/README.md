@@ -204,16 +204,18 @@ and only diagnoses the first N plies, so replay stays inexpensive.
 
 The output files are `forest/prefixes/stable.json`,
 `forest/prefixes/candidates.json`, `forest/prefixes/stable.tsv`,
-`forest/observations.json`, and `forest/reports/learning.json`. The `stable.tsv`
-file is the compact runtime index loaded directly by the C engine at startup.
-For every stable line, C replays the moves and indexes the next move at each
-position where the line's stored side is to move. During live play, stable
-forest moves are preferred only after tactical / NOGO / soft-bad safeguards;
-when several branches match, normal Chessy evaluation ranks them. No matching
-stable branch means ordinary instincts continue unchanged. The UCI diagnostic
-line reports `forest=stable confidence=N` when the selected move comes from
-the forest. Set `CHESSY_FOREST=none` to disable it, or point that variable at a
-different `stable.tsv` file. The `forest-line` and `forest-batch` engine
+`forest/perhaps/prefixes.json`, `forest/observations.json`, and
+`forest/reports/learning.json`. The `stable.tsv`
+file (refreshed by `forest.py learn`) is the compact runtime index loaded directly by the C engine at startup.
+It contains four source tags: `stable_won`, `stable_draw`, `perhaps_won`, and
+`perhaps_draw`. C replays each line and indexes the next move at every position
+where the stored side is to move. After tactical / NOGO / soft-bad safeguards,
+matching prefixes are preferred in exactly this order: stable won, stable draw,
+perhaps won, perhaps draw. If no prefix matches, ordinary instincts continue.
+Within one source tier, confidence and then Chessy's normal evaluation rank
+matching branches. UCI diagnostics report the selected source, such as
+`forest=stable-won confidence=N`. Set `CHESSY_FOREST=none` to disable the
+index, or point that variable at a different runtime TSV file. The `forest-line` and `forest-batch` engine
 commands emit compact JSON diagnostics for the learner; they evaluate recorded
 moves only and do not alter normal UCI play. The initial checked-in forest was
 seeded from `trained.games` (3,694 unique games, 16-ply target).
@@ -342,8 +344,8 @@ Automatic learning is only enabled when `-recording` is supplied. Aborted and
 no-start games are not added to the forest. Completed wins and draws also
 populate `forest/perhaps/prefixes.json`: up to the first `-forest-length` plies
 are kept as distinct positive prefixes, with shorter games contributing all
-available plies. Distinct positive prefixes are kept
-as alternatives, while a better result replaces the saved variant for an
-identical side+move prefix. This archive is separate from `stable.tsv` and is
-not consulted by live move selection yet. Equal outcomes are ranked using
-one-ply net/IC and material/support-risk diagnostics, not deep search.
+available plies. Wins and draws are retained separately, and a better game
+within the same side/result/move prefix replaces the saved variant. The runtime
+index now consults these `perhaps` variants after stable wins and stable draws.
+Equal outcomes are ranked using one-ply net/IC and material/support-risk
+diagnostics, not deep search.

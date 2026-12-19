@@ -57,7 +57,34 @@ class ForestTests(unittest.TestCase):
             self.assertEqual(fallback, "d2d4")
             trace = subprocess.run([str(engine), "why"], env=forest_env,
                                    check=True, capture_output=True, text=True).stdout
-            self.assertIn("stable FOREST continuation", trace)
+            self.assertIn("stable-won prefix", trace)
+
+    def test_prefix_priority_is_stable_win_draw_then_perhaps_win_draw(self):
+        engine = Path(__file__).with_name("chessy")
+        if not engine.exists():
+            self.skipTest("build chessy first")
+        with tempfile.TemporaryDirectory() as tmp:
+            index = Path(tmp) / "priority.tsv"
+            env = os.environ.copy()
+            env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none",
+                        "CHESSY_BOOK_OFF": "1", "CHESSY_FOREST": str(index)})
+            rows = [
+                "stable_won white 1 c2c4 e7e5",
+                "stable_draw white 999 d2d4 d7d5",
+                "perhaps_won white 999 b1c3 g8f6",
+                "perhaps_draw white 999 a2a4 a7a5",
+            ]
+            cases = [
+                (rows, "c2c4"),
+                (rows[1:], "d2d4"),
+                (rows[2:], "b1c3"),
+                (rows[3:], "a2a4"),
+            ]
+            for selected, expected in cases:
+                index.write_text("\n".join(selected) + "\n", encoding="utf-8")
+                chosen = subprocess.run([str(engine), "bestmove"], env=env,
+                                        check=True, capture_output=True, text=True).stdout.strip()
+                self.assertEqual(chosen, expected)
 
     def test_engine_records_chessy_color_metadata(self):
         engine = Path(__file__).with_name("chessy")
@@ -76,7 +103,7 @@ class ForestTests(unittest.TestCase):
             self.assertIsNotNone(parsed)
             self.assertEqual(parsed[2], "black")
 
-    def test_perhaps_keeps_positive_prefixes_and_win_overrides_draw(self):
+    def test_perhaps_keeps_wins_and_draws_as_separate_tiers(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             games = root / "games"
@@ -100,13 +127,16 @@ class ForestTests(unittest.TestCase):
             finally:
                 forest.diagnose_many = original
             data = json.loads((root / "forest/perhaps/prefixes.json").read_text())
-            self.assertEqual(len(data["prefixes"]), 1)
-            item = data["prefixes"][0]
-            self.assertEqual(item["side"], "white")
-            self.assertEqual(item["moves"], ["e2e4", "e7e5"])
-            self.assertEqual(item["result"], "win")
-            self.assertEqual(item["observations"], 2)
-            self.assertTrue(item["replaced"])
+            self.assertEqual(len(data["prefixes"]), 2)
+            by_result = {item["result"]: item for item in data["prefixes"]}
+            self.assertEqual(set(by_result), {"win", "draw"})
+            for item in by_result.values():
+                self.assertEqual(item["side"], "white")
+                self.assertEqual(item["moves"], ["e2e4", "e7e5"])
+                self.assertEqual(item["observations"], 1)
+            runtime = (root / "forest/prefixes/stable.tsv").read_text(encoding="utf-8")
+            self.assertIn("perhaps_won white 1 e2e4 e7e5", runtime)
+            self.assertIn("perhaps_draw white 1 e2e4 e7e5", runtime)
 
     def test_learn_stable_and_candidate_prefixes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -142,7 +172,7 @@ class ForestTests(unittest.TestCase):
             self.assertEqual(data["prefixes"][0]["moves"], ["e2e4", "e7e5"])
             self.assertEqual(data["prefixes"][0]["side"], "white")
             runtime_index = (root / "forest/prefixes/stable.tsv").read_text(encoding="utf-8")
-            self.assertIn("white 2 1 e2e4 e7e5", runtime_index)
+            self.assertIn("stable_won white 20 e2e4 e7e5", runtime_index)
             cached = json.loads((root / "forest/observations.json").read_text())
             self.assertEqual(len(cached["games"]), 4)
 

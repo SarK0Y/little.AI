@@ -623,7 +623,7 @@ static long book_hits;
 
 /* Stable forest continuations, indexed by the exact position hash and move.
  * Python only builds the compact TSV; live lookup and ranking stay in C. */
-typedef struct { uint64_t h; Move m; uint16_t weight; uint8_t used; } ForestE;
+typedef struct { uint64_t h; Move m; uint16_t weight; uint8_t tier, used; } ForestE;
 #define FOREST_SIZE (1u << 16)
 static ForestE forest_tab[FOREST_SIZE];
 static long forest_entries;
@@ -636,7 +636,7 @@ static ForestE *forest_slot(uint64_t h, Move m, int create) {
         ForestE *e = &forest_tab[i];
         if (!e->used) {
             if (!create) return NULL;
-            e->used = 1; e->h = h; e->m = m; e->weight = 0;
+            e->used = 1; e->h = h; e->m = m; e->weight = 0; e->tier = 0;
             forest_entries++;
             return e;
         }
@@ -660,18 +660,32 @@ static int forest_load(void) {
             fclose(f); return 0;
         }
         char *save = NULL;
-        char *side = strtok_r(line, " \t\r\n", &save);
-        if (!side || side[0] == '#') continue;
-        int wanted_side = !strcmp(side, "white") ? WHITE :
-                          !strcmp(side, "black") ? BLACK : -1;
-        char *loss_s = strtok_r(NULL, " \t\r\n", &save);
-        char *positive_s = strtok_r(NULL, " \t\r\n", &save);
-        if (wanted_side < 0 || !loss_s || !positive_s) continue;
+        char *first = strtok_r(line, " \t\r\n", &save);
+        if (!first || first[0] == '#') continue;
+        int tier = 4; /* Backward-compatible legacy rows are stable-won. */
+        int legacy = 0;
+        char *side = first;
+        char *weight_s = NULL;
+        if (!strcmp(first, "stable_won")) { tier = 4; side = strtok_r(NULL, " \t\r\n", &save); }
+        else if (!strcmp(first, "stable_draw")) { tier = 3; side = strtok_r(NULL, " \t\r\n", &save); }
+        else if (!strcmp(first, "perhaps_won")) { tier = 2; side = strtok_r(NULL, " \t\r\n", &save); }
+        else if (!strcmp(first, "perhaps_draw")) { tier = 1; side = strtok_r(NULL, " \t\r\n", &save); }
+        else legacy = 1;
+        int wanted_side = side && !strcmp(side, "white") ? WHITE :
+                          side && !strcmp(side, "black") ? BLACK : -1;
+        if (wanted_side < 0) continue;
+        weight_s = strtok_r(NULL, " \t\r\n", &save);
+        if (!weight_s) continue;
         char *end = NULL;
-        unsigned long losses = strtoul(loss_s, &end, 10);
+        unsigned long weight = strtoul(weight_s, &end, 10);
         if (!end || *end) continue;
-        unsigned long positives = strtoul(positive_s, &end, 10);
-        if (!end || *end) continue;
+        if (legacy) {
+            char *positive_s = strtok_r(NULL, " \t\r\n", &save);
+            if (!positive_s) continue;
+            unsigned long positives = strtoul(positive_s, &end, 10);
+            if (!end || *end) continue;
+            weight = weight * 8UL + positives * 4UL;
+        }
         Pos pos; pos_from_fen(&pos, START_FEN);
         char *token;
         int plies = 0, valid = 1;
@@ -681,10 +695,11 @@ static int forest_load(void) {
             if (pos.side == wanted_side) {
                 ForestE *e = forest_slot(pos_hash(&pos), m, 1);
                 if (!e) { valid = 0; break; }
-                unsigned long w = losses * 8UL + positives * 4UL;
-                if (w > 65535UL) w = 65535UL;
-                unsigned long total = (unsigned long)e->weight + w;
-                e->weight = (uint16_t)(total > 65535UL ? 65535UL : total);
+                if (tier > e->tier) { e->tier = (uint8_t)tier; e->weight = 0; }
+                if (tier == e->tier) {
+                    unsigned long total = (unsigned long)e->weight + weight;
+                    e->weight = (uint16_t)(total > 65535UL ? 65535UL : total);
+                }
             }
             pos = make_move(&pos, m);
             plies++;
@@ -703,6 +718,22 @@ static unsigned forest_weight(uint64_t h, Move m) {
     if (!forest_on) return 0;
     ForestE *e = forest_slot(h, m, 0);
     return e ? e->weight : 0;
+}
+
+static unsigned forest_tier(uint64_t h, Move m) {
+    if (!forest_on) return 0;
+    ForestE *e = forest_slot(h, m, 0);
+    return e ? e->tier : 0;
+}
+
+static const char *forest_tier_name(unsigned tier) {
+    switch (tier) {
+        case 4: return "stable-won";
+        case 3: return "stable-draw";
+        case 2: return "perhaps-won";
+        case 1: return "perhaps-draw";
+        default: return "none";
+    }
 }
 
 static const char *book_path(void) {
@@ -1391,7 +1422,7 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
 
 /* ---------- decision ---------- */
 static int narrow_w_g = 0, narrow_env = 0;                         /* CHESSY_NARROW: bonus per opponent reply removed */
-typedef struct { Move m; int tier, support, instinct_rank; unsigned forest_weight; long long key; Eval ev; int f[5]; } Cand;
+typedef struct { Move m; int tier, support, instinct_rank; unsigned forest_tier, forest_weight; long long key; Eval ev; int f[5]; } Cand;
 
 #define OPPONENT_PREFIX_MAX 512
 typedef struct { uint64_t h; Move m; } OpponentPrefixE;
@@ -1453,9 +1484,11 @@ static int candidate_better(const Cand *x, const Cand *y) {
     if ((x->f[0] == 1) != (y->f[0] == 1)) return x->f[0] == 1;
     if ((x->f[4] != 1) != (y->f[4] != 1)) return x->f[4] != 1;
     if ((x->tier >= 0) != (y->tier >= 0)) return x->tier >= 0;
-    /* A safe stable-forest continuation beats a non-forest move.  If several
-     * branches match, the normal instinct/evaluation ordering ranks them. */
-    if ((x->forest_weight > 0) != (y->forest_weight > 0)) return x->forest_weight > 0;
+    /* Prefix source order: stable win > stable draw > perhaps win > perhaps draw.
+     * These are preferences only after the tactical/safety gates above. */
+    if (x->forest_tier != y->forest_tier) return x->forest_tier > y->forest_tier;
+    if (x->forest_tier && x->forest_weight != y->forest_weight)
+        return x->forest_weight > y->forest_weight;
     if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
         return x->instinct_rank == R_PREFIX;
     if (x->instinct_rank != y->instinct_rank) return x->instinct_rank > y->instinct_rank;
@@ -1565,6 +1598,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     rank_enemy_heavies(p, p->side, enemy_heavy_rank);
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
+        cs[i].forest_tier = forest_tier(pos_hash(p), lm[i]);
         cs[i].forest_weight = forest_weight(pos_hash(p), lm[i]);
         detect(p, lm[i], hist, nh, base_hold, &cs[i].ev);
         cs[i].ev.obs[A_EXACT_PREFIX] = opponent_prefix && opponent_prefix == lm[i];
@@ -1762,9 +1796,10 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     if (!n) return 0;
     int best = 0;
     for (int i = 1; i < n; i++) if (candidate_better(&cs[i], &cs[best])) best = i;
-    if (cs[best].forest_weight && trace) {
+    if (cs[best].forest_tier && trace) {
         char b[8]; move_to_str(cs[best].m, b);
-        printf("  path: stable FOREST continuation %s (confidence=%u)\n", b, cs[best].forest_weight);
+        printf("  path: %s prefix %s (confidence=%u)\n",
+               forest_tier_name(cs[best].forest_tier), b, cs[best].forest_weight);
     }
     if (cs[best].instinct_rank == R_EXACT_PREFIX) {
         if (trace) { char b[8]; move_to_str(cs[best].m, b);
@@ -1869,7 +1904,8 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
         if (!masked_used) snprintf(masked, sizeof masked, "none");
         printf("info string Chessy atoms=%s masked=%s gain=%d loss=%d net=%d", atoms, masked,
                cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net);
-        if (cs[i].forest_weight) printf(" forest=stable confidence=%u", cs[i].forest_weight);
+        if (cs[i].forest_tier) printf(" forest=%s confidence=%u",
+                                      forest_tier_name(cs[i].forest_tier), cs[i].forest_weight);
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         if (cs[i].ev.h2_mate) printf(" mate_threat=%d", cs[i].ev.h2_ply);
         printf("\n");
@@ -1940,7 +1976,7 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
     print_derivation(co, c);
     qsort(cs, n, sizeof *cs, cmp_desc);
-    printf("5. ranking (EXACT_PREFIX, tactical safeguards, stable forest, instincts, then CoEn key):\n");
+    printf("5. ranking (EXACT_PREFIX, tactical safeguards, stable-won > stable-draw > perhaps-won > perhaps-draw, instincts, then CoEn key):\n");
     printf("   %-6s %4s %6s %8s %5s %8s %7s %4s %3s\n", "move", "tier", "net", "AP", "poc", "support", "pos", "NOGO", "IC");
     for (int i = 0; i < n && i < 8; i++) {
         move_to_str(cs[i].m, ms);
