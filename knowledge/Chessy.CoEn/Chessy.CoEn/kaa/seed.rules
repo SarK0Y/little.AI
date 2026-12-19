@@ -7,3 +7,4 @@ CORE -LOSES NOGO
 CORE -FORBID NOGO
 THREAT -mate_threat NOGO
 THREAT -mate_threat BAD
+CORE -fishy_tempo BAD

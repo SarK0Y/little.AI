@@ -129,10 +129,13 @@ int main(void) {
     }
     assert(instinct_rank(&(Eval){.obs = { [A_ATTACK] = 1 }}, 0) ==
            R_ATOM_BASE + (N_INPUT - 1 - A_ATTACK));
-    /* The old IC slot remains above the new atom-specific layer. */
+    /* The old IC slot remains above the new atom-specific layer.  IC now
+     * requires good_tempo (the move must not repeat a piece), so the test
+     * sets it: the slot expression is what is being checked here. */
     {
         Eval ev = {0};
         ev.obs[A_IC] = 1;
+        ev.obs[A_GOOD_TEMPO] = 1;
         ev.obs[A_ATTACK] = 1;
         assert(instinct_rank(&ev, 0) == R_IC);
         ev.obs[A_IC] = 0;

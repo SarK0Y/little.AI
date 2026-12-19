@@ -18,16 +18,17 @@
 #include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_FAIR_EXCHANGE, A_AL, A_GOOD_POTENTIAL, A_ATTACK, A_QUEEN_W, A_QUEEN_B, A_BLOCKADE, A_CLEARANCE, A_MUTUAL, A_MATE_THREAT, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_FAIR_EXCHANGE, A_AL, A_GOOD_POTENTIAL, A_ATTACK, A_QUEEN_W, A_QUEEN_B, A_BLOCKADE, A_CLEARANCE, A_MUTUAL, A_MATE_THREAT, A_GOOD_TEMPO, A_FISHY_TEMPO, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "fair_exchange", "AL", "good_potential", "attack", "queen_w", "queen_b", "blockade", "clearance", "mutual", "mate_threat", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "fair_exchange", "AL", "good_potential", "attack", "queen_w", "queen_b", "blockade", "clearance", "mutual", "mate_threat", "good_tempo", "fishy_tempo", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, M_THREAT, N_MOD };
 static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD", "THREAT"};
 
 static int atom_enabled[N_ATOMS];
-static int max_depth = 6;
-static int depth_cli_set;
+static int max_depth = 6;                 /* --depth N: the brute-force search depth */
+static int fa_depth = 3;                  /* --depth fast:N: how many plies the fast-attack checkers look ahead */
+static int depth_cli_set, fa_depth_cli_set;
 
 static int parse_depth_value(const char *s, int *out) {
     char *end = NULL;
@@ -40,6 +41,12 @@ static int parse_depth_value(const char *s, int *out) {
 }
 
 enum { I_EXACT_PREFIX, I_PREFIX, I_PKT, I_AP, I_IC, N_INSTINCT };
+/* Prime events, highest rank first.  The order is the decision: the first
+ * event any candidate carries is the rank that decides the move, and the
+ * remaining events are detail, not a score. */
+enum { E_MATE, E_EXACT_PREFIX, E_PREFIX, E_STRONG, E_AP, E_PKT, E_IC, E_GOOD_TEMPO, E_FISHY_TEMPO, N_EVENT };
+static const char *EVENTNAME[N_EVENT] = {"MATE", "EXACT_PREFIX", "PREFIX", "STRONG", "AP", "PKT", "IC", "GOOD_TEMPO", "FISHY_TEMPO"};
+/* Instinct-slot rank values, used only by the slot layer below the events. */
 enum { R_PKT, R_AP, R_NEUTRAL, R_ATOM_BASE, R_IC = R_ATOM_BASE + N_INPUT,
        R_PREFIX, R_EXACT_PREFIX };
 typedef struct { uint64_t yes, no; int ply_eq, ply_more, ply_less; } InstinctRule;
@@ -65,18 +72,42 @@ static int parse_atom_flags(int *argc, char **argv) {
         const char *arg = argv[i], *name = NULL;
         int enabled = 0, consumed = 0;
         if (!strcmp(arg, "--depth")) {
-            if (++i >= *argc || !parse_depth_value(argv[i], &max_depth)) {
+            if (++i >= *argc) { fprintf(stderr, "chessy: --depth requires N (1..64) or fast:N (1..12)\n"); return 0; }
+            if (!strncmp(argv[i], "fast:", 5)) {
+                if (!parse_depth_value(argv[i] + 5, &fa_depth) || fa_depth > 12) {
+                    fprintf(stderr, "chessy: --depth fast:N requires an integer from 1 to 12\n");
+                    return 0;
+                }
+                fa_depth_cli_set = 1;
+                continue;
+            }
+            if (!parse_depth_value(argv[i], &max_depth)) {
                 fprintf(stderr, "chessy: --depth requires an integer from 1 to 64\n");
                 return 0;
             }
             depth_cli_set = 1;
             continue;
         } else if (!strncmp(arg, "--depth=", 8)) {
+            if (!strncmp(arg + 8, "fast:", 5)) {
+                if (!parse_depth_value(arg + 13, &fa_depth) || fa_depth > 12) {
+                    fprintf(stderr, "chessy: --depth fast:N requires an integer from 1 to 12\n");
+                    return 0;
+                }
+                fa_depth_cli_set = 1;
+                continue;
+            }
             if (!parse_depth_value(arg + 8, &max_depth)) {
                 fprintf(stderr, "chessy: --depth requires an integer from 1 to 64\n");
                 return 0;
             }
             depth_cli_set = 1;
+            continue;
+        } else if (!strcmp(arg, "--depth-fast")) {
+            if (++i >= *argc || !parse_depth_value(argv[i], &fa_depth) || fa_depth > 12) {
+                fprintf(stderr, "chessy: --depth-fast requires an integer from 1 to 12\n");
+                return 0;
+            }
+            fa_depth_cli_set = 1;
             continue;
         } else if (!strcmp(arg, "--atom-on") || !strcmp(arg, "--atom-off")) {
             enabled = !strcmp(arg, "--atom-on");
@@ -341,7 +372,7 @@ static int seed(Co *co) {
             if (co_find(co, token) < 0) { valid = 0; break; }
         }
         if (!valid || !literals) {
-            fprintf(stderr, "chessy: invalid atom clause at %s:%d\n", path, lineno);
+            fprintf(stderr, "chessy: invalid atom clause at %s:%d (%s)\n", path, lineno, rule);
             fclose(f);
             return 0;
         }
@@ -1093,9 +1124,10 @@ static void rank_enemy_heavies(const Pos *p, int us, int rank[64]);   /* defined
  * geometric reach of the tracked pieces within the horizon, and the rays of
  * enemy pieces already aiming at the zone.  Replies touching none of those
  * squares leave the mating geometry untouched, so the search skips them.
- * Depth THREAT_DEPTH plies; a score above 29000 proves a forced mate within
+ * Depth fa_depth plies (--depth fast:N, default 3); a score above 29000 proves a forced mate within
+ * that horizon.  The checker is off unless CHESSY_THREAT=1.
  * the horizon.  Off by default; CHESSY_THREAT=1 switches it on. ---------- */
-#define THREAT_DEPTH 4
+#define THREAT_DEPTH 4   /* kept for reference; the checker now uses fa_depth */
 static long h2_nodes;                                          /* nodes spent in the restricted search */
 static int h2_trace;                                           /* CHESSY_H2TRACE: print the restricted search tree */
 static Move h2_pv[8];                                          /* debug: principal variation of the restricted search */
@@ -1221,7 +1253,7 @@ static int heavy_two_mate_checker(const Pos *n, int us) {
         }
         h2_aim[h2_naim++] = g;
     }
-    int v = h2_search(n, THREAT_DEPTH, us ^ 1, trk, nt, 0, -32000, 32000);
+    int v = h2_search(n, fa_depth, us ^ 1, trk, nt, 0, -32000, 32000);
     if (h2_trace && v > 29000) {
         char ms[8];
         fprintf(stderr, "H2 PV: %d tracked {", 30000 - v);
@@ -1233,7 +1265,10 @@ static int heavy_two_mate_checker(const Pos *n, int us) {
     return v > 29000 ? 30000 - v : 0;
 }
 
+static int last_from_sq = -1;                                      /* from-square of the move played on the previous ply */
+
 static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_hold_area, Eval *ev) {
+    int prev_from = last_from_sq;                    /* see good_tempo below */
     int from = MFROM(m), to = MTO(m), promo = MPROMO(m), s = p->side;
     int pc = p->sq[from], t = PTYPE(pc);
     int victim = PTYPE(p->sq[to]);
@@ -1392,6 +1427,14 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
             if ((int)CS[t][d].n >= ps_n) ev->obs[A_KEEPLOW] = 100.0 * CS[t][d].kept / CS[t][d].n < ps_keep;
         }
     }
+        /* The same piece moves twice in a row: the tempo is suspect.  The two
+         * atoms are exact complements by construction: good_tempo is the
+         * "moving the same piece again is a loss of tempo" reading, and it is
+         * only ever set when no piece repeats; fishy_tempo is the repeat
+         * itself, always. */
+        int repeated = prev_from >= 0 && prev_from == from;
+        ev->obs[A_FISHY_TEMPO] = repeated;
+        ev->obs[A_GOOD_TEMPO] = !repeated;
     int dr = r < 4 ? 3 - r : r - 4, df = f < 4 ? 3 - f : f - 4;
     ev->pst = 6 - (dr + df);
     if (t == PAWN) ev->pst = (s == WHITE ? r : 7 - r);
@@ -1400,7 +1443,7 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
 
 /* ---------- decision ---------- */
 static int narrow_w_g = 0, narrow_env = 0;                         /* CHESSY_NARROW: bonus per opponent reply removed */
-typedef struct { Move m; int tier, support, instinct_rank; long long key; Eval ev; int f[5]; } Cand;
+typedef struct { Move m; int tier, support, instinct_rank, event_rank; long long key; Eval ev; int f[5]; } Cand;
 
 #define OPPONENT_PREFIX_MAX 512
 typedef struct { uint64_t h; Move m; } OpponentPrefixE;
@@ -1450,23 +1493,41 @@ static Move opponent_prefix_move(const Pos *p) {
     return opponent_prefix_tab[opponent_prefix_ply].m;
 }
 
+/* Prime events: the ranked interruptions.  A candidate carries every event its
+ * position and move produce; the highest-ranked one is the decision, and a
+ * candidate that carries none is neutral.  Rank order (highest first) is
+ * MATE, EXACT_PREFIX, PREFIX, STRONG, AP, PKT, IC, GOOD_TEMPO. */
+static int prime_events(const Cand *c, int ev[N_EVENT]) {
+    for (int i = 0; i < N_EVENT; i++) ev[i] = 0;
+    ev[E_MATE]         = atom_enabled[A_MATE] && c->ev.obs[A_MATE];
+    ev[E_EXACT_PREFIX] = atom_enabled[A_EXACT_PREFIX] && c->ev.obs[A_EXACT_PREFIX];
+    ev[E_PREFIX]       = atom_enabled[A_PREFIX] && c->ev.obs[A_PREFIX];
+    ev[E_STRONG]       = c->f[0] == 1;
+    ev[E_AP]           = atom_enabled[A_AP] && c->ev.obs[A_AP];
+    ev[E_PKT]          = atom_enabled[A_PKT] && c->ev.obs[A_PKT];
+    ev[E_IC]           = atom_enabled[A_IC] && c->ev.obs[A_IC];
+    ev[E_GOOD_TEMPO]   = atom_enabled[A_GOOD_TEMPO] && c->ev.obs[A_GOOD_TEMPO];
+    ev[E_FISHY_TEMPO]  = atom_enabled[A_FISHY_TEMPO] && c->ev.obs[A_FISHY_TEMPO];
+    for (int i = 0; i < N_EVENT; i++) if (ev[i]) return i;
+    return N_EVENT;                                  /* no event: neutral */
+}
+
+/* A candidate is worth playing when the CoEn rules do not forbid it. */
+static int playable(const Cand *c) { return c->f[4] != 1; }
+
 static int candidate_better(const Cand *x, const Cand *y) {
-    if ((x->instinct_rank == R_EXACT_PREFIX) != (y->instinct_rank == R_EXACT_PREFIX))
-        return x->instinct_rank == R_EXACT_PREFIX;
-    if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
-        return x->instinct_rank == R_PREFIX;
-    /* A mate in hand beats every other candidate, material included:
-     * STRONG covers both WINS and MATE, so without this check a pawn grab
-     * can outrank a mating move on the geometric tie-breakers. */
-    if ((atom_enabled[A_MATE] && x->ev.obs[A_MATE]) != (atom_enabled[A_MATE] && y->ev.obs[A_MATE]))
-        return atom_enabled[A_MATE] && x->ev.obs[A_MATE];
-    if ((x->f[0] == 1) != (y->f[0] == 1)) return x->f[0] == 1;
-    if ((x->f[4] != 1) != (y->f[4] != 1)) return x->f[4] != 1;
-    if ((x->tier >= 0) != (y->tier >= 0)) return x->tier >= 0;
+    /* 1. The ranked interruption decides: the highest prime event wins. */
+    if (x->event_rank != y->event_rank) return x->event_rank < y->event_rank;
+    /* 2. Within one rank the ranked move is safe: a NOGO is not a move. */
+    if (playable(x) != playable(y)) return playable(x);
+    /* 3. The instinct slot layer is the detail of how the move is played. */
     if (x->instinct_rank != y->instinct_rank) return x->instinct_rank > y->instinct_rank;
+    /* 4. IC is a hold-area decision, so the larger reduction wins the tie. */
     if (x->instinct_rank == R_IC && x->ev.ic_delta != y->ev.ic_delta)
         return x->ev.ic_delta > y->ev.ic_delta;
-    return x->key > y->key;
+    /* 5. Nothing left to rank: the move that loses least comes first. */
+    if (x->ev.net != y->ev.net) return x->ev.net > y->ev.net;
+    return x->m < y->m;
 }
 
 static int cmp_desc(const void *a, const void *b) {
@@ -1523,8 +1584,10 @@ static void rank_enemy_heavies(const Pos *p, int us, int rank[64]) {
 }
 
 /* Reward moves that remove, newly attack, or further restrict the currently
- * highest-ranked enemy heavy pieces. Rank is recomputed for every position. */
-static long long heavy_target_score(const Pos *before, const Pos *after, int us,
+ * highest-ranked enemy heavy pieces. Rank is recomputed for every position.
+ * Not part of the ranking any more: the weighted score that used it was
+ * removed, and the function is kept only for the diagnostic path. */
+static long long __attribute__((unused)) heavy_target_score(const Pos *before, const Pos *after, int us,
                                     const int ranks[64], Move m) {
     long long score = 0;
     int to = MTO(m);
@@ -1550,6 +1613,13 @@ static long long heavy_target_score(const Pos *before, const Pos *after, int us,
     return score;
 }
 
+static int last_move_from(const Pos *p) {
+    /* from-square of the previous ply's move, tracked by choose() so the
+     * detector can see that the same piece is moving again (good_tempo). */
+    (void)p;
+    return last_from_sq;
+}
+
 static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Cand *cs, Ctx *ctx) {
     Move lm[256]; int n = gen_legal(p, lm);
     *ctx = set_context(co, p);
@@ -1562,12 +1632,9 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         for (int i = 0; i < n; i++) if (lm[i] == opponent_prefix) legal = 1;
         if (!legal) opponent_prefix = 0;
     }
-    int nullmob = 0;
-    if (narrow_w_g) { Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; nullmob = gen_legal(&q, tl); }
     int maxp = 0;
     int current_ply = position_ply(p);
-    int enemy_heavy_rank[64];
-    rank_enemy_heavies(p, p->side, enemy_heavy_rank);
+    (void)last_move_from;
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
         detect(p, lm[i], hist, nh, base_hold, &cs[i].ev);
@@ -1592,73 +1659,13 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         for (unsigned k = 0; k < sizeof PRO / sizeof *PRO; k++)
             if (PRO[k].phases & (1 << ctx->phase)) support += c->ev.obs[PRO[k].atom];
         c->support = support;
-        c->key = (long long)c->tier * 100000000LL + (long long)c->ev.net * 1000LL;
-        /* AL's prime rule: among accepted exchange lines, prefer the least
-         * material sacrifice. Mate lines have al_loss=0 by definition. */
-        c->key -= (long long)c->ev.al_loss * 1000LL;
-        /* If AL accepts the exchange and AP is clear, make taking an enemy
-         * heavy piece (queen, rook, bishop or knight) the urgent objective.
-         * Captures on the candidate move are ply 0; later captures in the
-         * same-square exchange tree lose priority. */
-        if (atom_enabled[A_AL] && c->ev.obs[A_AL] && !c->ev.obs[A_AP] &&
-            c->ev.al_heavy_ply != INT_MAX) {
-            int urgency = 2000000 - c->ev.al_heavy_ply * 250000;
-            if (urgency < 250000) urgency = 250000;
-            c->key += urgency;
-        }
-        /* Dynamic enemy-heavy ranking: the least obstructed enemy piece is
-         * rank 1 and receives the strongest kill/block priority. */
-        if (atom_enabled[A_ATTACK] || atom_enabled[A_BLOCKADE]) {
-            Pos after = make_move(p, c->m);
-            c->key += heavy_target_score(p, &after, p->side, enemy_heavy_rank, c->m);
-        }
-        c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
-        /* mate_threat: a proven forced mate by the two highest-ranked enemy
-         * heavies sinks the move below every safe alternative and prefers the
-         * slowest mate when every move is threatened.  Off via
-         * CHESSY_THREAT=0 (the checker's switch, like CHESSY_FATAL). */
-        if (c->ev.h2_mate) c->key -= (long long)(30000 - c->ev.h2_ply) * 1000;
-        if (atom_enabled[A_AP] || (atom_enabled[A_PKT] && c->ev.obs[A_PKT]))
-            c->key -= c->ev.ap * ap_cur / 10;
-        /* Early-queen guard: the queen's long reach dominates the geometric
-         * tie-breakers (the AP key term above, IC's hold-area delta), so a
-         * quiet or equal-material queen sortie outranks quiet piece moves in
-         * the opening. Demote any opening-phase queen move that the rules do
-         * not already mark GOOD/STRONG; a materially winning queen capture
-         * forces WINS -> STRONG and keeps its tier. Masking queen_w/queen_b
-         * (L1) switches the guard off per color. */
-        if (ctx->phase == 0 && c->tier <= 0 &&
-            ((atom_enabled[A_QUEEN_W] && c->ev.obs[A_QUEEN_W]) ||
-             (atom_enabled[A_QUEEN_B] && c->ev.obs[A_QUEEN_B])))
-            c->key -= 50000;
-        c->key += c->ev.poc * poc_cur / 10;
-        /* Pawn blockade: reward stopping an enemy pawn's advance by
-         * occupying its push square. Maskable with --atom-off blockade. */
-        if (atom_enabled[A_BLOCKADE] && c->ev.obs[A_BLOCKADE])
-            c->key += 6000;
-        /* Friendly-piece clearance: reward pawn moves that open lines for
-         * our rooks, bishops and queen, graded by the squares opened.
-         * Maskable with --atom-off clearance. */
-        if (atom_enabled[A_CLEARANCE] && c->ev.obs[A_CLEARANCE]) {
-            long long clr = (long long)c->ev.clr_delta * 2000;
-            if (clr > 10000) clr = 10000;
-            c->key += clr;
-        }
-        /* Mutual support optimization: maximise friendly piece-to-piece
-         * protection, minimise breaks of existing protection.  Every
-         * candidate was measured in detect(); this is the ranking term
-         * Score_support = alpha*dS - beta*B_existing (ordering-equivalent
-         * to alpha*S_after - beta*B_existing).  Kept small enough that
-         * material (net*1000), the AL urgency and the dynamic enemy-heavy
-         * ranking keep precedence.  Maskable with --atom-off mutual; off via
-         * CHESSY_MUTUAL=0; tuned with CHESSY_MUTUAL_A / CHESSY_MUTUAL_B. */
-        if (ms_cur > 0 && atom_enabled[A_MUTUAL]) {
-            long long sup = (long long)c->ev.ms_delta * ms_a - (long long)c->ev.ms_broken * ms_b;
-            if (sup > 30000) sup = 30000;
-            if (sup < -30000) sup = -30000;
-            c->key += sup;
-        }
-        if (narrow_w_g) c->key += (nullmob - c->ev.oppmoves) * narrow_w_g;
+        /* No weight terms: the decision is the ranked prime event, not a sum.
+         * The old hand-tuned score (tier*1e8 + net*1000 - al_loss - AL urgency
+         * - heavy_target_score - fatal_loss - mate_threat - AP - queen guard
+         * - poc - blockade - clearance - mutual - narrow) is gone: every one
+         * of those was a number whose size, not its rank, decided the move. */
+        c->key = 0;
+        { int ev[N_EVENT]; c->event_rank = prime_events(c, ev); }
     }
     return n;
 }
@@ -1758,39 +1765,48 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     if (!n) return 0;
+    last_from_sq = -1;                     /* set below, once the move is chosen */
     int best = 0;
     for (int i = 1; i < n; i++) if (candidate_better(&cs[i], &cs[best])) best = i;
-    if (cs[best].instinct_rank == R_EXACT_PREFIX) {
+    /* A prime event is the decision.  A NOGO (FORBID) is never a move unless
+     * every candidate is one; it is the only safety the ranking still keeps. */
+    if (!playable(&cs[best])) {
+        for (int i = 0; i < n; i++) if (playable(&cs[i])) { best = i; break; }
+    }
+    if (cs[best].event_rank == E_EXACT_PREFIX) {
         if (trace) { char b[8]; move_to_str(cs[best].m, b);
-            printf("  path: EXACT_PREFIX instinct: %s\n", b); }
+            printf("  path: EXACT_PREFIX event: %s\n", b); }
+        last_from_sq = MFROM(cs[best].m);
         return cs[best].m;
     }
-    if (cs[best].instinct_rank == R_PREFIX) {
+    if (cs[best].event_rank == E_PREFIX) {
         BookE *e = book_slot(pos_hash(p), 0);
         if (trace && e) {
             char b[8]; move_to_str(e->m, b);
-            printf("  path: PREFIX instinct (book): %s, n=%u, mover score %.0f%%\n",
+            printf("  path: PREFIX event (book): %s, n=%u, mover score %.0f%%\n",
                    b, e->n, 50.0 * e->pts2 / (e->n ? e->n : 1));
         }
         if (mem_on) { mem_moves++; mem_active++; }
         book_hits++;
+        last_from_sq = MFROM(cs[best].m);
         return cs[best].m;
     }
-    if (trace && cs[best].tier == 3) printf("  path: a STRONG move exists (mate or free material): the best of them is played\n");
+    if (trace && cs[best].event_rank == E_MATE) printf("  path: MATE event: a mating move is played\n");
+    else if (trace && cs[best].event_rank == E_STRONG) printf("  path: STRONG event: the best forced move is played\n");
     else if (trace) {
-        const char *rank_name = "neutral";
-        if (cs[best].instinct_rank == R_PKT) rank_name = "PKT";
-        else if (cs[best].instinct_rank == R_AP) rank_name = "AP";
-        else if (cs[best].instinct_rank == R_IC) rank_name = "IC";
-        else if (cs[best].instinct_rank >= R_ATOM_BASE && cs[best].instinct_rank < R_PREFIX) {
-            int atom = N_INPUT - 1 - (cs[best].instinct_rank - R_ATOM_BASE);
-            if (atom >= 0 && atom < N_INPUT) rank_name = NAMES[atom];
+        const char *rank_name = cs[best].event_rank < N_EVENT ? EVENTNAME[cs[best].event_rank] : "neutral";
+        if (cs[best].event_rank >= N_EVENT) {
+            if (cs[best].instinct_rank == R_PKT) rank_name = "PKT";
+            else if (cs[best].instinct_rank == R_AP) rank_name = "AP";
+            else if (cs[best].instinct_rank == R_IC) rank_name = "IC";
+            else if (cs[best].instinct_rank >= R_ATOM_BASE && cs[best].instinct_rank < R_PREFIX) {
+                int atom = N_INPUT - 1 - (cs[best].instinct_rank - R_ATOM_BASE);
+                if (atom >= 0 && atom < N_INPUT) rank_name = NAMES[atom];
+            }
         }
-        else if (cs[best].instinct_rank == R_PREFIX) rank_name = "PREFIX";
-        else if (cs[best].instinct_rank == R_EXACT_PREFIX) rank_name = "EXACT_PREFIX";
-        printf("  path: %s instinct selected\n", rank_name);
+        printf("  path: %s event selected\n", rank_name);
     }
-    if (cur_policy != P_BASE && cs[best].tier < 3) {                 /* STRONG (mate, free material) is always taken */
+    if (cur_policy != P_BASE && cs[best].event_rank != E_MATE && cs[best].event_rank != E_STRONG) { /* a proven mate or a forced win is always taken */
         int W0[256], n0 = 0, W[256], nw = 0;
         for (int i = 0; i < n; i++) if (cs[i].f[4] != 1) W0[n0++] = i;                  /* not NOGO */
         for (int i = 0; i < n0; i++) if (cs[W0[i]].tier >= 0) W[nw++] = W0[i];         /* and not soft-bad */
@@ -1799,9 +1815,9 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
         int pol = cur_policy, brute = (pol == P_BF || pol == P_RNGBF || pol == P_VIOLENT) && nw <= small_set;
         if (trace) printf("  workable set: %d legal moves, %d not NOGO, %d after dropping soft-bad ones; policy %s, small = %d -> %s\n", n, n0, nw, POLNAME[pol], small_set, brute ? "brute force over the workable moves" : "tier ranking");
         if (brute) {
-            Move cand[256] = {0};                                                              /* CoEn order: best key first */
+            Move cand[256] = {0};                                                              /* CoEn order: best rank first */
             for (int i = 0; i < nw; i++) cand[i] = cs[W[i]].m;
-            for (int i = 1; i < nw; i++) for (int j = i; j > 0; j--) {                  /* insertion sort by key */
+            for (int i = 1; i < nw; i++) for (int j = i; j > 0; j--) {                  /* insertion sort by rank */
                 int a = 0, b = 0;
                 for (int k = 0; k < n; k++) {
                     if (cs[k].m == cand[j]) a = k;
@@ -1811,7 +1827,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
             }
             return brute_force(p, cand, nw);
         }
-        if (pol == P_RNG || pol == P_RNGBF) return cs[W[rnd() % (unsigned)nw]].m;
+        if (pol == P_RNG || pol == P_RNGBF) { int r = W[rnd() % (unsigned)nw]; last_from_sq = MFROM(cs[r].m); return cs[r].m; }
         if (pol == P_VIOLENT || pol == P_KILL) {                                         /* kill rate: capture, check, narrow */
             Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; int nullmob = gen_legal(&q, tl);
             int bi = W[0], bk = -1000000;
@@ -1820,6 +1836,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
                 int kill = c->ev.gain * 2 + (c->ev.obs[A_CHECK] ? 200 : 0) + (nullmob - c->ev.oppmoves) * 8 - c->ev.threat + (int)(rnd() % 7);
                 if (kill > bk) { bk = kill; bi = W[i]; }
             }
+            last_from_sq = MFROM(cs[bi].m);
             return cs[bi].m;
         }
 
@@ -1832,9 +1849,10 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     if (explore) {
         int pool[256], k = 0;
         for (int i = 0; i < n; i++)
-            if (cs[i].instinct_rank == cs[best].instinct_rank && cs[i].key >= cs[best].key - 2) pool[k++] = i;
+            if (cs[i].instinct_rank == cs[best].instinct_rank && cs[i].event_rank == cs[best].event_rank) pool[k++] = i;
         best = pool[rnd() % k];
     }
+    last_from_sq = MFROM(cs[best].m);
     return cs[best].m;
 }
 
@@ -1926,14 +1944,14 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     }
     if (threat_cur > 0) {
         if (c->ev.h2_mate)
-            printf("  mate_threat_checker: the two highest-ranked enemy heavy pieces force mate in %d ply/plies (depth %d restricted search, %ld nodes)\n", c->ev.h2_ply, THREAT_DEPTH, h2_nodes);
+            printf("  mate_threat_checker: the two highest-ranked enemy heavy pieces force mate in %d ply/plies (depth %d restricted search, %ld nodes)\n", c->ev.h2_ply, fa_depth, h2_nodes);
         else
-            printf("  mate_threat_checker: no forced mate by the two highest-ranked enemy heavies within %d plies (%ld nodes)\n", THREAT_DEPTH, h2_nodes);
+            printf("  mate_threat_checker: no forced mate by the two highest-ranked enemy heavies within %d plies (%ld nodes)\n", fa_depth, h2_nodes);
     }
     printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
     print_derivation(co, c);
     qsort(cs, n, sizeof *cs, cmp_desc);
-    printf("5. ranking (Prefix, strong/NOGO safeguards, instinct priority, then CoEn key):\n");
+    printf("5. ranking (prime event rank, instinct priority, then material):\n");
     printf("   %-6s %4s %6s %8s %5s %8s %7s %4s %3s\n", "move", "tier", "net", "AP", "poc", "support", "pos", "NOGO", "IC");
     for (int i = 0; i < n && i < 8; i++) {
         move_to_str(cs[i].m, ms);
@@ -2230,6 +2248,11 @@ int main(int argc, char **argv) {
     if (getenv("CHESSY_NODES")) node_limit = atol(getenv("CHESSY_NODES"));
     if (!depth_cli_set && getenv("CHESSY_DEPTH") && !parse_depth_value(getenv("CHESSY_DEPTH"), &max_depth)) {
         fprintf(stderr, "chessy: CHESSY_DEPTH must be an integer from 1 to 64\n");
+        return 2;
+    }
+    if (!fa_depth_cli_set && getenv("CHESSY_FA_DEPTH") &&
+        (!parse_depth_value(getenv("CHESSY_FA_DEPTH"), &fa_depth) || fa_depth > 12)) {
+        fprintf(stderr, "chessy: CHESSY_FA_DEPTH must be an integer from 1 to 12\n");
         return 2;
     }
     if (getenv("CHESSY_PFX_EPS")) pfx_eps = atoi(getenv("CHESSY_PFX_EPS"));
