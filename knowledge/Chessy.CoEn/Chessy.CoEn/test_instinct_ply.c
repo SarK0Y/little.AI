@@ -65,6 +65,47 @@ int main(void) {
         assert(!ev.obs[A_QUEEN_W] && !ev.obs[A_QUEEN_B]);
     }
 
+    /* fast_karma: next-move pawn pressure on any friendly non-pawn, or
+     * bishop/knight pressure on our queen. */
+    {
+        Pos p; Move m; Eval ev;
+        /* Black b2 pawn attacks the white rook on a1 after K e1-f1. */
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/8/1p6/R3K3 w - - 0 1"));
+        m = find_move(&p, 4, 5); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.obs[A_FAST_KARMA]);
+
+        /* A clear bishop diagonal to our queen triggers fast_karma. */
+        assert(pos_from_fen(&p, "7k/6b1/8/8/3Q4/8/8/K7 w - - 0 1"));
+        m = find_move(&p, 0, 1); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.obs[A_FAST_KARMA]);
+
+        /* A knight attack on our queen also triggers it. */
+        assert(pos_from_fen(&p, "7k/8/4n3/8/3Q4/8/8/K7 w - - 0 1"));
+        m = find_move(&p, 0, 1); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(ev.obs[A_FAST_KARMA]);
+
+        /* A blocked bishop ray and no pawn attack leave it silent. */
+        assert(pos_from_fen(&p, "7k/6b1/5p2/8/3Q4/8/8/K7 w - - 0 1"));
+        m = find_move(&p, 0, 1); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_FAST_KARMA]);
+
+        atom_enabled[A_FAST_KARMA] = 0;
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/8/1p6/R3K3 w - - 0 1"));
+        m = find_move(&p, 4, 5); assert(m);
+        memset(&ev, 0, sizeof ev);
+        detect(&p, m, NULL, 0, -1, &ev);
+        assert(!ev.obs[A_FAST_KARMA]);
+        atom_enabled[A_FAST_KARMA] = 1;
+    }
+
     /* Every registered input observation must be editable in every instinct.
      * Output atoms are intentionally excluded from the input registry. */
     for (int i = 0; i < N_INPUT; i++) {

@@ -18,10 +18,10 @@
 #include <time.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
-       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_FAIR_EXCHANGE, A_AL, A_GOOD_POTENTIAL, A_ATTACK, A_QUEEN_W, A_QUEEN_B, A_BLOCKADE, A_CLEARANCE, A_MUTUAL, A_MATE_THREAT, N_INPUT,
+       A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_FAIR_EXCHANGE, A_AL, A_GOOD_POTENTIAL, A_ATTACK, A_QUEEN_W, A_QUEEN_B, A_BLOCKADE, A_CLEARANCE, A_MUTUAL, A_MATE_THREAT, A_FAST_KARMA, N_INPUT,
        O_STRONG = N_INPUT, O_GOOD, O_BAD, O_FORBID, O_NOGO, N_ATOMS };
 static const char *NAMES[N_ATOMS] = {"MATE", "STALE", "CHECK", "WINS", "LOSES", "HANG", "TRADE", "DEVELOP",
-    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "fair_exchange", "AL", "good_potential", "attack", "queen_w", "queen_b", "blockade", "clearance", "mutual", "mate_threat", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
+    "CENTER", "CASTLE", "KINGACT", "PUSH", "REPEAT", "CTRSTEP", "PROTECT", "LOOSE", "MEMGOOD", "MEMBAD", "PSGOOD", "PSBAD", "KEEPLOW", "AP", "PKT", "POCMAX", "FATAL", "PREFIX", "EXACT_PREFIX", "IC", "_castle", "No_moves_left", "Move_king", "fair_exchange", "AL", "good_potential", "attack", "queen_w", "queen_b", "blockade", "clearance", "mutual", "mate_threat", "fast_karma", "STRONG", "GOOD", "BAD", "FORBID", "NOGO"};
 enum { M_CORE, M_DRAW_AVOID, M_DRAW_SEEK, M_OPENING, M_MIDDLE, M_ENDGAME, M_TRADES, M_COHESION, M_MEMORY, M_STATS, M_AP, M_PKT, M_POC, M_GUARD, M_THREAT, N_MOD };
 static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENING", "MIDDLE", "ENDGAME", "TRADES", "COHESION", "MEMORY", "STATS", "AP", "PKT", "POC", "GUARD", "THREAT"};
 
@@ -1252,6 +1252,41 @@ static int heavy_four_mate_checker(const Pos *n, int us) {
     return v > 29000 ? 30000 - v : 0;
 }
 
+/* fast_karma: after our candidate move, does the opponent have an immediate
+ * pawn attack against any friendly non-pawn piece, or a bishop/knight attack
+ * against our queen?  This is a geometric next-move pressure detector, not a
+ * capture search; sliding bishop attacks require a clear diagonal. */
+static int fast_karma_threatened(const Pos *after, int us) {
+    int enemy = us ^ 1;
+    for (int target = 0; target < 64; target++) {
+        int victim = after->sq[target];
+        if (!victim || PCOL(victim) != us || PTYPE(victim) == PAWN) continue;
+        int tr = target >> 3, tf = target & 7;
+        for (int from = 0; from < 64; from++) {
+            int attacker = after->sq[from];
+            if (!attacker || PCOL(attacker) != enemy) continue;
+            int type = PTYPE(attacker);
+            int dr = tr - (from >> 3), df = tf - (from & 7);
+            int adr = abs(dr), adf = abs(df);
+            if (type == PAWN && dr == (enemy == WHITE ? 1 : -1) && adf == 1)
+                return 1;
+            if (PTYPE(victim) != QUEEN) continue;
+            if (type == KNIGHT && ((adr == 1 && adf == 2) || (adr == 2 && adf == 1)))
+                return 1;
+            if (type == BISHOP && adr == adf && adr > 0) {
+                int sr = dr > 0 ? 1 : -1, sf = df > 0 ? 1 : -1;
+                int r = (from >> 3) + sr, f = (from & 7) + sf, clear = 1;
+                while (r != tr || f != tf) {
+                    if (after->sq[r * 8 + f]) { clear = 0; break; }
+                    r += sr; f += sf;
+                }
+                if (clear) return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_hold_area, Eval *ev) {
     int from = MFROM(m), to = MTO(m), promo = MPROMO(m), s = p->side;
     int pc = p->sq[from], t = PTYPE(pc);
@@ -1272,6 +1307,7 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
     Pos n = make_move(p, m);
     Move lm[256]; int cnt = gen_legal(&n, lm);
     int chk = in_check(&n, n.side);
+    ev->obs[A_FAST_KARMA] = atom_enabled[A_FAST_KARMA] && fast_karma_threatened(&n, s);
     int threat = 0;
     for (int i = 0; i < cnt; i++) {
         int f2 = MFROM(lm[i]), t2 = MTO(lm[i]), pr2 = MPROMO(lm[i]);
