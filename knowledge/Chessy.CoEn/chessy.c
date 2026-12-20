@@ -42,7 +42,9 @@ static int parse_depth_value(const char *s, int *out) {
 enum { I_EXACT_PREFIX, I_PREFIX, I_PKT, I_AP, I_IC, N_INSTINCT };
 enum { R_PKT, R_AP, R_NEUTRAL, R_ATOM_BASE, R_IC = R_ATOM_BASE + N_INPUT,
        R_PREFIX, R_EXACT_PREFIX };
-typedef struct { uint64_t yes, no; int ply_eq, ply_more, ply_less; } InstinctRule;
+#define INSTINCT_MAX_CLAUSES 64
+typedef struct { uint64_t yes, no; int ply_eq, ply_more, ply_less; } InstinctClause;
+typedef struct { int count; InstinctClause clauses[INSTINCT_MAX_CLAUSES]; } InstinctRule;
 /* The first five entries preserve the original strategic slots. The remaining
  * N_INPUT paths are filled from NAMES at startup, one editable file per atom. */
 static char INSTINCT_FILE[N_INSTINCT + N_INPUT][96] = {
@@ -136,63 +138,56 @@ static int parse_ply_atom(const char *token, int *kind, int *value) {
     return 1;
 }
 
-static int parse_instinct_expr(char *expr, InstinctRule *rule) {
-    uint64_t yes = 0, no = 0;
-    int ply_eq = -1, ply_more = -1, ply_less = -1;
-    int expect_atom = 1, terms = 0;
-    for (char *token = strtok(expr, " \t\r\n"); token; token = strtok(NULL, " \t\r\n")) {
-        if (expect_atom) {
-            int neg = token[0] == '!';
-            const char *name = token + neg;
-            int atom = -1;
-            /* Parameterized ply tests are positive predicates; negation is
-             * expressed by choosing the complementary comparison. */
-            int pkind = -1, pvalue = -1;
-            int is_ply = parse_ply_atom(name, &pkind, &pvalue);
-            if (neg && is_ply) return 0;
-            if (is_ply < 0) return 0;
-            if (is_ply > 0) {
-                if (pkind == 0) {
-                    if (ply_eq >= 0 && ply_eq != pvalue) return 0;
-                    ply_eq = pvalue;
-                } else if (pkind == 1) {
-                    if (pvalue > ply_more) ply_more = pvalue;
-                } else {
-                    if (ply_less < 0 || pvalue < ply_less) ply_less = pvalue;
-                }
-            } else {
-                /* Every observed/input atom is legal in an instinct expression.
-                 * Compare case-insensitively so no_moves_left and No_moves_left
-                 * name the same atom; output atoms are not observations. */
-                for (int i = 0; i < N_INPUT; i++)
-                    if (!strcasecmp(name, NAMES[i])) { atom = i; break; }
-                if (atom < 0) return 0;
-                uint64_t bit = UINT64_C(1) << atom;
-                if (neg) {
-                    if (yes & bit) return 0;
-                    no |= bit;
-                } else {
-                    if (no & bit) return 0;
-                    yes |= bit;
-                }
-            }
-            terms++;
-            expect_atom = 0;
-        } else {
-            if (strcmp(token, "/\\") != 0) return 0;
-            expect_atom = 1;
-        }
-    }
-    if (!terms || expect_atom) return 0;
-    if (ply_eq >= 0 && ((ply_more >= 0 && ply_eq <= ply_more) ||
-                        (ply_less >= 0 && ply_eq >= ply_less))) return 0;
-    if (ply_more >= 0 && ply_less >= 0 && (long long)ply_more + 1 >= ply_less) return 0;
-    rule->yes = yes;
-    rule->no = no;
-    rule->ply_eq = ply_eq;
-    rule->ply_more = ply_more;
-    rule->ply_less = ply_less;
+typedef struct { const char *p; int failed; } InstinctParser;
+typedef struct { int count; InstinctClause c[INSTINCT_MAX_CLAUSES]; } InstinctSet;
+
+static void ip_space(InstinctParser *p) { while (*p->p == ' ' || *p->p == '\t' || *p->p == '\r' || *p->p == '\n') p->p++; }
+static int clause_merge(InstinctClause *a, const InstinctClause *b) {
+    if ((a->yes & b->no) || (a->no & b->yes)) return 0;
+    a->yes |= b->yes; a->no |= b->no;
+    if (b->ply_eq >= 0) { if (a->ply_eq >= 0 && a->ply_eq != b->ply_eq) return 0; a->ply_eq = b->ply_eq; }
+    if (b->ply_more > a->ply_more) a->ply_more = b->ply_more;
+    if (b->ply_less >= 0 && (a->ply_less < 0 || b->ply_less < a->ply_less)) a->ply_less = b->ply_less;
+    if (a->ply_eq >= 0 && ((a->ply_more >= 0 && a->ply_eq <= a->ply_more) || (a->ply_less >= 0 && a->ply_eq >= a->ply_less))) return 0;
+    if (a->ply_more >= 0 && a->ply_less >= 0 && (long long)a->ply_more + 1 >= a->ply_less) return 0;
     return 1;
+}
+static InstinctSet ip_or(InstinctParser *p);
+static InstinctSet ip_primary(InstinctParser *p) {
+    InstinctSet out = {0}; ip_space(p);
+    if (*p->p == '(') { p->p++; out = ip_or(p); ip_space(p); if (*p->p != ')') p->failed = 1; else p->p++; return out; }
+    int neg = 0; if (*p->p == '!') { neg = 1; p->p++; }
+    const char *begin = p->p;
+    while (*p->p && *p->p != ' ' && *p->p != '\t' && *p->p != '\r' && *p->p != '\n' && *p->p != '(' && *p->p != ')' && *p->p != '/') p->p++;
+    size_t n = (size_t)(p->p - begin);
+    if (!n || n >= 96) { p->failed = 1; return out; }
+    char token[96]; memcpy(token, begin, n); token[n] = 0;
+    InstinctClause c = {.ply_eq=-1,.ply_more=-1,.ply_less=-1};
+    int kind=-1, value=-1, is_ply=parse_ply_atom(token,&kind,&value);
+    if (is_ply < 0 || (neg && is_ply)) { p->failed=1; return out; }
+    if (is_ply) { if (kind==0) c.ply_eq=value; else if (kind==1) c.ply_more=value; else c.ply_less=value; }
+    else { int atom=-1; for(int i=0;i<N_INPUT;i++) if(!strcasecmp(token,NAMES[i])) {atom=i;break;}
+        if(atom<0) {p->failed=1;return out;} uint64_t bit=UINT64_C(1)<<atom; if(neg)c.no=bit;else c.yes=bit; }
+    out.count=1; out.c[0]=c; return out;
+}
+static InstinctSet ip_unary(InstinctParser *p) { ip_space(p); if (*p->p=='(' || *p->p=='!') return ip_primary(p); return ip_primary(p); }
+static int ip_take(InstinctParser *p, const char *op) { ip_space(p); size_t n=strlen(op); if(!strncmp(p->p,op,n)){p->p+=n;return 1;} return 0; }
+static InstinctSet ip_and(InstinctParser *p) {
+    InstinctSet left=ip_unary(p);
+    while(!p->failed && ip_take(p,"/\\")) { InstinctSet right=ip_unary(p), merged={0};
+        for(int i=0;i<left.count;i++) for(int j=0;j<right.count;j++) { if(merged.count>=INSTINCT_MAX_CLAUSES){p->failed=1;break;} InstinctClause c=left.c[i]; if(clause_merge(&c,&right.c[j])) merged.c[merged.count++]=c; }
+        left=merged;
+    } return left;
+}
+static InstinctSet ip_or(InstinctParser *p) {
+    InstinctSet left=ip_and(p);
+    while(!p->failed && ip_take(p,"\\/")) { InstinctSet right=ip_and(p); if(left.count+right.count>INSTINCT_MAX_CLAUSES){p->failed=1;break;} for(int j=0;j<right.count;j++) left.c[left.count++]=right.c[j]; }
+    return left;
+}
+static int parse_instinct_expr(char *expr, InstinctRule *rule) {
+    InstinctParser p={.p=expr,.failed=0}; InstinctSet set=ip_or(&p); ip_space(&p);
+    if(p.failed || !set.count || *p.p) return 0;
+    rule->count=set.count; memcpy(rule->clauses,set.c,(size_t)set.count*sizeof set.c[0]); return 1;
 }
 
 static int instinct_file_load(const char *path, InstinctRule *rule) {
@@ -263,16 +258,17 @@ static int position_ply(const Pos *p) {
 }
 
 static int instinct_rule_matches(const InstinctRule *r, const int observations[N_INPUT], int current_ply) {
-    if (r->ply_eq >= 0 && current_ply != r->ply_eq) return 0;
-    if (r->ply_more >= 0 && current_ply <= r->ply_more) return 0;
-    if (r->ply_less >= 0 && current_ply >= r->ply_less) return 0;
-    for (int i = 0; i < N_INPUT; i++) {
-        uint64_t bit = UINT64_C(1) << i;
-        int active = atom_enabled[i] && observations[i];
-        if ((r->yes & bit) && !active) return 0;
-        if ((r->no & bit) && active) return 0;
+    for (int k=0; k<r->count; k++) {
+        const InstinctClause *c=&r->clauses[k];
+        if (c->ply_eq >= 0 && current_ply != c->ply_eq) continue;
+        if (c->ply_more >= 0 && current_ply <= c->ply_more) continue;
+        if (c->ply_less >= 0 && current_ply >= c->ply_less) continue;
+        int ok=1;
+        for (int i=0; i<N_INPUT; i++) { uint64_t bit=UINT64_C(1)<<i; int active=atom_enabled[i] && observations[i];
+            if ((c->yes & bit) && !active) {ok=0;break;} if ((c->no & bit) && active) {ok=0;break;} }
+        if(ok) return 1;
     }
-    return 1;
+    return 0;
 }
 
 static int instinct_matches(int instinct, const int observations[N_INPUT], int current_ply) {
@@ -1206,9 +1202,9 @@ static void fatal_move_checker(const Pos *n, const Move *lm, int cnt, int us, Fa
 
 static void rank_enemy_heavies(const Pos *p, int us, int rank[64]);   /* defined below; needed by the mate_threat checker */
 
-/* ---------- mate_threat_checker: can the two opponent heavy pieces with the
+/* ---------- mate_threat_checker: can the four opponent heavy pieces with the
  * highest dynamic rank force mate?  After our candidate move the attacker may
- * only move those two tracked pieces (a tracked square follows its piece); our
+ * only move those four tracked pieces (a tracked square follows its piece); our
  * every defensive reply is full width.  Depth THREAT_DEPTH plies; a score above
  * 29000 proves a forced mate within the horizon.  Off by default;
  * CHESSY_THREAT=1 switches it on. ---------- */
@@ -1225,7 +1221,7 @@ static int h2_search(const Pos *p, int depth, int attacker, int *trk, int ntrk, 
             int own = -1;                                      /* attacker: only the tracked pieces move */
             for (int k = 0; k < ntrk && own < 0; k++) if (trk[k] == MFROM(l[i])) own = k;
             if (own < 0) continue;
-            int t2[2];
+            int t2[4];
             for (int k = 0; k < ntrk; k++) t2[k] = k == own ? MTO(l[i]) : trk[k];
             Pos c = make_move(p, l[i]);
             int v = -h2_search(&c, depth - 1, attacker, t2, ntrk, ply + 1, -beta, -alpha);
@@ -1245,11 +1241,11 @@ static int h2_search(const Pos *p, int depth, int attacker, int *trk, int ntrk, 
     return best;
 }
 /* Returns the ply at which the fastest forced mate is delivered, or 0. */
-static int heavy_two_mate_checker(const Pos *n, int us) {
-    int ranks[64], trk[2], nt = 0;
+static int heavy_four_mate_checker(const Pos *n, int us) {
+    int ranks[64], trk[4], nt = 0;
     rank_enemy_heavies(n, us, ranks);
-    for (int r = 1; r < 64 && nt < 2; r++)                     /* rank 1 and rank 2 = the two highest-ranked heavies */
-        for (int sq = 0; sq < 64 && nt < 2; sq++)
+    for (int r = 1; r < 64 && nt < 4; r++)                     /* rank 1 through rank 4 = the four highest-ranked heavies */
+        for (int sq = 0; sq < 64 && nt < 4; sq++)
             if (ranks[sq] == r) trk[nt++] = sq;
     if (!nt) return 0;
     int v = h2_search(n, THREAT_DEPTH, us ^ 1, trk, nt, 0, -32000, 32000);
@@ -1303,7 +1299,7 @@ static void detect(const Pos *p, Move m, const uint64_t *hist, int nh, int base_
     }
     ev->h2_mate = 0; ev->h2_ply = 0; ev->obs[A_MATE_THREAT] = 0;
     if (threat_cur > 0) {
-        int mp = heavy_two_mate_checker(&n, s);
+        int mp = heavy_four_mate_checker(&n, s);
         if (mp) { ev->h2_mate = 1; ev->h2_ply = mp; ev->obs[A_MATE_THREAT] = 1; }
     }
     int pkt = 0;
@@ -1741,7 +1737,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
                                            atom_enabled[A_BLOCKADE] && c->ev.obs[A_BLOCKADE]);
         }
         c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
-        /* mate_threat: a proven forced mate by the two highest-ranked enemy
+        /* mate_threat: a proven forced mate by the four highest-ranked enemy
          * heavies sinks the move below every safe alternative and prefers the
          * slowest mate when every move is threatened.  Off via
          * CHESSY_THREAT=0 (the checker's switch, like CHESSY_FATAL). */
@@ -2067,9 +2063,9 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     }
     if (threat_cur > 0) {
         if (c->ev.h2_mate)
-            printf("  mate_threat_checker: the two highest-ranked enemy heavy pieces force mate in %d ply/plies (depth %d restricted search, %ld nodes)\n", c->ev.h2_ply, THREAT_DEPTH, h2_nodes);
+            printf("  mate_threat_checker: the four highest-ranked enemy heavy pieces force mate in %d ply/plies (depth %d restricted search, %ld nodes)\n", c->ev.h2_ply, THREAT_DEPTH, h2_nodes);
         else
-            printf("  mate_threat_checker: no forced mate by the two highest-ranked enemy heavies within %d plies (%ld nodes)\n", THREAT_DEPTH, h2_nodes);
+            printf("  mate_threat_checker: no forced mate by the four highest-ranked enemy heavies within %d plies (%ld nodes)\n", THREAT_DEPTH, h2_nodes);
     }
     printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
     print_derivation(co, c);
@@ -2547,7 +2543,7 @@ int main(int argc, char **argv) {
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
                         "flags: --depth N (1..64; default 6) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
-                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the two highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
+                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }
     return 0;

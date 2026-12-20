@@ -11,26 +11,28 @@ python3 forest.py learn ./games --length 16
 python3 forest.py show
 ```
 
-Only stable entries are exported to the runtime index. Candidate prefixes are
-never used during live play.
+Stable entries and promising win/draw entries are exported to the runtime
+index. Candidate loss-derived prefixes are never used during live play.
 
 ## Promising wins and draws
 
 Every completed win or draw contributes up to its first `--length` plies to
 `forest/perhaps/prefixes.json`, on the side that won (or Chessy's side for a
 draw; legacy untagged draws are recorded for both sides). This is a separate
-archive: `perhaps/` is not loaded by the engine and does not change `stable.tsv`.
+archive from the stable JSON, but its entries are exported into `stable.tsv`
+under the `perhaps_won` and `perhaps_draw` source tags.
 
-An identical side+move prefix is kept once. A better result replaces its saved
-variant: win outranks draw; equal results are compared by higher summed one-ply
-net and IC deltas, then lower material-risk and support-break totals, then
-higher support delta. These are transparent diagnostic proxies, not a deep
-search evaluation. The observation count is retained when a prefix is seen
-again. Different move sequences remain separate alternatives.
+Wins and draws are stored as separate tiers, so a draw cannot erase a win and
+a win does not erase the draw alternative. Within an identical side/result/move
+prefix, a better game replaces its saved variant: higher summed one-ply net and
+IC deltas, then lower material-risk and support-break totals, then higher
+support delta. These are transparent diagnostic proxies, not a deep-search
+evaluation. The observation count is retained when a prefix is seen again.
+Different move sequences remain separate alternatives.
 
 ## Live use
 
-The C engine loads `forest/prefixes/stable.tsv` at startup. For each stable
+The C engine loads `forest/prefixes/stable.tsv` at startup. For every tagged
 line it replays the UCI moves from the initial position and indexes the next
 move at every position where the stored `side` is to move. Lookup uses
 Chessy's position hash, including side-to-move, castling rights and en-passant
@@ -55,15 +57,15 @@ The forest is a preference layer, not a forced opening book:
 
 - an explicit `EXACT_PREFIX` continuation retains its existing priority;
 - mate, NOGO and soft-bad safeguards are checked before forest preference;
-- among safe legal moves, a move supported by a stable branch is preferred;
-- if multiple stable branches match, Chessy's existing instinct and move
-  evaluation rank their next moves; branch confidence is only a small
-  tie-breaker;
-- if no stable branch matches, the existing instincts are unchanged.
+- among safe legal moves, the exact source order is `stable_won` >
+  `stable_draw` > `perhaps_won` > `perhaps_draw`;
+- within one source tier, confidence ranks matching branches, followed by
+  Chessy's ordinary instinct/evaluation ordering;
+- if no prefix source matches, the existing instincts are unchanged.
 
-The UCI `info string Chessy ...` line includes `forest=stable confidence=N`
-when the selected move came from a stable branch. `why` also prints the forest
-branch and its confidence.
+The UCI `info string Chessy ...` line includes the source, for example
+`forest=stable-won confidence=N`. `why` also prints the chosen prefix source
+and its confidence.
 
 `CHESSY_FOREST` is a file path, not a directory. An absent default index is
 silently treated as an empty forest, preserving memoryless/fallback behavior.
@@ -73,6 +75,7 @@ silently treated as an empty forest, preserving memoryless/fallback behavior.
 
 `lichess_bot.py` finalizes each completed game using the Lichess game-state result,
 then invokes `forest.py learn <recording-dir> --length N`. The bot serializes
-concurrent learner runs. The C engine loads the absolute runtime-index path at
-startup; therefore a forest refreshed after a game is used by the next game, not
-retroactively by the engine process that just finished.
+concurrent learner runs. The learner refreshes the four-tier runtime index;
+the C engine loads the absolute index path at startup, so a forest refreshed
+after a game is used by the next game, not retroactively by the engine process
+that just finished.

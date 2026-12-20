@@ -8,7 +8,6 @@ static InstinctRule parse_rule(const char *src) {
     char buf[256];
     InstinctRule rule;
     memset(&rule, 0, sizeof rule);
-    rule.ply_eq = rule.ply_more = rule.ply_less = -1;
     snprintf(buf, sizeof buf, "%s", src);
     assert(parse_instinct_expr(buf, &rule));
     return rule;
@@ -82,6 +81,9 @@ int main(void) {
         assert(parse_instinct_expr(mixed, &r));
         char output_atom[] = "STRONG";
         assert(!parse_instinct_expr(output_atom, &r));
+        char grouped[] = "move_king /\\ (ply_more<5> \\/ _castle \\/ check)";
+        assert(parse_instinct_expr(grouped, &r));
+        assert(r.count == 3);
     }
     assert(matches("ply<4>", 4));
     assert(!matches("ply<4>", 3));
@@ -96,6 +98,18 @@ int main(void) {
     assert(!matches("ply_less<4>", 5));
 
     assert(matches("ply_more<2> /\\ ply_less<6> /\\ attack", 3) == 0);
+    /* Boolean OR and grouping: Move_king AND (late ply OR castle OR check). */
+    {
+        int obs[N_INPUT] = {0};
+        InstinctRule r; char expr[] = "move_king /\\ (ply_more<5> \\/ _castle \\/ check)";
+        assert(parse_instinct_expr(expr, &r)); instinct_rules[I_IC]=r; instincts_loaded=1;
+        obs[A_MOVE_KING]=1;
+        assert(!instinct_matches(I_IC, obs, 4));
+        assert(instinct_matches(I_IC, obs, 6));
+        obs[A_CHECK]=1; assert(instinct_matches(I_IC, obs, 1));
+        obs[A_CHECK]=0; obs[A_ALT_CASTLE]=1; assert(instinct_matches(I_IC, obs, 1));
+        obs[A_MOVE_KING]=0; assert(!instinct_matches(I_IC, obs, 10));
+    }
     /* The combined condition also requires the ordinary input atom. */
     {
         int obs[N_INPUT] = {0};

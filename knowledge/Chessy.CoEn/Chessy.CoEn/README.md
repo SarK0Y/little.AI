@@ -45,7 +45,7 @@ Kaa has two distinct inputs at startup; changing one does not replace or disable
 | `kaa/instincts/00-exact-prefix.md` through `04-ic.md` | Five strategic editable conjunctions. EXACT_PREFIX and PREFIX retain their direct-move behavior and top-level precedence; PKT/AP/IC keep their original ranking roles. |
 | `kaa/instincts/atoms/` | One editable conjunction per registered input atom (39 files). Loaded into the expanded `INSTINCT_FILE` table and checked after the five strategic slots; the first matching atom file wins. These guide candidate ordering separately from CNF derivation and load regardless of `KAA_RULES`. |
 
-The strategic and per-atom instinct expressions are editable in their respective files. Use any input atom listed below, joined with `/\`; prefix a name with `!` to require that atom to be false. Atom names are case-insensitive. Output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not observations and cannot be used in instinct expressions. Parameterized ply predicates are also available: `ply<N>` matches exactly ply N, `ply_more<N>` matches plies greater than N, and `ply_less<N>` matches plies less than N. Ply numbering is zero-based: the initial White-to-move position is ply 0, then Black-to-move is ply 1. For example, `ply<12> /\ attack` applies only on ply 12 when ATTACK fires, while `ply_more<20> /\ !check` applies after ply 20 when CHECK is silent. Combine predicates with `/\`; use the complementary comparison rather than prefixing a ply predicate with `!`.
+The strategic and per-atom instinct expressions are editable in their respective files. Use any input atom listed below, joined with `/\`; prefix a name with `!` to require that atom to be false. Atom names are case-insensitive. Output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not observations and cannot be used in instinct expressions. Parameterized ply predicates are also available: `ply<N>` matches exactly ply N, `ply_more<N>` matches plies greater than N, and `ply_less<N>` matches plies less than N. Ply numbering is zero-based: the initial White-to-move position is ply 0, then Black-to-move is ply 1. For example, `ply<12> /\ attack` applies only on ply 12 when ATTACK fires, while `ply_more<20> /\ !check` applies after ply 20 when CHECK is silent. Combine predicates with `/\` (AND) and `\/` (OR); use parentheses for grouping. Prefix ordinary atoms with `!` for NOT. Ply predicates remain positive-only; use the complementary comparison rather than prefixing a ply predicate with `!`.
 
 All 39 registered input atoms have their own editable file under `kaa/instincts/atoms/`, in addition to being usable in the five strategic files. Each per-atom file defaults to its atom name; edit its expression to add positive/negative observations or ply predicates. Their current definitions and dependencies are documented in [`kaa/05-good_potential.md`](kaa/05-good_potential.md). The five derived output atoms (`STRONG`, `GOOD`, `BAD`, `FORBID`, `NOGO`) are not candidate observations and remain unavailable in instinct expressions. For example: `attack /\ good_potential /\ !no_moves_left`.
 
@@ -113,10 +113,25 @@ Each opposing queen, rook, bishop and knight receives a live mobility rank in ev
 
 Candidate moves are rewarded for capturing a ranked target, newly attacking it, or increasing its blocked-destination count. Capturing is weighted most strongly; attacks and additional restriction are smaller bonuses so the existing opening-queen guard and tactical safeguards remain effective. The rank is calculated from the position before the candidate move, then each candidate is scored against those same targets. The feature is active while either the `attack` or `blockade` atom is enabled; disabling both turns this scoring layer off. The existing AP choke-point balance is unchanged.
 
-## mate_threat_checker: forced mate by the two highest-ranked enemy heavies
-After a candidate move the checker takes the two opponent pieces with the highest dynamic rank from the enemy-heavy ranking above (if only one heavy piece exists, that one is used), and runs a **restricted search of depth 4**. At the attacker's plies only those two tracked pieces may move (a tracked square follows its piece); on the attacker's final ply only checking moves are tried, since a non-checking move can never deliver mate and every non-mating reply scores exactly 0. Our defensive replies are not searched full width: a reply is evaluated only if it moves the king, captures a tracked piece, checks the attacker's king, or touches a square that can influence the mate -- the king zone, the geometric reach of the tracked pieces within the horizon, and the rays of enemy pieces already aiming at the zone. All remaining replies leave the mating geometry untouched and therefore share one value; a single representative of them is evaluated. A score above 29000 proves a forced mate within the horizon; the atom `mate_threat` fires and the module THREAT turns it into NOGO and BAD, so a move that allows the mate leaves the workable set. The ranking additionally subtracts `(30000 - mate ply) * 1000`, which sinks every mate-threatened move below the safe alternatives and prefers the slowest mate when every move is threatened. Mates that need more than 4 plies are not seen by design; escapes that keep the mate beyond the horizon (for example opening a king flight square) correctly do not fire the atom. The geometric pruning keeps the verdicts bit-for-bit identical to the full-width search while cutting the search nodes by roughly an order of magnitude.
+## Action map: per-mover kill/block priorities
 
-**Off by default** (like the fatal checker); `CHESSY_THREAT=1` switches it on, `./chessy why` shows the verdict for the played move together with the node count of the restricted search, and `./chessy h2fen FEN` runs the checker on a single position directly (`CHESSY_H2TRACE=1` prints the restricted search tree). Example: with a white queen guarding the back rank (`4r3/6k1/b7/8/8/8/5PPP/3Q2K1 w`), every queen sortie is flagged (the black rook, the top-ranked heavy, mates on e1) and the engine keeps the guard with `g1h1`; without the checker it plays the sortie `d1d6`. The atom can also be used in instinct expressions; `mate_threat=N` is included in the UCI info line when the chosen move is threatened.
+The action map (`action.map.md`) turns the mover's own piece type into a priority rule, layered on top of the dynamic enemy-heavy ranking:
+
+| Mover | Enemy piece | Preferred action |
+|---|---|---|
+| pawn | pawn | prefer to **block** (occupy the enemy pawn's push square) |
+| pawn | queen\|rook\|bishop\|knight | **kill asap** (capture it, or attack it with the pawn) |
+| knight | knight\|bishop\|rook\|queen | prefer to **kill** |
+| bishop | knight\|bishop\|rook\|queen | prefer to **kill** |
+
+The **kill_list** orders the enemy non-pawn pieces the closer they stand to OUR king: the nearer a heavy piece is to our king, the earlier (shorter) it is written in the list, so it is killed first. The list keeps the four closest heavies; ties prefer the more valuable piece, then the lower square. Capturing a listed target is weighted above newly attacking one, and both bonuses are graded by the target's list position (rank 1 = closest to our king = strongest). The pawn-block bonus requires the existing `blockade` observation, so a pawn capture of a pawn never counts as blocking.
+
+Scores stay well below material and the tactical safeguards (net, AL urgency, fatal, AP), so the map reorders quiet decisions rather than overriding tactics. The layer runs with the `attack`/`blockade` gate like the heavy ranking and is switched off with `CHESSY_ACTIONMAP=0`; `CHESSY_ACTIONMAP=1` (default) restores it. Measured check: with the map on, a pawn attacks a kill-listed knight instead of drifting (`h7h6` over `g7h8`), and with `CHESSY_ACTIONMAP=0` the old choice returns.
+
+## mate_threat_checker: forced mate by the four highest-ranked enemy heavies
+After a candidate move the checker takes up to four opponent pieces with the highest dynamic rank from the enemy-heavy ranking above (if fewer than four heavy pieces exist, all available heavy pieces are used), and runs a **restricted brute-force search of depth 4**: at the attacker's plies only those four tracked pieces may move (a tracked square follows its piece), while every defensive reply of ours is full width. A score above 29000 proves a forced mate within the horizon; the atom `mate_threat` fires and the module THREAT turns it into NOGO and BAD, so a move that allows the mate leaves the workable set. The ranking additionally subtracts `(30000 - mate ply) * 1000`, which sinks every mate-threatened move below the safe alternatives and prefers the slowest mate when every move is threatened. Mates that need more than 4 plies are not seen by design; escapes that keep the mate beyond the horizon (for example opening a king flight square) correctly do not fire the atom.
+
+**Off by default** (like the fatal checker); `CHESSY_THREAT=1` switches it on, `./chessy why` shows the verdict for the played move together with the node count of the restricted search. Example: with a white queen guarding the back rank (`4r3/6k1/b7/8/8/8/5PPP/3Q2K1 w`), every queen sortie is flagged (the black rook, the top-ranked heavy, mates on e1) and the engine keeps the guard with `g1h1`; without the checker it plays the sortie `d1d6`. The atom can also be used in instinct expressions; `mate_threat=N` is included in the UCI info line when the chosen move is threatened.
 
 ## Mutual support optimization
 
@@ -162,6 +177,63 @@ The engine plays book moves directly (for the learned side). `./chessy book` pri
 For an external-opponent experiment, run `python3 kaa/prefix_trial.py ./chessy "/path/to/opponent" 2 --prefix "e2e4 e7e5" --frontier`. The runner tests every legal next move after the supplied prefix, plays each continuation against the named UCI opponent for the requested even number of games (Chessy white, then black, repeated), and appends one JSONL record per game to `kaa/prefix-trials.jsonl`. Chessy's game log defaults to `kaa/prefix-games.log` and is reloaded between games. The frontier is called empirically draw-stable only when every tested game is an actual draw; ply-limit unfinished games do not count as draws. `--extend-prefix` recursively appends the first lexicographic continuation only after every candidate at a frontier is draw-stable, bounded by `--max-prefix-plies` (default 16). `--crystallize` writes the recorded outcomes as deterministic unit-CNF atoms to `kaa/prefix-atoms.cnf` (override with `--crystallize-output`). These remain opponent- and prefix-specific observations and are not automatically loaded as Chessy's rules or book.
 
 `./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
+
+## Partial learning: `./forest`
+
+`forest.py` builds a separate, incremental set of fixed-length prefixes from the
+existing `.game` / `.games` recordings. It recognizes `1-0`, `0-1`, and `1/2`
+records (including optional `@branch` and `@chessy=white|black` metadata), diagnoses
+only Chessy's moves in tagged Lichess losses (legacy untagged records use the
+losing side of the absolute result), and uses Chessy's existing one-ply evaluator
+through the machine-readable `forest-line` command. It does not run a deep
+search.
+
+The three diagnostic premises are intentionally inexpensive proxies:
+
+- `BAD_TEMPO`: negative IC / hold-area delta.
+- `BAD_EXCHANGE`: a capture has negative immediate material net and Chessy's AL
+  checker does not accept the exchange.
+- `BAD_SUPPORT`: a loose piece is also under threat, or a negative mutual-support
+  delta coincides with a concrete material threat. This avoids labelling normal
+  opening pawn moves as failures merely because they alter protection links.
+
+A loss-derived prefix is a candidate only when no diagnosed premise occurs
+within its target length. It becomes stable after the same exact prefix is
+seen in at least `--min-losses` loss games for the same side and independently
+appears in at least `--min-positive` games where that side wins or draws. This
+is evidence of repeatability, not a claim that the prefix is universally
+winning. Stable and candidate data are kept separately under `./forest/`; source
+recordings are never modified.
+
+Learning is incremental. `forest/observations.json` caches each game's result,
+full move line and the diagnosis for the configured prefix length. Later runs
+only replay newly seen losses; changing `--length` replays the cached games at
+the new horizon. `--reset` discards the cache and rebuilds it from the supplied
+inputs. The C `forest-batch` path keeps one engine process for the whole corpus,
+and only diagnoses the first N plies, so replay stays inexpensive.
+
+    python3 forest.py learn ./games --length 16
+    python3 forest.py learn ./games --length 16 --min-losses 2 --min-positive 1
+    python3 forest.py show
+    python3 -m unittest -v test_forest.py
+
+The output files are `forest/prefixes/stable.json`,
+`forest/prefixes/candidates.json`, `forest/prefixes/stable.tsv`,
+`forest/perhaps/prefixes.json`, `forest/observations.json`, and
+`forest/reports/learning.json`. The `stable.tsv`
+file (refreshed by `forest.py learn`) is the compact runtime index loaded directly by the C engine at startup.
+It contains four source tags: `stable_won`, `stable_draw`, `perhaps_won`, and
+`perhaps_draw`. C replays each line and indexes the next move at every position
+where the stored side is to move. After tactical / NOGO / soft-bad safeguards,
+matching prefixes are preferred in exactly this order: stable won, stable draw,
+perhaps won, perhaps draw. If no prefix matches, ordinary instincts continue.
+Within one source tier, confidence and then Chessy's normal evaluation rank
+matching branches. UCI diagnostics report the selected source, such as
+`forest=stable-won confidence=N`. Set `CHESSY_FOREST=none` to disable the
+index, or point that variable at a different runtime TSV file. The `forest-line` and `forest-batch` engine
+commands emit compact JSON diagnostics for the learner; they evaluate recorded
+moves only and do not alter normal UCI play. The initial checked-in forest was
+seeded from `trained.games` (3,694 unique games, 16-ply target).
 
 ## Use
 Toggle CoEn atoms with repeatable CLI flags: `--atom-off AP` masks an atom and `--atom-on AP` re-enables it. Flags can appear before or after the command; atom names are case-sensitive (for example `./chessy --atom-off AP why`). All atoms are enabled by default except `good_potential`, which is opt-in because its detector can be noisy. Use `--atom-on good_potential` to enable its detection and influence; `--atom-off good_potential` keeps it fully disabled.
@@ -263,3 +335,32 @@ or `CHESSY_PREFIX_STORE`.
 
 ## Limits (honest)
 Search only on narrowed sets (at most 4 workable moves, 6000 nodes); on larger sets it is one ply plus a static threat check, so any engine that searches every move two plies deep will beat it. COHESION also marks natural moves like Bc4 as BAD because the bishop is not yet defended; that is what the rule says. The learned effect is measured against the engine itself and one older engine, not against outside engines. Masks are fixed per query (context chosen in C); free mask bits, nested atoms, emptied clauses as objects, and the statistics as proper maybe atoms `A |- B (P)` with `n` kept per atom are not implemented yet (the tables are their first form).
+
+
+### Automatic forest feedback from Lichess games
+
+When the bot is launched with `-recording <directory>`, every completed Lichess game is
+written with its authoritative result (`1-0`, `0-1`, or `1/2`) and `@chessy=white|black`
+metadata. This replaces the engine's provisional unfinished-game record, so resignations
+and timeouts are classified correctly. After each completed game, the bridge runs the
+incremental forest learner against that recording directory and refreshes
+`forest/prefixes/stable.tsv`. The next game engine process loads the refreshed index;
+an already-running game keeps its startup snapshot.
+
+The target learning horizon defaults to 16 plies and can be changed with
+`-forest-length <plies>` (or `-forest-length=<plies>`). Example:
+
+```bash
+python3 ./lichess_bot.py ./chessy -recording ./games \
+  -prefix-store ./prefix/stockfish.json -forest-length 16
+```
+
+Automatic learning is only enabled when `-recording` is supplied. Aborted and
+no-start games are not added to the forest. Completed wins and draws also
+populate `forest/perhaps/prefixes.json`: up to the first `-forest-length` plies
+are kept as distinct positive prefixes, with shorter games contributing all
+available plies. Wins and draws are retained separately, and a better game
+within the same side/result/move prefix replaces the saved variant. The runtime
+index now consults these `perhaps` variants after stable wins and stable draws.
+Equal outcomes are ranked using one-ply net/IC and material/support-risk
+diagnostics, not deep search.
