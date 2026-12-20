@@ -293,6 +293,7 @@ static int ap_cur = 10, ap_env = 10;          /* AP/PKT instincts are active by 
 static int poc_cur = 0, poc_env = 0;            /* Poc weight in the ranking (0 = rule off); poc_env = configured ($CHESSY_POC) */
 static int ms_cur = 1, ms_env = 1;              /* mutual support optimization (0 = off); ms_env = configured ($CHESSY_MUTUAL) */
 static int ms_a = 2000, ms_b = 3000;            /* alpha: reward per new protection relation; beta: extra penalty per broken one ($CHESSY_MUTUAL_A/_B) */
+static int am_cur = 1, am_env = 1;              /* action map: per-mover kill/block priorities (0 = off); am_env = configured ($CHESSY_ACTIONMAP) */
 
 /* ---------- bootstrap knowledge from kaa ---------- */
 static int seed(Co *co) {
@@ -1578,6 +1579,92 @@ static long long heavy_target_score(const Pos *before, const Pos *after, int us,
     return score;
 }
 
+/* ---------- action map: per-mover kill/block priorities ----------
+ * action.map.md:
+ *   1. Pawn vs pawn                  - prefer to block.
+ *   2. Pawn vs heavy (Q|R|B|N)       - kill asap.
+ *   3. Knight vs knight|bishop|rook|queen - prefer to kill.
+ *   4. Bishop vs bishop|knight|rook|queen - prefer to kill.
+ * Short list: a heavy piece is written earlier in the kill_list the closer
+ * it is to the king, so king-proximity orders the targets. */
+#define AM_RANKS 4                          /* the kill_list keeps the four closest/heaviest targets */
+
+/* Rank the enemy non-pawn pieces for the kill_list: an enemy heavy that is
+ * closer to OUR king is more dangerous and gets the shorter (higher-priority)
+ * list position. Rank 1 = the first target to kill; 0 = not on the list. */
+static void kill_list_rank(const Pos *p, int us, int rank[64]) {
+    int squares[16], dist[16], values[16], n = 0;
+    int ksq = -1;
+    for (int sq = 0; sq < 64; sq++)
+        if (p->sq[sq] && PTYPE(p->sq[sq]) == KING && PCOL(p->sq[sq]) == us) { ksq = sq; break; }
+    for (int sq = 0; sq < 64; sq++) {
+        int pc = p->sq[sq], t = PTYPE(pc);
+        if (!pc || PCOL(pc) == us || t < KNIGHT || t > QUEEN) continue;
+        if (n >= 16) break;
+        int d = ksq >= 0 ? (abs((sq >> 3) - (ksq >> 3)) > abs((sq & 7) - (ksq & 7))
+                           ? abs((sq >> 3) - (ksq >> 3)) : abs((sq & 7) - (ksq & 7))) : 8;
+        squares[n] = sq; dist[n] = d; values[n] = heavy_piece_value(t); n++;
+    }
+    for (int i = 0; i < 64; i++) rank[i] = 0;
+    for (int i = 0; i < n && i < AM_RANKS; i++) {              /* only the four closest heavies are listed */
+        int best = -1;
+        for (int j = 0; j < n; j++) {
+            if (rank[squares[j]]) continue;                    /* already listed */
+            if (best < 0 || dist[j] < dist[best] ||
+                (dist[j] == dist[best] && values[j] > values[best]) ||
+                (dist[j] == dist[best] && values[j] == values[best] && squares[j] < squares[best]))
+                best = j;
+        }
+        rank[squares[best]] = i + 1;
+    }
+}
+
+/* Reward the action-map priorities of the mover's piece type against the
+ * enemy kill_list. Capture is weighted above a new attack; both are graded
+ * by the target's kill_list rank (rank 1 = closest to our king = strongest). */
+static long long action_map_score(const Pos *before, const Pos *after, Move m, const int ranks[64], int pawn_blocks_pawn) {
+    int from = MFROM(m), to = MTO(m), us = before->side;
+    int mt = PTYPE(before->sq[from]);
+    int captured = before->sq[to];
+    int vt = captured && PCOL(captured) != us ? PTYPE(captured) : 0;
+    long long score = 0;
+    (void)after;
+    if (mt == PAWN) {
+        /* 1. pawn vs pawn: prefer to block the enemy pawn's push (the
+         * blockade observation means our pawn landed on the push square) */
+        if (vt == 0 && pawn_blocks_pawn) score += 30000;
+        /* 2. pawn vs heavy: kill asap */
+        if (vt >= KNIGHT && vt <= QUEEN) {
+            int r = ranks[to];
+            if (r > 0) score += (long long)(AM_RANKS + 1 - r) * 40000LL;
+        } else if (vt == 0) {
+            /* a pawn move that newly attacks a listed heavy threatens to kill it */
+            for (int sq = 0; sq < 64; sq++) {
+                int r = ranks[sq];
+                if (!r || !after->sq[sq]) continue;
+                if (!attacked(before, sq, us) && attacked(after, sq, us))
+                    score += (long long)(AM_RANKS + 1 - r) * 16000LL;
+            }
+        }
+        return score;
+    }
+    /* 3./4. knight and bishop: prefer to kill knight|bishop|rook|queen */
+    if (mt == KNIGHT || mt == BISHOP) {
+        if (vt >= KNIGHT && vt <= QUEEN) {
+            int r = ranks[to];
+            if (r > 0) score += (long long)(AM_RANKS + 1 - r) * 15000LL;
+        } else if (vt == 0) {
+            for (int sq = 0; sq < 64; sq++) {
+                int r = ranks[sq];
+                if (!r || !after->sq[sq]) continue;
+                if (!attacked(before, sq, us) && attacked(after, sq, us))
+                    score += (long long)(AM_RANKS + 1 - r) * 6000LL;
+            }
+        }
+    }
+    return score;
+}
+
 static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Cand *cs, Ctx *ctx) {
     Move lm[256]; int n = gen_legal(p, lm);
     *ctx = set_context(co, p);
@@ -1596,6 +1683,9 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     int current_ply = position_ply(p);
     int enemy_heavy_rank[64];
     rank_enemy_heavies(p, p->side, enemy_heavy_rank);
+    int kill_rank[64];
+    if (am_cur > 0) kill_list_rank(p, p->side, kill_rank);
+    else for (int i = 0; i < 64; i++) kill_rank[i] = 0;
     for (int i = 0; i < n; i++) {                                  /* pass 1: observe every move; the Poc maximum is needed by the rule */
         cs[i].m = lm[i];
         cs[i].forest_tier = forest_tier(pos_hash(p), lm[i]);
@@ -1641,6 +1731,14 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
         if (atom_enabled[A_ATTACK] || atom_enabled[A_BLOCKADE]) {
             Pos after = make_move(p, c->m);
             c->key += heavy_target_score(p, &after, p->side, enemy_heavy_rank, c->m);
+            /* Action map: per-mover priorities from action.map.md. Pawn vs
+             * pawn prefers to block, pawn vs heavy kills asap, knight and
+             * bishop prefer to kill non-pawns; targets are ordered by the
+             * kill_list (closest to our king first).  Off via
+             * CHESSY_ACTIONMAP=0; reuses the attack/blockade layer gate. */
+            if (am_cur > 0)
+                c->key += action_map_score(p, &after, c->m, kill_rank,
+                                           atom_enabled[A_BLOCKADE] && c->ev.obs[A_BLOCKADE]);
         }
         c->key -= (c->ev.fatal_loss > 2000 ? 2000 : c->ev.fatal_loss) * 50 + c->ev.offense * 5;
         /* mate_threat: a proven forced mate by the two highest-ranked enemy
@@ -2322,6 +2420,7 @@ int main(int argc, char **argv) {
     if (getenv("CHESSY_AP")) ap_env = ap_cur = atoi(getenv("CHESSY_AP"));
     if (getenv("CHESSY_POC")) poc_env = poc_cur = atoi(getenv("CHESSY_POC"));
     if (getenv("CHESSY_MUTUAL")) ms_env = ms_cur = atoi(getenv("CHESSY_MUTUAL"));
+    if (getenv("CHESSY_ACTIONMAP")) am_env = am_cur = atoi(getenv("CHESSY_ACTIONMAP"));
     if (getenv("CHESSY_MUTUAL_A")) ms_a = atoi(getenv("CHESSY_MUTUAL_A"));
     if (getenv("CHESSY_MUTUAL_B")) ms_b = atoi(getenv("CHESSY_MUTUAL_B"));
     if (getenv("CHESSY_NARROW")) narrow_env = narrow_w_g = atoi(getenv("CHESSY_NARROW"));
@@ -2448,7 +2547,7 @@ int main(int argc, char **argv) {
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
                         "flags: --depth N (1..64; default 6) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
-                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the two highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
+                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the two highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }
     return 0;

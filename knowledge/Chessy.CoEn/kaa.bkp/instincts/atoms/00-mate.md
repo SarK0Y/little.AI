@@ -1,0 +1,5 @@
+# MATE instinct
+
+```text
+MATE
+```

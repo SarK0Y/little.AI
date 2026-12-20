@@ -113,6 +113,21 @@ Each opposing queen, rook, bishop and knight receives a live mobility rank in ev
 
 Candidate moves are rewarded for capturing a ranked target, newly attacking it, or increasing its blocked-destination count. Capturing is weighted most strongly; attacks and additional restriction are smaller bonuses so the existing opening-queen guard and tactical safeguards remain effective. The rank is calculated from the position before the candidate move, then each candidate is scored against those same targets. The feature is active while either the `attack` or `blockade` atom is enabled; disabling both turns this scoring layer off. The existing AP choke-point balance is unchanged.
 
+## Action map: per-mover kill/block priorities
+
+The action map (`action.map.md`) turns the mover's own piece type into a priority rule, layered on top of the dynamic enemy-heavy ranking:
+
+| Mover | Enemy piece | Preferred action |
+|---|---|---|
+| pawn | pawn | prefer to **block** (occupy the enemy pawn's push square) |
+| pawn | queen\|rook\|bishop\|knight | **kill asap** (capture it, or attack it with the pawn) |
+| knight | knight\|bishop\|rook\|queen | prefer to **kill** |
+| bishop | knight\|bishop\|rook\|queen | prefer to **kill** |
+
+The **kill_list** orders the enemy non-pawn pieces the closer they stand to OUR king: the nearer a heavy piece is to our king, the earlier (shorter) it is written in the list, so it is killed first. The list keeps the four closest heavies; ties prefer the more valuable piece, then the lower square. Capturing a listed target is weighted above newly attacking one, and both bonuses are graded by the target's list position (rank 1 = closest to our king = strongest). The pawn-block bonus requires the existing `blockade` observation, so a pawn capture of a pawn never counts as blocking.
+
+Scores stay well below material and the tactical safeguards (net, AL urgency, fatal, AP), so the map reorders quiet decisions rather than overriding tactics. The layer runs with the `attack`/`blockade` gate like the heavy ranking and is switched off with `CHESSY_ACTIONMAP=0`; `CHESSY_ACTIONMAP=1` (default) restores it. Measured check: with the map on, a pawn attacks a kill-listed knight instead of drifting (`h7h6` over `g7h8`), and with `CHESSY_ACTIONMAP=0` the old choice returns.
+
 ## mate_threat_checker: forced mate by the two highest-ranked enemy heavies
 After a candidate move the checker takes the two opponent pieces with the highest dynamic rank from the enemy-heavy ranking above (if only one heavy piece exists, that one is used), and runs a **restricted brute-force search of depth 4**: at the attacker's plies only those two tracked pieces may move (a tracked square follows its piece), while every defensive reply of ours is full width. A score above 29000 proves a forced mate within the horizon; the atom `mate_threat` fires and the module THREAT turns it into NOGO and BAD, so a move that allows the mate leaves the workable set. The ranking additionally subtracts `(30000 - mate ply) * 1000`, which sinks every mate-threatened move below the safe alternatives and prefers the slowest mate when every move is threatened. Mates that need more than 4 plies are not seen by design; escapes that keep the mate beyond the horizon (for example opening a king flight square) correctly do not fire the atom.
 

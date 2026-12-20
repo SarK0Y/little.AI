@@ -1,0 +1,8352 @@
+{
+  "format": 1,
+  "prefix_length": 31,
+  "prefixes": [
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3039",
+        "trained.games:3040",
+        "trained.games:3043",
+        "trained.games:3044"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "a1b1",
+        "h8g8",
+        "d2d3",
+        "d7d5",
+        "c1e3",
+        "c8f5",
+        "e3d4",
+        "f5g4",
+        "d4e5",
+        "c7c5",
+        "e2e4",
+        "d5e4",
+        "c3e4",
+        "g4e6",
+        "e4f6",
+        "e7f6",
+        "e5f4",
+        "e6a2",
+        "b1c1",
+        "a6b4",
+        "d1d2",
+        "f8d6",
+        "d2e3",
+        "d6e7",
+        "f1e2",
+        "g8f8",
+        "h1f1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3041"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3042"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3045"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3077",
+        "trained.games:3081",
+        "trained.games:3082"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "a1b1",
+        "a6c7",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "g2g3",
+        "c8e6",
+        "f1g2",
+        "h8g8",
+        "e3f4",
+        "d8c8",
+        "f4e5",
+        "c8d7",
+        "e5f4",
+        "a8d8",
+        "f4e5",
+        "e6f5",
+        "e5f4",
+        "h7h5",
+        "f4e5",
+        "f5g4",
+        "e5f4",
+        "g4f5",
+        "f4d2"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3075"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3076"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3078"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3079"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3080"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2995",
+        "trained.games:2996",
+        "trained.games:3000",
+        "trained.games:3002"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "a1b1",
+        "a6c7",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "g2g3",
+        "c8e6",
+        "f1g2",
+        "h8g8",
+        "e3f4",
+        "g7g6",
+        "f4e5",
+        "f8g7",
+        "e5f4",
+        "e6f5",
+        "f4e5",
+        "f5d7",
+        "e5f4",
+        "d7c6",
+        "f4e5",
+        "d8d7",
+        "e5f4",
+        "a8d8",
+        "f4e5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2994"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2997"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2998"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2999"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3001"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3807",
+        "trained.games:3808",
+        "trained.games:3809",
+        "trained.games:3811",
+        "trained.games:3812"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "c7c5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "h8g8",
+        "f2f4",
+        "a8b8",
+        "f4f5",
+        "d7d5",
+        "a2a4",
+        "e7e5",
+        "f5e6",
+        "f7e6",
+        "d4b5",
+        "c8d7",
+        "c1d2",
+        "f8b4",
+        "e2e3",
+        "e6e5",
+        "f1d3",
+        "e5e4",
+        "d3e2",
+        "a7a5",
+        "h1f1",
+        "b7b6",
+        "f1f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3804"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3805"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3806"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3810"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3565",
+        "trained.games:3566",
+        "trained.games:3567",
+        "trained.games:3568"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1e3",
+        "c5c4",
+        "f3e5",
+        "d7d5",
+        "e5f3",
+        "c8e6",
+        "f3e5",
+        "a6c7",
+        "h2h3",
+        "h8g8",
+        "e5f3",
+        "e6d7",
+        "f3e5",
+        "d7c8",
+        "e5f3",
+        "c8e6",
+        "h1h2",
+        "d8d6",
+        "e3d2",
+        "a8d8",
+        "d2e3",
+        "h7h5",
+        "d1c1",
+        "d8c8",
+        "c1d1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3560"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3561"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3562"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3563"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3564"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2406",
+        "trained.games:2407",
+        "trained.games:2408",
+        "trained.games:2411"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "c7c5",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "h8g8",
+        "c1e3",
+        "d7d5",
+        "d4f3",
+        "c8e6",
+        "c3d5",
+        "e6d5",
+        "d1c1",
+        "d5e4",
+        "e3f4",
+        "e4d5",
+        "h2h4",
+        "d5e4",
+        "c2c4",
+        "e4g6",
+        "c4c5",
+        "g6e4",
+        "f4g3",
+        "e4d5",
+        "g3f4",
+        "h7h5",
+        "f4e3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2403"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2404"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2405"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2409"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2410"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:678",
+        "trained.games:679",
+        "trained.games:680",
+        "trained.games:683"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "a7a6",
+        "a2a4",
+        "a6a5",
+        "h2h4",
+        "a8a6",
+        "e3g5",
+        "a6d6",
+        "g5e3",
+        "h7h5",
+        "g2g3",
+        "d6c6",
+        "f1g2",
+        "c6c4",
+        "e3f4",
+        "c7c5",
+        "f4g5",
+        "c5d4",
+        "f3d4",
+        "e6g4",
+        "g2d5"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:681"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:682"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:684"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:685"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:686"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3941",
+        "trained.games:3943",
+        "trained.games:3944",
+        "trained.games:3945",
+        "trained.games:3946",
+        "trained.games:3947",
+        "trained.games:3948",
+        "trained.games:3949"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "a7a6",
+        "h2h4",
+        "b7b6",
+        "e3d2",
+        "c7c5",
+        "d2e3",
+        "c5c4",
+        "b1c1",
+        "g7g6",
+        "e3g5",
+        "f8g7",
+        "g5e3",
+        "e6f5",
+        "a2a4",
+        "h7h5",
+        "e3g5",
+        "a6a5",
+        "g5e3",
+        "f5e6",
+        "c3b5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3942"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1309",
+        "trained.games:1310",
+        "trained.games:1312",
+        "trained.games:1313",
+        "trained.games:1314",
+        "trained.games:1315",
+        "trained.games:1316",
+        "trained.games:1317"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "a7a6",
+        "h2h4",
+        "g7g6",
+        "a2a4",
+        "f8g7",
+        "g2g3",
+        "e6f5",
+        "f1g2",
+        "a6a5",
+        "e3f4",
+        "f5e6",
+        "f4d2",
+        "e6f5",
+        "d2e3",
+        "f5g4",
+        "e3f4",
+        "g4f5",
+        "f4c1",
+        "h7h5",
+        "c1f4"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:1311"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2335",
+        "trained.games:2337",
+        "trained.games:2339",
+        "trained.games:2340",
+        "trained.games:2341",
+        "trained.games:2343"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "g7g6",
+        "d1d3",
+        "f8g7",
+        "b1d1",
+        "e6f5",
+        "d3d2",
+        "d7b6",
+        "e3f4",
+        "b6c4",
+        "d2c1",
+        "a7a5",
+        "e2e3",
+        "h7h5",
+        "f1d3",
+        "f5e6",
+        "c1b1",
+        "e6f5",
+        "c3e2",
+        "f5e4",
+        "f3e5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2336"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2338"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2342"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:292",
+        "trained.games:297",
+        "trained.games:298"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "d7b6",
+        "e3d2",
+        "e6d7",
+        "d2e3",
+        "d7c6",
+        "d1d3",
+        "d8d6",
+        "b1d1",
+        "a8d8",
+        "h2h4",
+        "h7h5",
+        "g2g3",
+        "g7g6",
+        "d1d2",
+        "a7a5",
+        "e3g5",
+        "a5a4",
+        "g5e3",
+        "d8d7",
+        "b2b3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:293"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:295"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1016",
+        "trained.games:1017",
+        "trained.games:1018",
+        "trained.games:1021"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "g7g6",
+        "e3g5",
+        "f8g7",
+        "g5e3",
+        "e6f5",
+        "a2a4",
+        "f5e6",
+        "g2g3",
+        "e6f5",
+        "f1g2",
+        "h7h5",
+        "e3f4",
+        "d7b6",
+        "f4e5",
+        "b6c4",
+        "e5f4",
+        "f5d7",
+        "e2e3",
+        "d7f5",
+        "c3e2"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1019"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1020"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1023"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1024"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3260",
+        "trained.games:3261",
+        "trained.games:3262",
+        "trained.games:3263",
+        "trained.games:3264",
+        "trained.games:3265",
+        "trained.games:3268"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "h7h5",
+        "d1d3",
+        "a7a6",
+        "b1d1",
+        "a6a5",
+        "d1d2",
+        "d8c8",
+        "a2a3",
+        "c8b8",
+        "b2b3",
+        "d7b6",
+        "h2h4",
+        "e6c8",
+        "g2g3",
+        "c8e6",
+        "f1g2",
+        "g7g6",
+        "e3f4",
+        "f8g7",
+        "f4e5"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:3266"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3267"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2380",
+        "trained.games:2381",
+        "trained.games:2382",
+        "trained.games:2383"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "d1c1",
+        "a7a5",
+        "c1d1",
+        "c7c6",
+        "e3d2",
+        "a8a6",
+        "d2e3",
+        "d7b6",
+        "a2a4",
+        "b6c4",
+        "e3c1",
+        "d8d7",
+        "a1a2",
+        "e6f5",
+        "c1g5",
+        "d7e6",
+        "g2g3",
+        "f5g6",
+        "g5f4",
+        "g6f5",
+        "f1g2"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:2384"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2385"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3003",
+        "trained.games:3004",
+        "trained.games:3005",
+        "trained.games:3007",
+        "trained.games:3009",
+        "trained.games:3010",
+        "trained.games:3011"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "e3d2",
+        "a8c8",
+        "h2h4",
+        "c7c5",
+        "d2e3",
+        "c5c4",
+        "a1b1",
+        "c8c7",
+        "d1d2",
+        "c7c6",
+        "b1d1",
+        "c6d6",
+        "e3f4",
+        "d6c6",
+        "d2e3",
+        "g7g6",
+        "b2b4",
+        "f8g7",
+        "d1d2",
+        "e6f5",
+        "g2g3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3006"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3008"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:268",
+        "trained.games:270",
+        "trained.games:273",
+        "trained.games:274"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "d8c8",
+        "f1g2",
+        "c8b8",
+        "e3f4",
+        "e6g4",
+        "h2h4",
+        "g4e6",
+        "f4d2",
+        "a7a6",
+        "b2b3",
+        "b8c8",
+        "g2f1",
+        "c7c5",
+        "a2a3",
+        "c5c4",
+        "a1a2",
+        "h7h5",
+        "d1b1",
+        "g7g6",
+        "b3b4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:266"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:267"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:269"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:271"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:272"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:866",
+        "trained.games:867"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "e6g4",
+        "f1g2",
+        "g4e6",
+        "e3f4",
+        "a7a6",
+        "f4d2",
+        "g7g6",
+        "d2f4",
+        "f8g7",
+        "h2h4",
+        "e6f5",
+        "f4e3",
+        "h7h5",
+        "e3f4",
+        "f5e6",
+        "f4d2",
+        "e6f5",
+        "d2e3",
+        "d7b6",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:863"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:864"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:865"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:868"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:869"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:897",
+        "trained.games:898",
+        "trained.games:899"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "a8c8",
+        "e3c1",
+        "c7c5",
+        "c1e3",
+        "c5c4",
+        "e3c1",
+        "d8c7",
+        "c1e3",
+        "d7b6",
+        "a2a3",
+        "h7h5",
+        "g2g3",
+        "a7a5",
+        "f1g2",
+        "b6d7",
+        "e3f4",
+        "c7b6",
+        "f4d2",
+        "c8d8",
+        "d2f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:891"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:893"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:894"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:895"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:896"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:705",
+        "trained.games:706",
+        "trained.games:709",
+        "trained.games:710",
+        "trained.games:711",
+        "trained.games:712"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "a8c8",
+        "e3g5",
+        "c7c5",
+        "g5e3",
+        "c5c4",
+        "h2h4",
+        "b7b6",
+        "a2a3",
+        "a7a5",
+        "a3a4",
+        "g7g6",
+        "e3g5",
+        "f8g7",
+        "g5e3",
+        "e6f5",
+        "b1c1",
+        "h7h5",
+        "g2g3",
+        "d8c7",
+        "f1g2"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:707"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:708"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:713"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2044",
+        "trained.games:2046",
+        "trained.games:2047",
+        "trained.games:2048",
+        "trained.games:2051",
+        "trained.games:2052"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "e6g4",
+        "g2g3",
+        "d8c8",
+        "f1g2",
+        "g4e6",
+        "e3f4",
+        "c7c5",
+        "f4d2",
+        "c5c4",
+        "d2f4",
+        "c8d8",
+        "h2h4",
+        "h7h5",
+        "f4g5",
+        "a8c8",
+        "g5f4",
+        "a7a5",
+        "f4g5",
+        "e6g4",
+        "g5f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2045"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2049"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2050"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:634",
+        "trained.games:638"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "g7g6",
+        "e3d2",
+        "f8g7",
+        "d2e3",
+        "e6f5",
+        "e3c1",
+        "a7a5",
+        "c1e3",
+        "f5e6",
+        "e3d2",
+        "e6f5",
+        "d2c1",
+        "f5e6",
+        "c1e3",
+        "e6f5",
+        "h2h4",
+        "f5e6",
+        "g2g3",
+        "e6f5",
+        "f1g2"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:633"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:635"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:636"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:637"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:639"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1621",
+        "trained.games:1625"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h7h5",
+        "b1c1",
+        "g7g6",
+        "a2a4",
+        "f8g7",
+        "e3g5",
+        "e6f5",
+        "g5e3",
+        "a7a6",
+        "d1d2",
+        "f5e6",
+        "c1d1",
+        "e6f5",
+        "e3f4",
+        "a6a5",
+        "f4e3",
+        "f5e6",
+        "e3f4",
+        "e6g4",
+        "f4e3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1620"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1622"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1623"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1627"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1628"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1183",
+        "trained.games:1185",
+        "trained.games:1188",
+        "trained.games:1189",
+        "trained.games:1190",
+        "trained.games:1191"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "a2a4",
+        "g7g6",
+        "g2g3",
+        "f8g7",
+        "f1g2",
+        "e6f5",
+        "e3f4",
+        "f5d7",
+        "f4g5",
+        "d7f5",
+        "g5e3",
+        "f5g4",
+        "e3f4",
+        "g4f5",
+        "h2h4",
+        "f5d7",
+        "c3b5",
+        "d7f5",
+        "b5c7"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1184"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1186"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1187"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1840",
+        "trained.games:1841",
+        "trained.games:1842",
+        "trained.games:1843"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "e3c1",
+        "e6d7",
+        "c1d2",
+        "d7e6",
+        "d2e3",
+        "e6d7",
+        "b1c1",
+        "d7c8",
+        "e3g5",
+        "c8e6",
+        "d1d2",
+        "e6d7",
+        "g5f4",
+        "d7e6",
+        "c1d1",
+        "a7a5",
+        "h2h4",
+        "d8c8",
+        "a2a4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1837"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1838"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1839"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1844"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1845"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:714",
+        "trained.games:715",
+        "trained.games:716",
+        "trained.games:717",
+        "trained.games:718",
+        "trained.games:719"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "e3c1",
+        "g7g6",
+        "c1e3",
+        "f8g7",
+        "e3d2",
+        "e6f5",
+        "d2e3",
+        "h7h5",
+        "h2h4",
+        "f5e6",
+        "e3d2",
+        "e6f5",
+        "d2e3",
+        "a7a6",
+        "g2g3",
+        "f5e6",
+        "f1g2",
+        "e6f5",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:720"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:406",
+        "trained.games:407",
+        "trained.games:408",
+        "trained.games:411",
+        "trained.games:412",
+        "trained.games:414"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "e6d7",
+        "a2a4",
+        "d7e6",
+        "d1d2",
+        "e6d7",
+        "e3f4",
+        "d7e6",
+        "b1d1",
+        "a7a6",
+        "f4e3",
+        "a6a5",
+        "e3f4",
+        "g7g6",
+        "c3b5",
+        "f8g7",
+        "b5c7",
+        "e8f8",
+        "c7e6"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:409"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:410"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:413"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:170",
+        "trained.games:172",
+        "trained.games:173",
+        "trained.games:175",
+        "trained.games:176"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8f5",
+        "e3g5",
+        "f5d7",
+        "g5e3",
+        "h7h5",
+        "a1c1",
+        "d7e6",
+        "h2h4",
+        "a7a5",
+        "d1d3",
+        "a8a6",
+        "c1d1",
+        "d8c8",
+        "d1d2",
+        "c8a8",
+        "d3b5",
+        "a8b8",
+        "c3d5",
+        "e6d5",
+        "a2a4",
+        "b8a8",
+        "b5c5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:177"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:178"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3117",
+        "trained.games:3118",
+        "trained.games:3119",
+        "trained.games:3120",
+        "trained.games:3121",
+        "trained.games:3122",
+        "trained.games:3124"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8f5",
+        "g2g3",
+        "f5g4",
+        "f1g2",
+        "g4e6",
+        "e3f4",
+        "a8c8",
+        "h2h4",
+        "h7h5",
+        "f4d2",
+        "d8d7",
+        "d2f4",
+        "c8d8",
+        "f4e3",
+        "e6f5",
+        "e3f4",
+        "d8c8",
+        "f4d2",
+        "c8d8",
+        "d2e3",
+        "f5g6",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:3125"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2946",
+        "trained.games:2947"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "a8b8",
+        "a2a3",
+        "c7c5",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "a6c7",
+        "f3e5",
+        "h8g8",
+        "e5f3",
+        "d8c8",
+        "h1g1",
+        "c8d8",
+        "a3a4",
+        "b8c8",
+        "e3g5",
+        "d8d7",
+        "g5e3",
+        "c8d8",
+        "a4a5",
+        "e6f5",
+        "d1c1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2940"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2941"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2942"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2943"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2944"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2945"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2948"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3661",
+        "trained.games:3666",
+        "trained.games:3667",
+        "trained.games:3668",
+        "trained.games:3669"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "c7c5",
+        "d2d4",
+        "a8b8",
+        "f3e5",
+        "h8g8",
+        "e5f3",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "a6c7",
+        "f3e5",
+        "a7a5",
+        "e5f3",
+        "b7b5",
+        "h1g1",
+        "h7h5",
+        "d1c1",
+        "d8c8",
+        "c1d1",
+        "c8d8",
+        "e3g5",
+        "e6d7",
+        "g5e3"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:3663"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3664"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3633",
+        "trained.games:3634",
+        "trained.games:3639",
+        "trained.games:3640"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "c7c5",
+        "h1g1",
+        "a6c7",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "b1c1",
+        "c8e6",
+        "d1d2",
+        "h8g8",
+        "e3f4",
+        "h7h5",
+        "f4e5",
+        "b7b6",
+        "c1d1",
+        "e6d7",
+        "d2f4",
+        "d7e6",
+        "e5c7",
+        "d8c8",
+        "c7e5",
+        "c8d8",
+        "e5f6",
+        "g7f6",
+        "f4h4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3635"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3636"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3637"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3638"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3641"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3353",
+        "trained.games:3354",
+        "trained.games:3355",
+        "trained.games:3357",
+        "trained.games:3358"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "h8g8",
+        "a2a3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "c7c6",
+        "f3e5",
+        "a6c7",
+        "e5d3",
+        "d8d6",
+        "e3d2",
+        "a8d8",
+        "f2f4",
+        "b7b6",
+        "d3f2",
+        "c6c5",
+        "e2e3",
+        "h7h6",
+        "f1d3",
+        "e6d7",
+        "b1c1",
+        "d7e6",
+        "c3e2",
+        "d6d7",
+        "d2c3"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:3356"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2631",
+        "trained.games:2632",
+        "trained.games:2635",
+        "trained.games:2636",
+        "trained.games:2637"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "a1b1",
+        "a6c7",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "a2a3",
+        "c8e6",
+        "g2g3",
+        "h8g8",
+        "f1g2",
+        "d8d7",
+        "e3f4",
+        "e6f5",
+        "f4e5",
+        "a8d8",
+        "e5f4",
+        "a7a5",
+        "f4e5",
+        "h7h5",
+        "e5f4",
+        "f5g6",
+        "f4e5",
+        "g6f5",
+        "d1c1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2630"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2633"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2638"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3305",
+        "trained.games:3307",
+        "trained.games:3308",
+        "trained.games:3311",
+        "trained.games:3312"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "b8a6",
+        "f3e5",
+        "d7d5",
+        "e5f3",
+        "c8f5",
+        "f3e5",
+        "f6e4",
+        "e5f3",
+        "f5e6",
+        "f3e5",
+        "a6c7",
+        "e5f3",
+        "f7f5",
+        "h1g1",
+        "e4d6",
+        "h2h3",
+        "d6f7",
+        "g2g3",
+        "h7h5",
+        "f1g2",
+        "a7a5",
+        "e3f4",
+        "e6c8",
+        "f4d2"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3306"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2520",
+        "trained.games:2521"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "d1c1",
+        "a7a5",
+        "c1d1",
+        "b7b6",
+        "a2a3",
+        "d8c8",
+        "h2h4",
+        "c8d8",
+        "d1c1",
+        "g7g6",
+        "c1d1",
+        "f8g7",
+        "e3g5",
+        "e6f5",
+        "g5e3",
+        "d7f8",
+        "g2g3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2516"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2517"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2518"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2519"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2522"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1203",
+        "trained.games:1205",
+        "trained.games:1206",
+        "trained.games:1207"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "h8g8",
+        "h2h3",
+        "d7d5",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "c8d7",
+        "d4f3",
+        "d7e6",
+        "c3d5",
+        "e6d5",
+        "b2b3",
+        "d5e4",
+        "c1e3",
+        "e4d5",
+        "e3d2",
+        "d5e4",
+        "d2e3",
+        "b7b6",
+        "e3g5",
+        "e4d5",
+        "g5e3",
+        "d8c8",
+        "b1c1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1201"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1202"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1204"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1208"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1209"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2560",
+        "trained.games:2561",
+        "trained.games:2562",
+        "trained.games:2563",
+        "trained.games:2564",
+        "trained.games:2565"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c8f5",
+        "c1e3",
+        "f6e4",
+        "a2a4",
+        "e4f6",
+        "h1g1",
+        "f5e6",
+        "e3g5",
+        "h8g8",
+        "g5e3",
+        "h7h5",
+        "c3b5",
+        "a8c8",
+        "b1c1",
+        "c8b8",
+        "d1d2",
+        "g7g6",
+        "c1d1",
+        "f8g7",
+        "e3f4",
+        "e6f5",
+        "b5c7",
+        "e8f8",
+        "d1c1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2566"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1881",
+        "trained.games:1882",
+        "trained.games:1884",
+        "trained.games:1885"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "a8c8",
+        "e3g5",
+        "c7c5",
+        "g2g3",
+        "c5c4",
+        "g5f4",
+        "a7a6",
+        "f1g2",
+        "h7h5",
+        "h2h4",
+        "d7b6",
+        "f4e5",
+        "b6d7",
+        "e5f4",
+        "c8c6",
+        "a2a4",
+        "g7g6",
+        "f4e3",
+        "f8g7",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1886"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1888"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1889"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1909",
+        "trained.games:1910",
+        "trained.games:1911",
+        "trained.games:1913",
+        "trained.games:1915",
+        "trained.games:1916"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "a8c8",
+        "e3g5",
+        "c7c5",
+        "g5h4",
+        "c5c4",
+        "h4g3",
+        "e6g4",
+        "e2e3",
+        "g4e6",
+        "f1e2",
+        "c8c6",
+        "g3f4",
+        "a7a5",
+        "e2f1",
+        "h7h5",
+        "f1e2",
+        "g7g6",
+        "f4g3",
+        "f8g7",
+        "g3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1912"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1914"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1917"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2028",
+        "trained.games:2030",
+        "trained.games:2032"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "g7g6",
+        "a2a3",
+        "d8c8",
+        "g2g3",
+        "f8g7",
+        "f1g2",
+        "e6f5",
+        "e3f4",
+        "c7c5",
+        "h2h4",
+        "c8d8",
+        "f4g5",
+        "c5c4",
+        "g5f4",
+        "f5g4",
+        "d1d2",
+        "g4f5",
+        "b1d1",
+        "f5g4",
+        "f4e3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2026"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2027"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2029"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2031"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2033"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2034"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2017",
+        "trained.games:2018",
+        "trained.games:2019",
+        "trained.games:2020",
+        "trained.games:2023"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "b7b6",
+        "e3d2",
+        "c7c5",
+        "d2e3",
+        "c5c4",
+        "e3g5",
+        "d8c8",
+        "g5e3",
+        "a7a5",
+        "a2a4",
+        "c8d8",
+        "d1c1",
+        "g7g6",
+        "c1d1",
+        "f8g7",
+        "g2g3",
+        "e6f5",
+        "f1g2",
+        "f5g4",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:2021"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2022"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2024"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2025"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:161",
+        "trained.games:163",
+        "trained.games:164",
+        "trained.games:165",
+        "trained.games:166",
+        "trained.games:168",
+        "trained.games:169"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "b8c6",
+        "c1e3",
+        "c8e6",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "h7h5",
+        "g2g3",
+        "d8c8",
+        "f1g2",
+        "c8d8",
+        "e3f4",
+        "g7g6",
+        "f4g5",
+        "f8g7",
+        "a1b1",
+        "a8c8",
+        "b1c1",
+        "c8b8",
+        "c1b1",
+        "e6d7",
+        "b1c1",
+        "b8c8",
+        "c1b1",
+        "e7e6",
+        "b1c1"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:167"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:980",
+        "trained.games:987"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a1c1",
+        "c7c6",
+        "g2g3",
+        "a7a6",
+        "f1g2",
+        "h7h5",
+        "e3f4",
+        "b7b6",
+        "f4e3",
+        "c6c5",
+        "d4c5",
+        "b6c5",
+        "c3d5",
+        "e6d5",
+        "a2a4",
+        "c5c4",
+        "e3d4",
+        "d5e4",
+        "h2h4",
+        "e4d5",
+        "b2b4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:981"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:982"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:983"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:984"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:985"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:986"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:988"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:481",
+        "trained.games:482",
+        "trained.games:484",
+        "trained.games:485",
+        "trained.games:486",
+        "trained.games:488",
+        "trained.games:489"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "d7b6",
+        "e3g5",
+        "d8d6",
+        "g5e3",
+        "a8d8",
+        "d1c1",
+        "e6c8",
+        "c1d1",
+        "c8d7",
+        "h2h4",
+        "b6a4",
+        "c3a4",
+        "d7c6",
+        "a4c3",
+        "d8a8",
+        "e3g5",
+        "b7b6",
+        "g5e3",
+        "a7a5",
+        "e3d2"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:483"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1267",
+        "trained.games:1270",
+        "trained.games:1272"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "g7g6",
+        "g2g3",
+        "f8g7",
+        "f1g2",
+        "e6f5",
+        "e3f4",
+        "d7b6",
+        "f4e5",
+        "f5g4",
+        "e5f4",
+        "g4e6",
+        "f4e5",
+        "b6c4",
+        "e5f6",
+        "g7f6",
+        "a1a2",
+        "g8g7",
+        "h2h4",
+        "e6f5",
+        "g2f1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1264"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1265"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1266"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1268"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1269"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1271"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2569",
+        "trained.games:2574",
+        "trained.games:2575"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "d1c1",
+        "g7g6",
+        "c1d1",
+        "f8g7",
+        "a2a4",
+        "e6f5",
+        "g2g3",
+        "h7h5",
+        "f1g2",
+        "a7a5",
+        "e3f4",
+        "f5g4",
+        "h2h4",
+        "g4f5",
+        "a1b1",
+        "c7c6",
+        "f4d2",
+        "d7b6",
+        "d2f4",
+        "b6c4",
+        "f4c1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2571"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2572"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2573"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2576"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1273",
+        "trained.games:1274",
+        "trained.games:1277",
+        "trained.games:1280"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "e3d2",
+        "a7a5",
+        "d2e3",
+        "c7c6",
+        "a2a3",
+        "h7h5",
+        "h2h4",
+        "g7g6",
+        "e3g5",
+        "f8g7",
+        "g5e3",
+        "e6f5",
+        "e3d2",
+        "d7b6",
+        "d2e3",
+        "b6c4",
+        "e3c1",
+        "c4d6",
+        "c1e3",
+        "d6e4",
+        "c3a2"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1278"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1279"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1281"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2106",
+        "trained.games:2107",
+        "trained.games:2108",
+        "trained.games:2109",
+        "trained.games:2111"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "a7a6",
+        "h2h4",
+        "e6g4",
+        "f1g2",
+        "g4e6",
+        "e3f4",
+        "e6g4",
+        "f4g5",
+        "g4e6",
+        "g5e3",
+        "a6a5",
+        "e3f4",
+        "d8c8",
+        "f4g5",
+        "c8b8",
+        "g5f4",
+        "h7h5",
+        "a2a4",
+        "b8c8",
+        "f4g5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2110"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2112"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2113"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2114"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3534",
+        "trained.games:3536"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "g7g6",
+        "e3f4",
+        "f8g7",
+        "h2h4",
+        "e6f5",
+        "f1g2",
+        "f5e6",
+        "f4g5",
+        "e6f5",
+        "g5e3",
+        "f5e6",
+        "e3f4",
+        "e6f5",
+        "d1c1",
+        "h7h5",
+        "c1b1",
+        "a7a5",
+        "f4g5",
+        "f5e6",
+        "g5f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3528"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3529"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3530"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3532"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3535"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1318",
+        "trained.games:1319",
+        "trained.games:1325"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "b7b6",
+        "e3g5",
+        "c7c5",
+        "g5e3",
+        "c5c4",
+        "g2g3",
+        "d8c8",
+        "f1g2",
+        "a7a6",
+        "e3f4",
+        "g7g6",
+        "f4d2",
+        "f8g7",
+        "d2f4",
+        "e6f5",
+        "f4g5",
+        "f5e6",
+        "g5e3",
+        "e6f5",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1324"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1595",
+        "trained.games:1596",
+        "trained.games:1603"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "g7g6",
+        "a2a3",
+        "f8g7",
+        "a3a4",
+        "e6f5",
+        "e3c1",
+        "f5e6",
+        "c1d2",
+        "e6f5",
+        "d2e3",
+        "f5e6",
+        "g2g3",
+        "e6g4",
+        "f1g2",
+        "g4f5",
+        "e3g5",
+        "f5g4",
+        "g5f4",
+        "g4e6",
+        "h2h4"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:1598"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1601"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1602"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1396",
+        "trained.games:1397",
+        "trained.games:1398",
+        "trained.games:1399",
+        "trained.games:1400",
+        "trained.games:1403"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h7h5",
+        "h2h4",
+        "g7g6",
+        "a2a3",
+        "f8g7",
+        "e3d2",
+        "e6f5",
+        "d2e3",
+        "a7a5",
+        "g2g3",
+        "f5g4",
+        "f1g2",
+        "g4f5",
+        "a3a4",
+        "f5e6",
+        "e3d2",
+        "d7f8",
+        "d2f4",
+        "f8h7",
+        "f4e5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1404"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1552",
+        "trained.games:1554",
+        "trained.games:1558",
+        "trained.games:1560"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "a2a3",
+        "a7a6",
+        "a3a4",
+        "g7g6",
+        "b1c1",
+        "f8g7",
+        "e3g5",
+        "e6f5",
+        "g5e3",
+        "a6a5",
+        "h2h4",
+        "f5e6",
+        "e3g5",
+        "e6f5",
+        "g5e3",
+        "f5d7",
+        "e3g5",
+        "d7e6",
+        "g5e3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1555"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1556"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1557"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1559"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:846",
+        "trained.games:847",
+        "trained.games:848",
+        "trained.games:854"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "a2a3",
+        "h7h5",
+        "e3c1",
+        "e6d7",
+        "c1e3",
+        "d7e6",
+        "g2g3",
+        "b8c8",
+        "f1g2",
+        "e6d7",
+        "e3f4",
+        "d7e6",
+        "e2e3",
+        "e6g4",
+        "a3a4",
+        "g4e6",
+        "h2h4",
+        "g7g6",
+        "d1d3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:849"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:850"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:851"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:852"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:853"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3180",
+        "trained.games:3183",
+        "trained.games:3184",
+        "trained.games:3185",
+        "trained.games:3187"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "a2a4",
+        "e6d7",
+        "d1d2",
+        "d7e6",
+        "e3f4",
+        "e6d7",
+        "b1d1",
+        "d7e6",
+        "d2e3",
+        "d8c8",
+        "d1d3",
+        "c8d8",
+        "b2b3",
+        "e6g4",
+        "c3b5",
+        "h7h5",
+        "b5c7",
+        "e8d7",
+        "d3c3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3181"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3182"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3186"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3188"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1918",
+        "trained.games:1919",
+        "trained.games:1920",
+        "trained.games:1921",
+        "trained.games:1922",
+        "trained.games:1924",
+        "trained.games:1925",
+        "trained.games:1926"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "b8c8",
+        "a2a4",
+        "a7a6",
+        "b1c1",
+        "h7h5",
+        "g2g3",
+        "g7g6",
+        "f1g2",
+        "f8g7",
+        "e3f4",
+        "e6f5",
+        "d1d2",
+        "f5e6",
+        "c1d1",
+        "e6f5",
+        "f4e3",
+        "f5d7",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:1923"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:606",
+        "trained.games:608",
+        "trained.games:609",
+        "trained.games:610",
+        "trained.games:612",
+        "trained.games:613",
+        "trained.games:614"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "e6c8",
+        "e3g5",
+        "c8e6",
+        "g5e3",
+        "a7a6",
+        "a2a3",
+        "g7g6",
+        "e3d2",
+        "f8g7",
+        "d2e3",
+        "e6f5",
+        "e3d2",
+        "f5c8",
+        "d2e3",
+        "c8e6",
+        "e3d2",
+        "e6f5",
+        "d2e3"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:611"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:587",
+        "trained.games:588",
+        "trained.games:589",
+        "trained.games:590",
+        "trained.games:591",
+        "trained.games:594"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "h7h5",
+        "e3c1",
+        "a7a5",
+        "c1e3",
+        "g7g6",
+        "g2g3",
+        "f8g7",
+        "f1g2",
+        "e6f5",
+        "e3f4",
+        "f5e6",
+        "f4c1",
+        "e6f5",
+        "c1e3",
+        "f5g4",
+        "e3f4",
+        "g4f5",
+        "f4d2"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:592"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:593"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:595"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:696",
+        "trained.games:699",
+        "trained.games:702",
+        "trained.games:703",
+        "trained.games:704"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "h7h5",
+        "e3d2",
+        "a7a6",
+        "d2e3",
+        "e6d7",
+        "g2g3",
+        "d7e6",
+        "f1g2",
+        "e6c8",
+        "e3f4",
+        "c8e6",
+        "f4c1",
+        "g7g6",
+        "c1f4",
+        "f8g7",
+        "a2a4",
+        "e6f5",
+        "f4d2"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:697"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:698"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:700"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:701"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:338",
+        "trained.games:339",
+        "trained.games:340"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "a8b8",
+        "c1f4",
+        "d7d5",
+        "f4e3",
+        "c8e6",
+        "e3d2",
+        "h7h5",
+        "d2e3",
+        "e6d7",
+        "g2g3",
+        "d7e6",
+        "f1g2",
+        "e6g4",
+        "a2a3",
+        "g4d7",
+        "a1c1",
+        "a7a6",
+        "e3d2",
+        "d7c8",
+        "h2h4",
+        "c8d7",
+        "a3a4",
+        "b7b5",
+        "a4b5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:334"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:335"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:336"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:337"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:341"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:342"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3624",
+        "trained.games:3625",
+        "trained.games:3626",
+        "trained.games:3627",
+        "trained.games:3629",
+        "trained.games:3630",
+        "trained.games:3632"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8f5",
+        "a2a4",
+        "f5d7",
+        "e3g5",
+        "d7e6",
+        "g5e3",
+        "d8c8",
+        "d1c1",
+        "e6f5",
+        "c1d1",
+        "g7g6",
+        "a1a3",
+        "f8g7",
+        "e3g5",
+        "c8b8",
+        "g5e3",
+        "h7h5",
+        "d1d2",
+        "a7a5",
+        "e3f4",
+        "f5e6",
+        "c3d1"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3631"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1975",
+        "trained.games:1977"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8f5",
+        "e3d2",
+        "f5e6",
+        "a1c1",
+        "g7g6",
+        "d2e3",
+        "f8g7",
+        "e3d2",
+        "e6f5",
+        "d2e3",
+        "a8c8",
+        "g2g3",
+        "a7a5",
+        "f1g2",
+        "f5e6",
+        "e3f4",
+        "e6f5",
+        "h2h4",
+        "h7h5",
+        "f4g5",
+        "f5e6",
+        "g5f4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1972"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1973"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1974"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1976"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1979"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1980"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2293",
+        "trained.games:2295",
+        "trained.games:2300"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1f4",
+        "c8f5",
+        "f4e3",
+        "d8c8",
+        "g2g3",
+        "h7h5",
+        "f1g2",
+        "f5e6",
+        "e3f4",
+        "e6f5",
+        "d1c1",
+        "f5g4",
+        "c1b1",
+        "g4f5",
+        "f4g5",
+        "c6d8",
+        "g5f4",
+        "f5g4",
+        "f4e5",
+        "d8e6",
+        "e2e3",
+        "c8b8",
+        "h2h4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2292"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2296"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2297"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2298"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2299"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2097",
+        "trained.games:2098",
+        "trained.games:2099",
+        "trained.games:2100",
+        "trained.games:2102"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "e6d7",
+        "f3e5",
+        "d7c8",
+        "e5f3",
+        "c8e6",
+        "f3e5",
+        "d8d6",
+        "e5d3",
+        "b8d8",
+        "e3f4",
+        "d6c6",
+        "f4e5",
+        "c6c4",
+        "d3f4",
+        "e6g4",
+        "f4d5",
+        "f6d5",
+        "h2h4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2101"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2103"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2105"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3797",
+        "trained.games:3802"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "a1b1",
+        "h8g8",
+        "b2b3",
+        "c7c5",
+        "c1b2",
+        "a6c7",
+        "h1g1",
+        "d7d5",
+        "d2d4",
+        "d8d6",
+        "a2a4",
+        "c8e6",
+        "d1d2",
+        "a8d8",
+        "h2h4",
+        "a7a5",
+        "d2d3",
+        "e6c8",
+        "e2e4",
+        "d5e4",
+        "c3e4",
+        "d6c6",
+        "e4c5",
+        "c8g4",
+        "c2c4",
+        "g4f3",
+        "g2f3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3794"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3795"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3796"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3798"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3799"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3800"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3801"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3075",
+        "trained.games:3076",
+        "trained.games:3078",
+        "trained.games:3079",
+        "trained.games:3080"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "a1b1",
+        "a6c7",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "g2g3",
+        "c8e6",
+        "f1g2",
+        "h8g8",
+        "e3f4",
+        "d8c8",
+        "f4e5",
+        "c8d7",
+        "e5f4",
+        "a8d8",
+        "f4e5",
+        "e6f5",
+        "e5f4",
+        "h7h5",
+        "f4e5",
+        "f5g4",
+        "e5f4",
+        "g4f5",
+        "f4d2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3077"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3081"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3082"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2994",
+        "trained.games:2997",
+        "trained.games:2998",
+        "trained.games:2999",
+        "trained.games:3001"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "a1b1",
+        "a6c7",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "g2g3",
+        "c8e6",
+        "f1g2",
+        "h8g8",
+        "e3f4",
+        "g7g6",
+        "f4e5",
+        "f8g7",
+        "e5f4",
+        "e6f5",
+        "f4e5",
+        "f5d7",
+        "e5f4",
+        "d7c6",
+        "f4e5",
+        "d8d7",
+        "e5f4",
+        "a8d8",
+        "f4e5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2995"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2996"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3000"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3002"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3597",
+        "trained.games:3598",
+        "trained.games:3599",
+        "trained.games:3600",
+        "trained.games:3601",
+        "trained.games:3604",
+        "trained.games:3605"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "d2d4",
+        "d7d5",
+        "c1f4",
+        "c8e6",
+        "f4g5",
+        "c5c4",
+        "g5e3",
+        "h8g8",
+        "a2a3",
+        "a6c7",
+        "a1c1",
+        "e6d7",
+        "g2g3",
+        "d7e6",
+        "f1g2",
+        "d8d7",
+        "e3f4",
+        "a8d8",
+        "f4e5",
+        "e6f5",
+        "e5f4",
+        "a7a6",
+        "f4e5",
+        "c7b5",
+        "e5f4"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:3602"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3804",
+        "trained.games:3805",
+        "trained.games:3806"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "c7c5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "h8g8",
+        "f2f4",
+        "a8b8",
+        "f4f5",
+        "d7d5",
+        "a2a4",
+        "e7e5",
+        "f5e6",
+        "f7e6",
+        "d4b5",
+        "c8d7",
+        "c1d2",
+        "f8b4",
+        "e2e3",
+        "e6e5",
+        "f1d3",
+        "e5e4",
+        "d3e2",
+        "a7a5",
+        "h1f1",
+        "b7b6",
+        "f1f4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3807"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3808"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3809"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3810"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3811"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3812"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3560",
+        "trained.games:3561",
+        "trained.games:3562",
+        "trained.games:3563",
+        "trained.games:3564"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1e3",
+        "c5c4",
+        "f3e5",
+        "d7d5",
+        "e5f3",
+        "c8e6",
+        "f3e5",
+        "a6c7",
+        "h2h3",
+        "h8g8",
+        "e5f3",
+        "e6d7",
+        "f3e5",
+        "d7c8",
+        "e5f3",
+        "c8e6",
+        "h1h2",
+        "d8d6",
+        "e3d2",
+        "a8d8",
+        "d2e3",
+        "h7h5",
+        "d1c1",
+        "d8c8",
+        "c1d1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3565"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3566"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3567"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3568"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3670",
+        "trained.games:3672",
+        "trained.games:3677",
+        "trained.games:3678"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1f4",
+        "h8g8",
+        "f4e5",
+        "d7d5",
+        "h1g1",
+        "c8f5",
+        "a1b1",
+        "f5e6",
+        "d1d3",
+        "a8c8",
+        "b1d1",
+        "a6b4",
+        "d3b5",
+        "d8d7",
+        "d1d2",
+        "e6f5",
+        "d4c5",
+        "b4c2",
+        "e1d1",
+        "c8d8",
+        "d2c2",
+        "f5c2",
+        "d1c2",
+        "e7e6",
+        "e5d4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3671"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3673"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3674"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3675"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3676"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:520",
+        "trained.games:524"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "a7a5",
+        "d1d2",
+        "d8c8",
+        "b1d1",
+        "c8d8",
+        "e3f4",
+        "g7g6",
+        "f4g5",
+        "f8g7",
+        "g5f4",
+        "e6f5",
+        "h2h4",
+        "h7h5",
+        "a2a4",
+        "f5g4",
+        "f4e3",
+        "g4f5",
+        "e3f4",
+        "f5e6",
+        "f4e3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:516"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:517"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:519"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:521"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:522"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:523"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:299",
+        "trained.games:300",
+        "trained.games:301",
+        "trained.games:302",
+        "trained.games:304"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "d8c8",
+        "a2a4",
+        "c8b8",
+        "d1d3",
+        "e6g4",
+        "b1d1",
+        "g4e6",
+        "g2g3",
+        "c7c6",
+        "b2b3",
+        "a7a6",
+        "d1c1",
+        "h7h5",
+        "c1d1",
+        "g7g6",
+        "h2h4",
+        "a6a5",
+        "e3d2",
+        "g8g7",
+        "d2e3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:303"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:305"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:306"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:307"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:753",
+        "trained.games:755"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "g7g6",
+        "e3g5",
+        "f8g7",
+        "g5e3",
+        "e6f5",
+        "a2a3",
+        "f5g4",
+        "e3g5",
+        "g4f5",
+        "g2g3",
+        "a7a5",
+        "g5f4",
+        "f5g4",
+        "f1g2",
+        "g4f5",
+        "a3a4",
+        "f5g4",
+        "f4d2",
+        "g4f5",
+        "d2e3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:748"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:749"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:750"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:751"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:752"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:754"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:756"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1050",
+        "trained.games:1051",
+        "trained.games:1052",
+        "trained.games:1053",
+        "trained.games:1054",
+        "trained.games:1055",
+        "trained.games:1056",
+        "trained.games:1057"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "c7c6",
+        "a2a4",
+        "b7b6",
+        "h2h4",
+        "c6c5",
+        "d4c5",
+        "b6c5",
+        "c3d5",
+        "f6d5",
+        "e3d2",
+        "d5f6",
+        "d2c3",
+        "e6d5",
+        "d1c1",
+        "d5e4",
+        "c3d2",
+        "c5c4",
+        "d2f4",
+        "e4d5",
+        "f4g5"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:1058"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1728",
+        "trained.games:1729",
+        "trained.games:1733",
+        "trained.games:1734",
+        "trained.games:1736"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "h7h5",
+        "h2h4",
+        "e6g4",
+        "e3c1",
+        "g4e6",
+        "c1d2",
+        "b7b6",
+        "d2e3",
+        "c7c5",
+        "d4c5",
+        "b6c5",
+        "c3d5",
+        "f6d5",
+        "e3d2",
+        "d5f6",
+        "b2b3",
+        "e6d5",
+        "d2e3",
+        "d5e4",
+        "a2a3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1731"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1732"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1735"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1701",
+        "trained.games:1705",
+        "trained.games:1706",
+        "trained.games:1707",
+        "trained.games:1708",
+        "trained.games:1709"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a1c1",
+        "a7a5",
+        "a2a3",
+        "a8a6",
+        "g2g3",
+        "a6d6",
+        "f1g2",
+        "g7g6",
+        "e3f4",
+        "d6b6",
+        "c1b1",
+        "f8g7",
+        "f4e3",
+        "b6d6",
+        "e3f4",
+        "d6a6",
+        "f4e3",
+        "e6f5",
+        "e3f4",
+        "a6e6",
+        "a3a4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1702"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1703"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1704"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:266",
+        "trained.games:267",
+        "trained.games:269",
+        "trained.games:271",
+        "trained.games:272"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "d8c8",
+        "f1g2",
+        "c8b8",
+        "e3f4",
+        "e6g4",
+        "h2h4",
+        "g4e6",
+        "f4d2",
+        "a7a6",
+        "b2b3",
+        "b8c8",
+        "g2f1",
+        "c7c5",
+        "a2a3",
+        "c5c4",
+        "a1a2",
+        "h7h5",
+        "d1b1",
+        "g7g6",
+        "b3b4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:268"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:270"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:273"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:274"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:863",
+        "trained.games:865",
+        "trained.games:868"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "e6g4",
+        "f1g2",
+        "g4e6",
+        "e3f4",
+        "a7a6",
+        "f4d2",
+        "g7g6",
+        "d2f4",
+        "f8g7",
+        "h2h4",
+        "e6f5",
+        "f4e3",
+        "h7h5",
+        "e3f4",
+        "f5e6",
+        "f4d2",
+        "e6f5",
+        "d2e3",
+        "d7b6",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:864"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:866"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:867"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:869"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1473",
+        "trained.games:1474",
+        "trained.games:1476",
+        "trained.games:1478"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "h2h4",
+        "d7b6",
+        "g2g3",
+        "a7a5",
+        "f1g2",
+        "e6d7",
+        "e3f4",
+        "d7c6",
+        "f4e5",
+        "a8a6",
+        "e5f4",
+        "b6c4",
+        "d1c1",
+        "a5a4",
+        "c1b1",
+        "a6a5",
+        "b1c1",
+        "a4a3",
+        "b2a3",
+        "c4a3",
+        "c1d1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1470"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1471"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1472"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1475"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:239",
+        "trained.games:240",
+        "trained.games:246"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1f4",
+        "b8c6",
+        "f3e5",
+        "h8g8",
+        "e5f3",
+        "g7g6",
+        "f3e5",
+        "f8g7",
+        "f4e3",
+        "e6f5",
+        "e5d3",
+        "a7a5",
+        "d3c5",
+        "a8a7",
+        "h2h4",
+        "e7e6",
+        "g2g3",
+        "d8d6",
+        "c3a4",
+        "e6e5",
+        "a4c3",
+        "c6d4",
+        "e3d4",
+        "e5d4",
+        "c3a4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:241"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:242"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:244"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:245"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:247"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3465",
+        "trained.games:3466",
+        "trained.games:3470"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "a2a3",
+        "a8b8",
+        "h1g1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "e6d7",
+        "e3d2",
+        "d7e6",
+        "d2c1",
+        "e6d7",
+        "c1e3",
+        "d7c6",
+        "h2h4",
+        "d8d6",
+        "d1d3",
+        "b8d8",
+        "b1d1",
+        "c6d7",
+        "d1c1",
+        "d7e6",
+        "d3b5",
+        "d6c6",
+        "c1d1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3464"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3467"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3471"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3472"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2239",
+        "trained.games:2240",
+        "trained.games:2241",
+        "trained.games:2242",
+        "trained.games:2243",
+        "trained.games:2244",
+        "trained.games:2246",
+        "trained.games:2247"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h1g1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "e3d2",
+        "e6g4",
+        "d2e3",
+        "d8d7",
+        "d1d3",
+        "g4f5",
+        "d3d1",
+        "b8d8",
+        "d1c1",
+        "f5g4",
+        "c1d1",
+        "g4e6",
+        "e3d2",
+        "e6f5",
+        "d2e3",
+        "h7h5",
+        "d1c1",
+        "f5g6",
+        "c1d1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2245"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3891",
+        "trained.games:3892"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "b8c6",
+        "c1d2",
+        "c8e6",
+        "h1g1",
+        "d8c8",
+        "d2e3",
+        "e6f5",
+        "e3d2",
+        "a7a6",
+        "d2e3",
+        "f5g4",
+        "h2h4",
+        "g4f5",
+        "a2a4",
+        "a6a5",
+        "c3b5",
+        "f5e4",
+        "b5a3",
+        "c8b8",
+        "a3b5",
+        "e7e6",
+        "e3d2",
+        "f8e7",
+        "d2e3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3888"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3893"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3894"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3895"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3896"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2577",
+        "trained.games:2578",
+        "trained.games:2579",
+        "trained.games:2581",
+        "trained.games:2582",
+        "trained.games:2585"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "b8c6",
+        "c1e3",
+        "c8f5",
+        "h1g1",
+        "f5g6",
+        "e3d2",
+        "h7h5",
+        "d2e3",
+        "a8b8",
+        "a2a3",
+        "d8d7",
+        "b1c1",
+        "g6f5",
+        "e3d2",
+        "b8d8",
+        "d2e3",
+        "f5g4",
+        "e3d2",
+        "g4e6",
+        "d2e3",
+        "e6f5",
+        "d1d2",
+        "f5g4",
+        "c1d1"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:2580"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2583"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2584"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:891",
+        "trained.games:893",
+        "trained.games:894",
+        "trained.games:895",
+        "trained.games:896"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "a8c8",
+        "e3c1",
+        "c7c5",
+        "c1e3",
+        "c5c4",
+        "e3c1",
+        "d8c7",
+        "c1e3",
+        "d7b6",
+        "a2a3",
+        "h7h5",
+        "g2g3",
+        "a7a5",
+        "f1g2",
+        "b6d7",
+        "e3f4",
+        "c7b6",
+        "f4d2",
+        "c8d8",
+        "d2f4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:897"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:898"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:899"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1892",
+        "trained.games:1895",
+        "trained.games:1896",
+        "trained.games:1898"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "c7c6",
+        "e3c1",
+        "a7a6",
+        "c1e3",
+        "a6a5",
+        "b1c1",
+        "a8a6",
+        "a2a4",
+        "e6g4",
+        "d1d3",
+        "g4e6",
+        "c1d1",
+        "g7g6",
+        "g2g3",
+        "f8g7",
+        "f1g2",
+        "e6f5",
+        "d3d2",
+        "a6b6",
+        "d1b1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1890"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1891"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1893"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1894"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1897"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:633",
+        "trained.games:635",
+        "trained.games:636",
+        "trained.games:637",
+        "trained.games:639"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "g7g6",
+        "e3d2",
+        "f8g7",
+        "d2e3",
+        "e6f5",
+        "e3c1",
+        "a7a5",
+        "c1e3",
+        "f5e6",
+        "e3d2",
+        "e6f5",
+        "d2c1",
+        "f5e6",
+        "c1e3",
+        "e6f5",
+        "h2h4",
+        "f5e6",
+        "g2g3",
+        "e6f5",
+        "f1g2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:634"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:638"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1620",
+        "trained.games:1622",
+        "trained.games:1623",
+        "trained.games:1627",
+        "trained.games:1628"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h7h5",
+        "b1c1",
+        "g7g6",
+        "a2a4",
+        "f8g7",
+        "e3g5",
+        "e6f5",
+        "g5e3",
+        "a7a6",
+        "d1d2",
+        "f5e6",
+        "c1d1",
+        "e6f5",
+        "e3f4",
+        "a6a5",
+        "f4e3",
+        "f5e6",
+        "e3f4",
+        "e6g4",
+        "f4e3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1621"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1625"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1184",
+        "trained.games:1186",
+        "trained.games:1187"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "a2a4",
+        "g7g6",
+        "g2g3",
+        "f8g7",
+        "f1g2",
+        "e6f5",
+        "e3f4",
+        "f5d7",
+        "f4g5",
+        "d7f5",
+        "g5e3",
+        "f5g4",
+        "e3f4",
+        "g4f5",
+        "h2h4",
+        "f5d7",
+        "c3b5",
+        "d7f5",
+        "b5c7"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1183"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1185"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1188"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1189"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1190"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1191"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1783",
+        "trained.games:1785",
+        "trained.games:1788",
+        "trained.games:1790"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "e3c1",
+        "b8c8",
+        "c1e3",
+        "a7a6",
+        "e3d2",
+        "e6g4",
+        "d2e3",
+        "g4d7",
+        "h2h4",
+        "d7e6",
+        "a2a4",
+        "d8d6",
+        "e3d2",
+        "c8d8",
+        "d2e3",
+        "e6g4",
+        "e3g5",
+        "g4e6",
+        "d1d2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1782"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1784"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1787"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1789"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2854",
+        "trained.games:2855",
+        "trained.games:2856",
+        "trained.games:2857"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "h8g8",
+        "a2a3",
+        "c7c5",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "a6c7",
+        "f3e5",
+        "d7d5",
+        "e5f3",
+        "c8e6",
+        "f3e5",
+        "a7a5",
+        "e5f3",
+        "e6g4",
+        "h1g1",
+        "g4e6",
+        "h2h4",
+        "d8d7",
+        "g2g3",
+        "a8d8",
+        "f1g2",
+        "e6f5",
+        "e3f4",
+        "h7h5",
+        "f4e5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2851"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2852"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2853"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2859"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2630",
+        "trained.games:2638"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "a1b1",
+        "a6c7",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "a2a3",
+        "c8e6",
+        "g2g3",
+        "h8g8",
+        "f1g2",
+        "d8d7",
+        "e3f4",
+        "e6f5",
+        "f4e5",
+        "a8d8",
+        "e5f4",
+        "a7a5",
+        "f4e5",
+        "h7h5",
+        "e5f4",
+        "f5g6",
+        "f4e5",
+        "g6f5",
+        "d1c1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2631"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2632"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2633"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2635"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2636"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2637"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2618",
+        "trained.games:2619"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "h1g1",
+        "h8g8",
+        "d2d4",
+        "a8b8",
+        "c1f4",
+        "d7d5",
+        "f4e5",
+        "c8g4",
+        "d1c1",
+        "g4e6",
+        "e5f4",
+        "e6d7",
+        "f4e5",
+        "d7c6",
+        "c1d1",
+        "b8c8",
+        "h2h3",
+        "e7e6",
+        "a2a3",
+        "f8d6",
+        "a1a2",
+        "d6f8",
+        "a3a4",
+        "f8d6",
+        "g2g4",
+        "a6b4",
+        "a2a3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2611"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2612"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2613"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2614"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2615"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2616"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3904",
+        "trained.games:3905",
+        "trained.games:3906",
+        "trained.games:3908",
+        "trained.games:3912"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1e3",
+        "c5c4",
+        "f3e5",
+        "d7d5",
+        "e5f3",
+        "c8e6",
+        "f3e5",
+        "a6c7",
+        "e3d2",
+        "h8g8",
+        "d2e3",
+        "h7h5",
+        "e5f3",
+        "e6g4",
+        "h1g1",
+        "g4e6",
+        "a2a4",
+        "e6d7",
+        "d1c1",
+        "d7e6",
+        "c1d1",
+        "d8d7",
+        "a1a3",
+        "a8d8",
+        "e3d2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3907"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3909"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3911"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3755",
+        "trained.games:3756",
+        "trained.games:3758"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1e3",
+        "c5c4",
+        "f3e5",
+        "d7d5",
+        "e5f3",
+        "c8e6",
+        "f3e5",
+        "a6c7",
+        "h2h3",
+        "h8g8",
+        "e5f3",
+        "d8d7",
+        "f3e5",
+        "d7d6",
+        "e5f3",
+        "a8d8",
+        "h1g1",
+        "h7h5",
+        "a2a4",
+        "d6b6",
+        "a1a2",
+        "e6d7",
+        "e3d2",
+        "d7c6",
+        "d2e3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3750"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3751"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3752"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3753"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3757"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2516",
+        "trained.games:2517",
+        "trained.games:2518",
+        "trained.games:2519",
+        "trained.games:2522"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "d1c1",
+        "a7a5",
+        "c1d1",
+        "b7b6",
+        "a2a3",
+        "d8c8",
+        "h2h4",
+        "c8d8",
+        "d1c1",
+        "g7g6",
+        "c1d1",
+        "f8g7",
+        "e3g5",
+        "e6f5",
+        "g5e3",
+        "d7f8",
+        "g2g3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2520"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2521"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:642",
+        "trained.games:643",
+        "trained.games:644",
+        "trained.games:645",
+        "trained.games:646",
+        "trained.games:647",
+        "trained.games:648"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "a7a6",
+        "e3d2",
+        "b7b6",
+        "d2e3",
+        "c7c5",
+        "d4c5",
+        "b6c5",
+        "c3d5",
+        "e6d5",
+        "b2b3",
+        "d5e4",
+        "a2a4",
+        "e4d5",
+        "h2h4",
+        "d5e4",
+        "g2g3",
+        "e4d5",
+        "f1g2",
+        "d5e4",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:640"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:641"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:578",
+        "trained.games:579",
+        "trained.games:580",
+        "trained.games:582",
+        "trained.games:584"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "e6g4",
+        "h2h4",
+        "g4e6",
+        "a2a4",
+        "g7g6",
+        "e3g5",
+        "f8g7",
+        "g5e3",
+        "e6f5",
+        "c3b5",
+        "f5e4",
+        "b5a3",
+        "e4f5",
+        "e3d2",
+        "f5e4",
+        "a3b5",
+        "e4f5",
+        "d2c3",
+        "f5e4",
+        "b1c1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:581"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:583"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:585"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:586"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1848",
+        "trained.games:1849",
+        "trained.games:1854"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "g7g6",
+        "a2a3",
+        "a7a6",
+        "a3a4",
+        "f8g7",
+        "h2h4",
+        "e6f5",
+        "e3c1",
+        "f5g4",
+        "c1e3",
+        "a8b8",
+        "a4a5",
+        "g4f5",
+        "d1d2",
+        "b7b5",
+        "b1d1",
+        "f5g4",
+        "e3f4",
+        "g4f5",
+        "g2g3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1847"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1850"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1852"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1853"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1855"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:919",
+        "trained.games:922",
+        "trained.games:924",
+        "trained.games:925",
+        "trained.games:926"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "g7g6",
+        "a2a4",
+        "f8g7",
+        "e3d2",
+        "e6f5",
+        "d2e3",
+        "c7c6",
+        "e3c1",
+        "d7b6",
+        "c1e3",
+        "b6c4",
+        "e3c1",
+        "f5e6",
+        "c1g5",
+        "e6f5",
+        "h2h4",
+        "c4d6",
+        "g5e3",
+        "d6e4",
+        "g2g3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:920"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:923"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3485",
+        "trained.games:3490"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "d2d4",
+        "b8d7",
+        "c1e3",
+        "h8g8",
+        "h1g1",
+        "g7g6",
+        "d1d2",
+        "f8g7",
+        "b1d1",
+        "e6f5",
+        "e3f4",
+        "h7h5",
+        "a2a4",
+        "f5g4",
+        "f4e3",
+        "g4f5",
+        "e3f4",
+        "f5e6",
+        "f4g5",
+        "e6f5",
+        "g5e3",
+        "d7b6",
+        "e3f4",
+        "b6c4",
+        "d2c1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3482"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3483"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3484"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3487"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3488"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3489"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3857",
+        "trained.games:3858"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "a7a6",
+        "d1d2",
+        "g7g6",
+        "e3f4",
+        "f8g7",
+        "b1d1",
+        "e6f5",
+        "f4e3",
+        "a6a5",
+        "e3f4",
+        "f5g4",
+        "f4g3",
+        "g4f5",
+        "g3h4",
+        "f5g4",
+        "d2d3",
+        "g4e6",
+        "h4g3",
+        "e6g4",
+        "e2e4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3855"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3856"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3859"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3860"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3861"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1227",
+        "trained.games:1229",
+        "trained.games:1230",
+        "trained.games:1232",
+        "trained.games:1234",
+        "trained.games:1235"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "b7b6",
+        "a2a3",
+        "c7c5",
+        "d4c5",
+        "b6c5",
+        "c3d5",
+        "e6d5",
+        "c2c3",
+        "d5e4",
+        "b1c1",
+        "c5c4",
+        "e3d4",
+        "e4d5",
+        "d4e3",
+        "d5e6",
+        "e3d4",
+        "a7a6",
+        "c1c2",
+        "e6d5",
+        "c2d2"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:1228"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1231"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1233"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1138",
+        "trained.games:1140",
+        "trained.games:1141",
+        "trained.games:1142",
+        "trained.games:1143",
+        "trained.games:1144",
+        "trained.games:1145",
+        "trained.games:1146"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "c7c6",
+        "a2a4",
+        "b7b6",
+        "g2g3",
+        "c6c5",
+        "d4c5",
+        "b6c5",
+        "c3d5",
+        "f6d5",
+        "e3g5",
+        "d5f6",
+        "g5f4",
+        "c5c4",
+        "f1g2",
+        "e6d5",
+        "f4e3",
+        "d5e4",
+        "e3d4",
+        "e4d5",
+        "h2h4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1139"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1001",
+        "trained.games:1002",
+        "trained.games:1004",
+        "trained.games:998",
+        "trained.games:999"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "g7g6",
+        "a2a4",
+        "f8g7",
+        "e3c1",
+        "e6f5",
+        "c1e3",
+        "d7f8",
+        "e3c1",
+        "f8e6",
+        "c1e3",
+        "g8f8",
+        "e3d2",
+        "f6e4",
+        "d2e3",
+        "e6d4",
+        "e3d4",
+        "g7f6",
+        "d4e5",
+        "c7c5",
+        "d1d5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1000"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1003"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1005"
+        }
+      ],
+      "positive_validation": 3,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3269",
+        "trained.games:3275",
+        "trained.games:3276",
+        "trained.games:3277"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a1c1",
+        "a7a6",
+        "d1d3",
+        "d8c8",
+        "c1d1",
+        "c8b8",
+        "g2g3",
+        "b7b6",
+        "f1g2",
+        "c7c5",
+        "d4c5",
+        "b6c5",
+        "b2b3",
+        "b8c8",
+        "c3d5",
+        "e6d5",
+        "c2c4",
+        "d5e6",
+        "e3f4",
+        "c8d8",
+        "f4g5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3272"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3274"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2640",
+        "trained.games:2642",
+        "trained.games:2643",
+        "trained.games:2644",
+        "trained.games:2647"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "a7a5",
+        "a1a3",
+        "e6g4",
+        "e3d2",
+        "g4e6",
+        "a3b3",
+        "b7b6",
+        "b3b5",
+        "c7c5",
+        "d4c5",
+        "d7c5",
+        "d2e3",
+        "c5e4",
+        "c3d5",
+        "f6d5",
+        "b5d5",
+        "e6d5",
+        "d1d4",
+        "f7f5",
+        "d4b6"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2641"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2645"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2646"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2648"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1278",
+        "trained.games:1279",
+        "trained.games:1281"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "e3d2",
+        "a7a5",
+        "d2e3",
+        "c7c6",
+        "a2a3",
+        "h7h5",
+        "h2h4",
+        "g7g6",
+        "e3g5",
+        "f8g7",
+        "g5e3",
+        "e6f5",
+        "e3d2",
+        "d7b6",
+        "d2e3",
+        "b6c4",
+        "e3c1",
+        "c4d6",
+        "c1e3",
+        "d6e4",
+        "c3a2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1273"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1274"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1277"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1280"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3528",
+        "trained.games:3529",
+        "trained.games:3530",
+        "trained.games:3532",
+        "trained.games:3535"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "g7g6",
+        "e3f4",
+        "f8g7",
+        "h2h4",
+        "e6f5",
+        "f1g2",
+        "f5e6",
+        "f4g5",
+        "e6f5",
+        "g5e3",
+        "f5e6",
+        "e3f4",
+        "e6f5",
+        "d1c1",
+        "h7h5",
+        "c1b1",
+        "a7a5",
+        "f4g5",
+        "f5e6",
+        "g5f4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3534"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3536"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:370",
+        "trained.games:371",
+        "trained.games:372",
+        "trained.games:373",
+        "trained.games:374",
+        "trained.games:378"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "h1g1",
+        "c8e6",
+        "a1b1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "h7h5",
+        "h2h4",
+        "b7b6",
+        "a2a4",
+        "c7c5",
+        "d4c5",
+        "b6c5",
+        "c3d5",
+        "f6d5",
+        "e3g5",
+        "d5f6",
+        "b2b3",
+        "e6d5",
+        "g2g3",
+        "a7a6",
+        "g1g2",
+        "d8c8",
+        "a4a5",
+        "c8b7",
+        "c2c3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:375"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2480",
+        "trained.games:2481",
+        "trained.games:2482",
+        "trained.games:2484",
+        "trained.games:2485",
+        "trained.games:2486",
+        "trained.games:2488"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h2h4",
+        "a8b8",
+        "h1h2",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "d8d7",
+        "e3d2",
+        "e6f5",
+        "d2e3",
+        "b8d8",
+        "e3d2",
+        "h7h5",
+        "d2e3",
+        "f5g6",
+        "a2a3",
+        "d7f5",
+        "d1d3",
+        "f5d3",
+        "c2d3",
+        "d8d7",
+        "b1d1",
+        "d7d8",
+        "e3g5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2487"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:2541",
+        "trained.games:2542",
+        "trained.games:2543",
+        "trained.games:2544",
+        "trained.games:2545",
+        "trained.games:2547",
+        "trained.games:2548"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "b7b6",
+        "d1d2",
+        "c7c5",
+        "d4c5",
+        "b6c5",
+        "c3d5",
+        "e6d5",
+        "a2a4",
+        "c5c4",
+        "b1d1",
+        "d5e4",
+        "e3f4",
+        "e4d5",
+        "d2d4",
+        "d5e6",
+        "h2h4",
+        "e6d5",
+        "f4d2",
+        "h7h5",
+        "d2f4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2546"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2549"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1536",
+        "trained.games:1539",
+        "trained.games:1540",
+        "trained.games:1541",
+        "trained.games:1542"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "e6g4",
+        "e3d2",
+        "g4e6",
+        "b2b4",
+        "c7c6",
+        "b1b3",
+        "a7a6",
+        "d2e3",
+        "h7h5",
+        "e3d2",
+        "a8c8",
+        "d2e3",
+        "c6c5",
+        "b4c5",
+        "c8b8",
+        "d1d3",
+        "b7b5",
+        "c5b6",
+        "b8b6",
+        "c3d1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1534"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1535"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1537"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1538"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:962",
+        "trained.games:963",
+        "trained.games:964",
+        "trained.games:969"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "g7g6",
+        "e3c1",
+        "e6f5",
+        "c1e3",
+        "f8g7",
+        "e3g5",
+        "f5g4",
+        "g5e3",
+        "g4e6",
+        "g2g3",
+        "e6f5",
+        "f1g2",
+        "h7h5",
+        "e3f4",
+        "f5g4",
+        "f4e3",
+        "g4f5",
+        "a2a3",
+        "f5g4",
+        "e3f4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:965"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:966"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:967"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:968"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:970"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:382",
+        "trained.games:383",
+        "trained.games:385"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h7h5",
+        "d1d3",
+        "a7a5",
+        "b1d1",
+        "g7g6",
+        "d1d2",
+        "f8g7",
+        "a2a3",
+        "e6f5",
+        "d3b5",
+        "d8c8",
+        "c3d5",
+        "c7c5",
+        "d4c5",
+        "g7f8",
+        "b5c4",
+        "d7c5",
+        "c4c5",
+        "c8b8",
+        "d5e7"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:379"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:381"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:386"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:387"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3181",
+        "trained.games:3182",
+        "trained.games:3186",
+        "trained.games:3188"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "a2a4",
+        "e6d7",
+        "d1d2",
+        "d7e6",
+        "e3f4",
+        "e6d7",
+        "b1d1",
+        "d7e6",
+        "d2e3",
+        "d8c8",
+        "d1d3",
+        "c8d8",
+        "b2b3",
+        "e6g4",
+        "c3b5",
+        "h7h5",
+        "b5c7",
+        "e8d7",
+        "d3c3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3180"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3183"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3184"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3185"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3187"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3165",
+        "trained.games:3167",
+        "trained.games:3169"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "d1d2",
+        "a7a5",
+        "b1d1",
+        "c6b4",
+        "e3f4",
+        "b4a6",
+        "f4e5",
+        "a6b4",
+        "a2a3",
+        "b4a6",
+        "e5f4",
+        "g7g6",
+        "f4e5",
+        "f8g7",
+        "e5f4",
+        "e6f5",
+        "f4e5",
+        "d8c8",
+        "e5f4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3162"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3163"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3164"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3166"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3168"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:667",
+        "trained.games:668",
+        "trained.games:669",
+        "trained.games:670",
+        "trained.games:672",
+        "trained.games:673",
+        "trained.games:674",
+        "trained.games:675"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "e3d2",
+        "e6d7",
+        "d2e3",
+        "a7a5",
+        "e3d2",
+        "d7e6",
+        "d2e3",
+        "b8c8",
+        "e3c1",
+        "g7g6",
+        "c1e3",
+        "f8g7",
+        "b1c1",
+        "e6f5",
+        "g2g3",
+        "c6b4",
+        "f1g2",
+        "b4c2",
+        "c1c2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:671"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:993",
+        "trained.games:997"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "e6g4",
+        "g2g3",
+        "g4e6",
+        "f1g2",
+        "g7g6",
+        "e3f4",
+        "f8g7",
+        "f4e3",
+        "e6f5",
+        "e3f4",
+        "a7a5",
+        "f4d2",
+        "h7h5",
+        "d2f4",
+        "f5g4",
+        "a2a4",
+        "g4f5",
+        "f4e3"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:989"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:990"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:991"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:992"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:994"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:995"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:996"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:593",
+        "trained.games:595"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "h7h5",
+        "e3c1",
+        "a7a5",
+        "c1e3",
+        "g7g6",
+        "g2g3",
+        "f8g7",
+        "f1g2",
+        "e6f5",
+        "e3f4",
+        "f5e6",
+        "f4c1",
+        "e6f5",
+        "c1e3",
+        "f5g4",
+        "e3f4",
+        "g4f5",
+        "f4d2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:587"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:588"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:589"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:590"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:591"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:592"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:594"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:697",
+        "trained.games:698",
+        "trained.games:700",
+        "trained.games:701"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "h7h5",
+        "e3d2",
+        "a7a6",
+        "d2e3",
+        "e6d7",
+        "g2g3",
+        "d7e6",
+        "f1g2",
+        "e6c8",
+        "e3f4",
+        "c8e6",
+        "f4c1",
+        "g7g6",
+        "c1f4",
+        "f8g7",
+        "a2a4",
+        "e6f5",
+        "f4d2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:696"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:699"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:702"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:703"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:704"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:206",
+        "trained.games:208",
+        "trained.games:210",
+        "trained.games:212",
+        "trained.games:213"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8f5",
+        "a2a4",
+        "f5g4",
+        "e3d2",
+        "g4e6",
+        "d2e3",
+        "g7g6",
+        "g2g3",
+        "f8g7",
+        "f1g2",
+        "e6f5",
+        "g2f1",
+        "f5d7",
+        "a1c1",
+        "a7a6",
+        "h2h4",
+        "a8c8",
+        "e3d2",
+        "g7f8",
+        "b2b3",
+        "g8g7",
+        "c1b1"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:205"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:207"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:209"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:211"
+        }
+      ],
+      "positive_validation": 4,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:1972",
+        "trained.games:1973",
+        "trained.games:1974",
+        "trained.games:1976",
+        "trained.games:1979",
+        "trained.games:1980"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8f5",
+        "e3d2",
+        "f5e6",
+        "a1c1",
+        "g7g6",
+        "d2e3",
+        "f8g7",
+        "e3d2",
+        "e6f5",
+        "d2e3",
+        "a8c8",
+        "g2g3",
+        "a7a5",
+        "f1g2",
+        "f5e6",
+        "e3f4",
+        "e6f5",
+        "h2h4",
+        "h7h5",
+        "f4g5",
+        "f5e6",
+        "g5f4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1975"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1977"
+        }
+      ],
+      "positive_validation": 2,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:308",
+        "trained.games:309",
+        "trained.games:310",
+        "trained.games:311",
+        "trained.games:312",
+        "trained.games:313",
+        "trained.games:314",
+        "trained.games:316"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8f5",
+        "h2h4",
+        "f5g6",
+        "a2a4",
+        "a8b8",
+        "a1a3",
+        "d8d6",
+        "d1d2",
+        "b8d8",
+        "e3f4",
+        "e7e5",
+        "f3e5",
+        "c6e5",
+        "f4e5",
+        "d6c6",
+        "a3a2",
+        "f8d6",
+        "f2f4",
+        "c6c4",
+        "g2g3",
+        "c7c5",
+        "g1g2"
+      ],
+      "positive_games": [
+        {
+          "result": "draw",
+          "source": "trained.games:315"
+        }
+      ],
+      "positive_validation": 1,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "draw"
+      ]
+    },
+    {
+      "length": 31,
+      "loss_games": [
+        "trained.games:3157",
+        "trained.games:3158"
+      ],
+      "loss_support": 2,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1f4",
+        "c8f5",
+        "f4g3",
+        "f5g6",
+        "g3h4",
+        "g6h5",
+        "h4g3",
+        "e7e6",
+        "a2a4",
+        "f8d6",
+        "d1c1",
+        "h5g6",
+        "c1d1",
+        "e6e5",
+        "f3e5",
+        "c6e5",
+        "g3e5",
+        "a7a6",
+        "f2f4",
+        "a6a5",
+        "g2g3",
+        "d6b4",
+        "f1g2"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3153"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3154"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3155"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3156"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3159"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3160"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3161"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "white",
+      "status": "stable",
+      "validated_results": [
+        "win"
+      ]
+    }
+  ]
+}

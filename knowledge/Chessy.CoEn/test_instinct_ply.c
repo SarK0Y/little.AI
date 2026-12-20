@@ -293,6 +293,64 @@ int main(void) {
         atom_enabled[A_MUTUAL] = 1;
     }
 
+    /* Action map kill_list: enemy heavies are ordered by distance to OUR
+     * king (closer = shorter list = higher rank); ties prefer the more
+     * valuable piece, then the lower square. Only the four closest are
+     * listed; pawns never enter the list. */
+    {
+        Pos p;
+        int rank[64];
+        /* queen b2 (dist 1) outranks the two dist-3 rooks; the lower square
+         * (h1) wins the tie and takes rank 2 */
+        assert(pos_from_fen(&p, "4k3/8/8/8/4r3/8/1q6/4K2r w - - 0 1"));
+        kill_list_rank(&p, WHITE, rank);
+        assert(rank[9] == 1 && rank[7] == 2 && rank[28] == 3);
+        /* the fifth enemy heavy stays off the short list: queen, both rooks
+         * and the b7 knight (lower square at dist 6) fill ranks 1-4 */
+        assert(pos_from_fen(&p, "4k3/1n4n1/8/8/4r3/8/1q6/4K2r w - - 0 1"));
+        kill_list_rank(&p, WHITE, rank);
+        assert(rank[9] == 1 && rank[7] == 2 && rank[28] == 3 && rank[49] == 4 && rank[54] == 0);
+        /* equal distance and value: the lower square is listed first */
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/4r3/2r5/4K3 w - - 0 1"));
+        kill_list_rank(&p, WHITE, rank);
+        assert(rank[10] == 1 && rank[20] == 2);            /* c2 and e3, both dist 2 */
+        /* equal distance: the more valuable piece is listed first */
+        assert(pos_from_fen(&p, "4k3/8/8/8/8/4r3/2q5/4K3 w - - 0 1"));
+        kill_list_rank(&p, WHITE, rank);
+        assert(rank[10] == 1 && rank[20] == 2);            /* queen c2 before rook e3 */
+    }
+
+    /* Action map scoring: pawn vs pawn block, pawn vs heavy urgency,
+     * knight prefer-to-kill, graded by the kill_list rank. */
+    {
+        Pos p, after; Move m; int kr[64];
+        /* 1. pawn vs pawn: the pawn push onto the enemy pawn's push square */
+        assert(pos_from_fen(&p, "4k3/8/8/3p4/8/3P4/8/4K3 w - - 0 1"));
+        m = find_move(&p, 19, 27); assert(m);                        /* d3-d4 */
+        after = make_move(&p, m);
+        kill_list_rank(&p, WHITE, kr);                               /* no heavies: all ranks 0 */
+        assert(action_map_score(&p, &after, m, kr, 1) == 30000);
+        /* the same move is worth nothing without the pawn-block observation */
+        assert(action_map_score(&p, &after, m, kr, 0) == 0);
+        /* 2. pawn vs heavy: killing the queen is the asap move */
+        assert(pos_from_fen(&p, "4k3/8/8/2q5/3P4/8/8/4K3 w - - 0 1"));
+        m = find_move(&p, 27, 34); assert(m);                        /* d4xc5 */
+        after = make_move(&p, m);
+        kill_list_rank(&p, WHITE, kr);                               /* the queen: dist 4, rank 1 */
+        assert(kr[34] == 1);
+        assert(action_map_score(&p, &after, m, kr, 0) == (5 - 1) * 40000);
+        /* 3. knight vs knight: prefer to kill, graded by rank */
+        assert(pos_from_fen(&p, "4k3/8/8/3n4/4n3/2N5/8/4K3 w - - 0 1"));
+        kill_list_rank(&p, WHITE, kr);                               /* e4 (dist 3) before d5 (dist 4) */
+        assert(kr[28] == 1 && kr[35] == 2);
+        m = find_move(&p, 18, 28); assert(m);                        /* Nc3xe4 */
+        after = make_move(&p, m);
+        assert(action_map_score(&p, &after, m, kr, 0) == (5 - 1) * 15000);
+        m = find_move(&p, 18, 35); assert(m);                        /* Nc3xd5 */
+        after = make_move(&p, m);
+        assert(action_map_score(&p, &after, m, kr, 0) == (5 - 2) * 15000);
+    }
+
     puts("Kaa instinct atom and ply tests passed");
     return 0;
 }
