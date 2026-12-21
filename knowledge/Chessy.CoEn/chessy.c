@@ -28,6 +28,11 @@ static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENIN
 static int atom_enabled[N_ATOMS];
 static int max_depth = 6;
 static int depth_cli_set;
+/* Optional BF evaluator: penalize repeated piece moves and reward forcing
+ * initiative at the search horizon. Costs are centipawns. */
+static int piece_economy_enabled;
+static int pe_repeat_cost = 32;
+static int forest_pe_depth = 4;
 
 static int parse_depth_value(const char *s, int *out) {
     char *end = NULL;
@@ -66,7 +71,37 @@ static int parse_atom_flags(int *argc, char **argv) {
     for (int i = 1; i < *argc; i++) {
         const char *arg = argv[i], *name = NULL;
         int enabled = 0, consumed = 0;
-        if (!strcmp(arg, "--depth")) {
+        if (!strcmp(arg, "--piece-economy")) {
+            piece_economy_enabled = 1;
+            continue;
+        } else if (!strcmp(arg, "--no-piece-economy")) {
+            piece_economy_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--pe-repeat-cost")) {
+            if (++i >= *argc || !parse_depth_value(argv[i], &pe_repeat_cost)) {
+                fprintf(stderr, "chessy: --pe-repeat-cost requires an integer from 1 to 64\n");
+                return 0;
+            }
+            continue;
+        } else if (!strncmp(arg, "--pe-repeat-cost=", 17)) {
+            if (!parse_depth_value(arg + 17, &pe_repeat_cost)) {
+                fprintf(stderr, "chessy: --pe-repeat-cost requires an integer from 1 to 64\n");
+                return 0;
+            }
+            continue;
+        } else if (!strcmp(arg, "--pe-depth")) {
+            if (++i >= *argc || !parse_depth_value(argv[i], &forest_pe_depth)) {
+                fprintf(stderr, "chessy: --pe-depth requires an integer from 1 to 64\n");
+                return 0;
+            }
+            continue;
+        } else if (!strncmp(arg, "--pe-depth=", 11)) {
+            if (!parse_depth_value(arg + 11, &forest_pe_depth)) {
+                fprintf(stderr, "chessy: --pe-depth requires an integer from 1 to 64\n");
+                return 0;
+            }
+            continue;
+        } else if (!strcmp(arg, "--depth")) {
             if (++i >= *argc || !parse_depth_value(argv[i], &max_depth)) {
                 fprintf(stderr, "chessy: --depth requires an integer from 1 to 64\n");
                 return 0;
@@ -650,6 +685,13 @@ static int forest_load(void) {
     if (!f) return 1; /* An absent forest is a normal memoryless/fallback setup. */
     char line[16384];
     int lineno = 0;
+    if (!fgets(line, sizeof line, f)) { fclose(f); return 1; }
+    lineno = 1;
+    if (!strstr(line, "paradigm=tempo_pe_v1")) {
+        fprintf(stderr, "chessy: ignoring legacy forest without tempo_pe_v1 paradigm (%s)\n", path);
+        fclose(f);
+        return 1;
+    }
     while (fgets(line, sizeof line, f)) {
         lineno++;
         if (!strchr(line, '\n') && !feof(f)) {
@@ -1832,6 +1874,68 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
 /* ---------- brute force over a narrowed set ---------- */
 static long nodes, node_limit = 6000;
 static int static_eval(const Pos *p) { return material(p, p->side) - material(p, p->side ^ 1); }
+
+/* Stable identities let the search distinguish moving the same knight twice
+ * from moving two different knights once each.  Identity follows a piece
+ * through captures' aftermath and promotion; a captured identity disappears. */
+typedef struct {
+    uint8_t id_at[64];
+    uint8_t moves[65];
+    unsigned short repeat_cost[2];
+} PieceTrack;
+static void piece_track_init(const Pos *p, PieceTrack *t) {
+    memset(t, 0, sizeof(*t));
+    for (int sq = 0; sq < 64; sq++) if (p->sq[sq]) t->id_at[sq] = (uint8_t)(sq + 1);
+}
+static void piece_track_move(const Pos *p, Move m, PieceTrack *t) {
+    int from = MFROM(m), to = MTO(m), side = p->side;
+    int capture_sq = to;
+    if (PTYPE(p->sq[from]) == PAWN && to == p->ep && !p->sq[to] &&
+        (from & 7) != (to & 7)) capture_sq = to + (side == WHITE ? -8 : 8);
+    uint8_t id = t->id_at[from];
+    if (capture_sq >= 0 && capture_sq < 64) t->id_at[capture_sq] = 0;
+    t->id_at[from] = 0;
+    t->id_at[to] = id;
+    if (id) {
+        unsigned n = ++t->moves[id];
+        if (n > 1) {
+            unsigned v = (unsigned)t->repeat_cost[side] + (unsigned)pe_repeat_cost;
+            t->repeat_cost[side] = (unsigned short)(v > 60000U ? 60000U : v);
+        }
+    }
+}
+/* Position initiative: legal checking continuations are the strongest tempo
+ * signal; mobility is a smaller tie-breaker.  The opponent's best replies are
+ * still selected by negamax, so this is not a one-sided threat counter. */
+static int piece_tempo_position(const Pos *p) {
+    Move l[256];
+    int n = gen_legal(p, l), checks = 0;
+    for (int i = 0; i < n; i++) {
+        Pos c = make_move(p, l[i]);
+        if (in_check(&c, c.side)) checks++;
+    }
+    int mobility = n > 24 ? 24 : n;
+    int score = checks * 34 + mobility * 2;
+    int king = -1;
+    for (int sq = 0; sq < 64; sq++)
+        if (p->sq[sq] == (uint8_t)(KING | (p->side << 3))) { king = sq; break; }
+    if (king >= 0) {
+        int file = king & 7, rank = king >> 3, pressure = 0;
+        for (int df = -1; df <= 1; df++) for (int dr = -1; dr <= 1; dr++) {
+            if (!df && !dr) continue;
+            int f = file + df, r = rank + dr;
+            if (f >= 0 && f < 8 && r >= 0 && r < 8 && attacked(p, r * 8 + f, p->side ^ 1)) pressure++;
+        }
+        score -= pressure * 10; /* attacked king-ring squares reduce safe options */
+    }
+    if (in_check(p, p->side)) score -= 60; /* forced check response is a major tempo/safety cost */
+    return score;
+}
+static int piece_economy_eval(const Pos *p, const PieceTrack *t) {
+    int side = p->side;
+    int repeat = (int)t->repeat_cost[side ^ 1] - (int)t->repeat_cost[side];
+    return repeat + piece_tempo_position(p);
+}
 static int is_capture(const Pos *p, Move m) {
     return p->sq[MTO(m)] || (PTYPE(p->sq[MFROM(m)]) == PAWN && (MFROM(m) & 7) != (MTO(m) & 7));
 }
@@ -1863,17 +1967,33 @@ static int qsearch(const Pos *p, int alpha, int beta, int qd) {
     }
     return alpha;
 }
-static int negamax(const Pos *p, int depth, int alpha, int beta, int ply) {
+static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const PieceTrack *track) {
     nodes++;
     Move l[256]; int n = gen_legal(p, l);
     if (!n) return in_check(p, p->side) ? -30000 + ply : 0;
     if (p->half >= 100) return 0;
-    if (depth <= 0) return qsearch(p, alpha, beta, 4);
+    if (depth <= 0) {
+        /* Tempo is an additive horizon term.  Obtain an unbounded tactical
+         * score first; adding a positional term to a fail-soft alpha/beta
+         * bound would otherwise corrupt the bound and inflate scores. */
+        int v = piece_economy_enabled && track
+              ? qsearch(p, -32000, 32000, 4)
+              : qsearch(p, alpha, beta, 4);
+        if (piece_economy_enabled && track) v += piece_economy_eval(p, track);
+        return v;
+    }
     order_moves(p, l, n);
     int best = -32000;
     for (int i = 0; i < n; i++) {
         Pos c = make_move(p, l[i]);
-        int v = -negamax(&c, depth - 1, -beta, -alpha, ply + 1);
+        PieceTrack child_track;
+        const PieceTrack *next_track = track;
+        if (piece_economy_enabled && track) {
+            child_track = *track;
+            piece_track_move(p, l[i], &child_track);
+            next_track = &child_track;
+        }
+        int v = -negamax(&c, depth - 1, -beta, -alpha, ply + 1, next_track);
         if (v > best) best = v;
         if (best > alpha) alpha = best;
         if (alpha >= beta || nodes > node_limit) break;
@@ -1885,12 +2005,18 @@ static int negamax(const Pos *p, int depth, int alpha, int beta, int ply) {
 static long bf_calls, bf_nodes;
 static Move brute_force(const Pos *p, const Move *cand, int nc) {
     Move best = cand[0], order[256]; memcpy(order, cand, sizeof(Move) * (size_t)nc);
+    PieceTrack root_track; piece_track_init(p, &root_track);
     nodes = 0; bf_calls++;
+    if (trace && piece_economy_enabled)
+        printf("    piece-economy: on (repeat cost %d cp; checking tempo + mobility)\n", pe_repeat_cost);
     for (int d = 1; d <= max_depth; d++) {
         int alpha = -32000, bi = -1, ok = 1; char line[640]; line[0] = 0;
         for (int i = 0; i < nc; i++) {
             Pos c = make_move(p, order[i]);
-            int v = -negamax(&c, d - 1, -32000, -alpha, 1);
+            PieceTrack child_track = root_track;
+            if (piece_economy_enabled) piece_track_move(p, order[i], &child_track);
+            int v = -negamax(&c, d - 1, -32000, -alpha, 1,
+                             piece_economy_enabled ? &child_track : NULL);
             if (nodes > node_limit) { ok = 0; break; }
             if (trace) { char ms[8]; move_to_str(order[i], ms); size_t L = strlen(line); if (L < 560) snprintf(line + L, sizeof line - L, " %s:%s%d", ms, v > alpha ? "" : "<=", v); }
             if (v > alpha) { alpha = v; bi = i; }
@@ -2171,6 +2297,7 @@ static int forest_line(Co *co, int argc, char **argv) {
         return 2;
     }
     Game g; game_set(&g, START_FEN);
+    PieceTrack track; piece_track_init(&g.pos, &track);
     puts("[ ");
     int emitted = 0;
     for (int a = 0; a < argc; a++) {
@@ -2187,17 +2314,36 @@ static int forest_line(Co *co, int argc, char **argv) {
             {A_BLOCKADE, 7}, {A_CLEARANCE, 7}, {A_MUTUAL, 7}};
         for (unsigned k = 0; k < sizeof PRO / sizeof *PRO; k++)
             if (PRO[k].phases & (1 << ph)) support += ev.obs[PRO[k].atom];
+
+        /* Score the played move against the opponent's strongest continuation.
+         * This is the same Piece Economy evaluator used by BF, with full-width
+         * replies to the configured forest horizon. */
+        unsigned pe_repeat_before = track.repeat_cost[g.pos.side];
+        PieceTrack child_track = track;
+        piece_track_move(&g.pos, wanted, &child_track);
+        unsigned pe_repeat_delta = (unsigned)child_track.repeat_cost[g.pos.side] - pe_repeat_before;
+        Pos child = make_move(&g.pos, wanted);
+        int pe_score = 0, pe_nodes = 0;
+        if (piece_economy_enabled) {
+            nodes = 0;
+            int reply = negamax(&child, forest_pe_depth > 1 ? forest_pe_depth - 1 : 0,
+                                -32000, 32000, 1, &child_track);
+            pe_score = -reply;
+            pe_nodes = (int)nodes;
+        }
         char fen[100], ms[8];
         pos_to_fen(&g.pos, fen); move_to_str(wanted, ms);
-        printf("%s{\"ply\":%d,\"fen\":\"%s\",\"move\":\"%s\",\"side\":\"%s\",\"gain\":%d,\"loss\":%d,\"net\":%d,\"al_cost\":%d,\"ic_delta\":%d,\"support\":%d,\"ms_delta\":%d,\"ms_broken\":%d,\"ms_fresh\":%d,\"atoms\":[",
+        printf("%s{\"ply\":%d,\"fen\":\"%s\",\"move\":\"%s\",\"side\":\"%s\",\"gain\":%d,\"loss\":%d,\"net\":%d,\"al_cost\":%d,\"ic_delta\":%d,\"support\":%d,\"ms_delta\":%d,\"ms_broken\":%d,\"ms_fresh\":%d,\"pe_worst\":%d,\"pe_repeat_cost\":%u,\"pe_repeat_delta\":%u,\"pe_nodes\":%d,\"atoms\":[",
                emitted ? ",\n" : "", a + 1, fen, ms, g.pos.side == WHITE ? "white" : "black",
                ev.gain, ev.threat, ev.net, ev.al_loss, ev.ic_delta,
-               support, ev.ms_delta, ev.ms_broken, ev.ms_fresh);
+               support, ev.ms_delta, ev.ms_broken, ev.ms_fresh,
+               pe_score, (unsigned)child_track.repeat_cost[g.pos.side], pe_repeat_delta, pe_nodes);
         int first = 1;
         for (int k = 0; k < N_INPUT; k++) if (ev.obs[k]) {
             printf("%s\"%s\"", first ? "" : ",", NAMES[k]); first = 0;
         }
         printf("]}"); emitted++;
+        track = child_track;
         if (!game_move(&g, played)) return 2;
     }
     puts("\n]");
@@ -2584,7 +2730,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
         return 1;
     }

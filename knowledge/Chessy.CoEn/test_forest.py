@@ -35,6 +35,9 @@ class ForestTests(unittest.TestCase):
         self.assertEqual([r["move"] for r in rows], ["e2e4", "e7e5", "g1f3"])
         self.assertEqual(rows[0]["side"], "white")
         self.assertIn("ms_delta", rows[0])
+        self.assertIn("pe_worst", rows[0])
+        self.assertIn("pe_repeat_delta", rows[0])
+        self.assertGreater(rows[0]["pe_nodes"], 0)
         # Opening pawn moves can break links without constituting a support failure.
         self.assertNotIn("BAD_SUPPORT", forest.premises(rows[:2])[0]["premises"] if forest.premises(rows[:2]) else [])
 
@@ -44,7 +47,7 @@ class ForestTests(unittest.TestCase):
             self.skipTest("build chessy first")
         with tempfile.TemporaryDirectory() as tmp:
             index = Path(tmp) / "stable.tsv"
-            index.write_text("# test forest\nwhite 2 1 e2e4 e7e5 g1f3\n", encoding="utf-8")
+            index.write_text("# test forest; paradigm=tempo_pe_v1\nwhite 2 1 e2e4 e7e5 g1f3\n", encoding="utf-8")
             base_env = os.environ.copy()
             base_env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_BOOK_OFF": "1"})
             forest_env = dict(base_env, CHESSY_FOREST=str(index))
@@ -58,6 +61,20 @@ class ForestTests(unittest.TestCase):
             trace = subprocess.run([str(engine), "why"], env=forest_env,
                                    check=True, capture_output=True, text=True).stdout
             self.assertIn("stable-won prefix", trace)
+
+    def test_legacy_forest_without_tempo_paradigm_is_ignored(self):
+        engine = Path(__file__).with_name("chessy")
+        if not engine.exists():
+            self.skipTest("build chessy first")
+        with tempfile.TemporaryDirectory() as tmp:
+            index = Path(tmp) / "legacy.tsv"
+            index.write_text("# old forest\nwhite 999 1 e2e4 e7e5 g1f3\n", encoding="utf-8")
+            env = os.environ.copy()
+            env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none",
+                        "CHESSY_BOOK_OFF": "1", "CHESSY_FOREST": str(index)})
+            chosen = subprocess.run([str(engine), "bestmove"], env=env,
+                                    check=True, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(chosen, "d2d4")
 
     def test_prefix_priority_is_stable_win_draw_then_perhaps_win_draw(self):
         engine = Path(__file__).with_name("chessy")
@@ -81,7 +98,7 @@ class ForestTests(unittest.TestCase):
                 (rows[3:], "a2a4"),
             ]
             for selected, expected in cases:
-                index.write_text("\n".join(selected) + "\n", encoding="utf-8")
+                index.write_text("# test forest; paradigm=tempo_pe_v1\n" + "\n".join(selected) + "\n", encoding="utf-8")
                 chosen = subprocess.run([str(engine), "bestmove"], env=env,
                                         check=True, capture_output=True, text=True).stdout.strip()
                 self.assertEqual(chosen, expected)
@@ -113,7 +130,7 @@ class ForestTests(unittest.TestCase):
             (games / "win.game").write_text(
                 "1-0 @chessy=white e2e4 e7e5\n", encoding="utf-8")
             original = forest.diagnose_many
-            forest.diagnose_many = lambda _engine, move_lists: [[
+            forest.diagnose_many = lambda _engine, move_lists, *settings: [[
                 {"ply": i + 1, "move": m, "side": "white" if i % 2 == 0 else "black",
                  "gain": 0, "loss": 0, "net": 10, "al_cost": 0,
                  "ic_delta": 2, "support": 0, "ms_delta": 1,
@@ -150,7 +167,7 @@ class ForestTests(unittest.TestCase):
             (games / "c.game").write_text("1-0 e2e4 e7e5 g1f3\n", encoding="utf-8")
             # Replace diagnostics with a deterministic cheap test double.
             original = forest.diagnose_many
-            forest.diagnose_many = lambda _engine, move_lists: [[
+            forest.diagnose_many = lambda _engine, move_lists, *settings: [[
                 {"ply": i + 1, "move": m, "side": "white" if i % 2 == 0 else "black",
                  "gain": 0, "loss": 0, "net": 0, "al_cost": 0,
                  "ic_delta": 0, "support": 0, "ms_delta": 0,

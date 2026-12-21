@@ -106,7 +106,7 @@ def write_completed_record(recording_dir, game_id, state, chessy_color):
     return target
 
 
-def run_forest_learning(recording_dir, engine_path, length=16):
+def run_forest_learning(recording_dir, engine_path, length=16, engine_args=None):
     """Incrementally ingest completed recordings and refresh the C forest index."""
     if not recording_dir:
         return False
@@ -114,8 +114,22 @@ def run_forest_learning(recording_dir, engine_path, length=16):
     requested_engine = os.path.expanduser(engine_path)
     resolved_engine = (os.path.abspath(requested_engine) if os.path.dirname(requested_engine)
                        else (shutil.which(requested_engine) or os.path.abspath(requested_engine)))
+    repeat_cost = 32
+    engine_args = list(engine_args or [])
+    for index, value in enumerate(engine_args):
+        if value == "--pe-repeat-cost" and index + 1 < len(engine_args):
+            try:
+                repeat_cost = int(engine_args[index + 1])
+            except ValueError:
+                pass
+        elif value.startswith("--pe-repeat-cost="):
+            try:
+                repeat_cost = int(value.split("=", 1)[1])
+            except ValueError:
+                pass
     command = [sys.executable, script, "learn", recording_dir,
-               "--length", str(length), "--engine", resolved_engine]
+               "--length", str(length), "--engine", resolved_engine,
+               "--pe-depth", "4", "--pe-repeat-cost", str(repeat_cost)]
     # Several Lichess games may finish concurrently. Serialize the read/merge/
     # atomic-write cycle so observations and the runtime index cannot race.
     with FOREST_LEARN_LOCK:
@@ -483,7 +497,7 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start
                     if record:
                         print("{}: recorded authoritative result {}".format(
                             game_id, completed_result(completed_state)), file=sys.stderr)
-                        run_forest_learning(recording_dir, engine_path, forest_length)
+                        run_forest_learning(recording_dir, engine_path, forest_length, engine_args)
                 except OSError as error:
                     print("{}: cannot finalize forest recording: {}".format(game_id, error), file=sys.stderr)
 

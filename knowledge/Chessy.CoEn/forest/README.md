@@ -1,13 +1,18 @@
 # Chessy forest
 
-`forest.py` learns fixed-length prefixes from recorded games. It stores the
-human-readable JSON forest and emits `prefixes/stable.tsv`, a compact runtime
-index consumed directly by the C engine.
+`forest.py` learns fixed-length prefixes from recorded games using the same
+Piece Economy paradigm as BF. Every recorded move is scored with a full-width
+worst-case reply search (`--pe-depth`, default 4 plies including the played
+move), with repeated-piece move costs (`--pe-repeat-cost`, default 32 cp).
+King safety is a hard gate; among safe lines, the forest ranks worst-case
+Piece Economy first, then repeated-piece cost, then net material loss. It
+stores the human-readable JSON forest and emits `prefixes/stable.tsv`, a compact
+runtime index consumed directly by the C engine.
 
 ## Build and inspect
 
 ```sh
-python3 forest.py learn ./games --length 16
+python3 forest.py learn ./games --length 16 --pe-depth 4 --pe-repeat-cost 32
 python3 forest.py show
 ```
 
@@ -32,7 +37,9 @@ Different move sequences remain separate alternatives.
 
 ## Live use
 
-The C engine loads `forest/prefixes/stable.tsv` at startup. For every tagged
+The C engine loads `forest/prefixes/stable.tsv` at startup only when its header
+contains `paradigm=tempo_pe_v1`. Legacy indexes are ignored, so old-logic
+prefixes cannot silently take over the new evaluator. For every tagged
 line it replays the UCI moves from the initial position and indexes the next
 move at every position where the stored `side` is to move. Lookup uses
 Chessy's position hash, including side-to-move, castling rights and en-passant

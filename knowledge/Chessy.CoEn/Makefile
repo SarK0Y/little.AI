@@ -28,6 +28,8 @@ test: all
 	@test "$$(./perft 3 'rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8')" = 62379 && echo "perft pos5 d3 ok"
 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy --depth 3 why | grep -q 'depth <= 3' && echo "--depth N sets search depth"
 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy --depth=2 why | grep -q 'depth <= 2' && echo "--depth=N sets search depth"
+	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none CHESSY_POLICY=bf CHESSY_SMALL=32 ./chessy --piece-economy --pe-repeat-cost 32 --depth 1 why | grep -q 'piece-economy: on (repeat cost 32 cp' && echo "piece-economy BF evaluator flag works"
+	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none ./chessy --piece-economy --pe-depth 3 forest-line e2e4 | grep -q '"pe_worst":.*"pe_repeat_delta"' && echo "forest uses worst-case Piece Economy diagnostics"
 	@CHESSY_DEPTH=4 CHESSY_MEM=none CHESSY_BOOK=none ./chessy --depth 2 why | grep -q 'depth <= 2' && echo "--depth overrides CHESSY_DEPTH"
 	@! CHESSY_MEM=none CHESSY_BOOK=none ./chessy --depth 0 bestmove >/dev/null 2>&1 && echo "--depth rejects invalid values"
 	@test "$$(CHESSY_MEM=none CHESSY_BOOK=none ./chessy bestmove)" = d2d4 && echo "IC instinct active"

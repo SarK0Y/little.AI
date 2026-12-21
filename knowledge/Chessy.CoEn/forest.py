@@ -73,7 +73,7 @@ def collect_games(paths):
                                "source": f"{display_file}:{number}"}
 
 
-def diagnose_many(engine: Path, move_lists):
+def diagnose_many(engine: Path, move_lists, pe_depth=4, pe_repeat_cost=32):
     if not move_lists:
         return []
     env = os.environ.copy()
@@ -85,7 +85,8 @@ def diagnose_many(engine: Path, move_lists):
     env["CHESSY_FATAL"] = "0"
     env["CHESSY_THREAT"] = "0"
     payload = "\n".join(" ".join(moves) for moves in move_lists) + "\n"
-    proc = subprocess.run([str(engine), "forest-batch"], input=payload, text=True,
+    proc = subprocess.run([str(engine), "--piece-economy", "--pe-repeat-cost", str(pe_repeat_cost),
+                           "--pe-depth", str(pe_depth), "forest-batch"], input=payload, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     if proc.returncode:
         raise RuntimeError(proc.stderr.strip() or f"{engine} forest-batch failed")
@@ -106,8 +107,8 @@ def diagnose_many(engine: Path, move_lists):
     return output
 
 
-def diagnose(engine: Path, moves):
-    return diagnose_many(engine, [moves])[0]
+def diagnose(engine: Path, moves, pe_depth=4, pe_repeat_cost=32):
+    return diagnose_many(engine, [moves], pe_depth, pe_repeat_cost)[0]
 
 
 def premises(rows):
@@ -122,6 +123,8 @@ def premises(rows):
     found = []
     for row in rows:
         flags = []
+        if row.get("pe_worst", 0) <= -29000:
+            flags.append("KING_UNSAFE")
         if row["ic_delta"] < 0:
             flags.append("BAD_TEMPO")
         atoms = set(row.get("atoms", []))
@@ -182,9 +185,16 @@ def learn(args):
     records = {}
     if observations_path.exists() and not args.reset:
         previous = json.loads(observations_path.read_text(encoding="utf-8"))
-        if previous.get("format") != 1:
+        if previous.get("format") not in (1, 2):
             raise RuntimeError(f"unsupported forest observations format in {observations_path}")
         records = {item["id"]: item for item in previous.get("games", [])}
+        # Old cached one-ply analyses were trained under the pre-tempo paradigm.
+        # Keep their game records, but force every cached game through the new
+        # worst-case Piece Economy diagnostic before it can enter the runtime forest.
+        if previous.get("format") != 2 or previous.get("paradigm") != "tempo_pe_v1":
+            for item in records.values():
+                item["analysis_length"] = 0
+                item["perhaps_length"] = 0
 
     incoming = list(collect_games([Path(p).resolve() for p in args.inputs]))
     if not incoming and not records:
@@ -229,7 +239,8 @@ def learn(args):
                     and r.get("perhaps_length") != args.length]
     replay_jobs = jobs + [r for r in perhaps_jobs if r not in jobs]
     try:
-        all_rows = diagnose_many(engine, [r["moves"][:args.length] for r in replay_jobs])
+        all_rows = diagnose_many(engine, [r["moves"][:args.length] for r in replay_jobs],
+                                 getattr(args, "pe_depth", 4), getattr(args, "pe_repeat_cost", 32))
     except RuntimeError as exc:
         print(f"forest: batch replay failed: {exc}", file=sys.stderr)
         return 1
@@ -246,10 +257,12 @@ def learn(args):
         labels = premises(rows)
         loss_rows = [r for r in labels if r["side"] == record["loss_side"]]
         record["diagnostics"] = loss_rows
-        first_bad = min((r["ply"] for r in loss_rows), default=None)
+        unsafe = [r for r in rows if r["side"] == record["loss_side"]
+                  and r.get("pe_worst", 0) <= -29000]
+        first_bad = min((r["ply"] for r in unsafe), default=None)
         record["candidate"] = first_bad is None
         record["first_bad_ply"] = first_bad
-        record["reason"] = None if record["candidate"] else "premise inside target prefix"
+        record["reason"] = None if record["candidate"] else "king safety failure under worst-case PE search"
 
     for record in perhaps_jobs:
         rows = rows_by_id[record["id"]]
@@ -261,6 +274,9 @@ def learn(args):
                     # Transparent one-ply proxies, not a deep-search position
                     # score: higher net/IC is better; lower material risk and
                     # fewer broken support links are better.
+                    "pe_floor": min((row.get("pe_worst", 0) for row in own), default=0),
+                    "pe_total": sum(row.get("pe_worst", 0) for row in own),
+                    "pe_repeat_cost": sum(row.get("pe_repeat_cost", 0) for row in own),
                     "net": sum(row["net"] for row in own),
                     "ic_delta": sum(row["ic_delta"] for row in own),
                     "material_risk": sum(max(0, row["loss"]) for row in own),
@@ -334,7 +350,8 @@ def learn(args):
             if not quality:
                 continue
             result = "draw" if record["result"] == "draw" else "win"
-            rank = (quality["net"],
+            rank = (quality["pe_floor"], quality["pe_total"],
+                    -quality["pe_repeat_cost"], quality["net"],
                     quality["ic_delta"], -quality["material_risk"],
                     -quality["support_broken"], quality["support_delta"])
             moves = record["moves"][:args.length]
@@ -357,18 +374,20 @@ def learn(args):
 
     # Persist the replay cache first. Future calls only analyze newly seen games
     # (or all losses when the requested prefix length changes).
-    atomic_json(observations_path, {"format": 1, "prefix_length": args.length,
+    atomic_json(observations_path, {"format": 2, "paradigm": "tempo_pe_v1",
+                                    "prefix_length": args.length,
                                     "games": sorted(all_records, key=lambda x: x["id"])})
     atomic_json(root / "prefixes" / "stable.json", {
-        "format": 1, "prefix_length": args.length, "prefixes": stable})
+        "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": args.length, "prefixes": stable})
     atomic_json(root / "prefixes" / "candidates.json", {
-        "format": 1, "prefix_length": args.length, "prefixes": candidates})
+        "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": args.length, "prefixes": candidates})
     atomic_json(root / "perhaps" / "prefixes.json", {
-        "format": 1, "prefix_length": args.length,
-        "description": "Promising prefixes from Chessy wins and draws; loaded below stable prefixes.",
-        "ranking": ["wins and draws are separate tiers", "within each tier: higher net",
-                    "higher IC delta", "lower material risk", "fewer broken support links",
-                    "higher support delta"],
+        "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": args.length,
+        "description": "Promising prefixes scored with king safety, worst-case tempo/piece economy, then net material loss.",
+        "ranking": ["wins and draws are separate tiers", "higher worst-case Piece Economy floor",
+                    "higher total worst-case Piece Economy score", "lower repeated-piece move cost",
+                    "higher net", "higher IC delta", "lower material risk",
+                    "fewer broken support links", "higher support delta"],
         "prefixes": perhaps})
 
     # Compact runtime index consumed directly by the C engine. Each row is:
@@ -378,7 +397,7 @@ def learn(args):
     runtime_index.parent.mkdir(parents=True, exist_ok=True)
     tmp_index = runtime_index.with_suffix(runtime_index.suffix + ".tmp")
     with tmp_index.open("w", encoding="utf-8") as stream:
-        stream.write(f"# Chessy prefix runtime index v2; length={args.length}; priority=stable_won,stable_draw,perhaps_won,perhaps_draw\n")
+        stream.write(f"# Chessy prefix runtime index v3; paradigm=tempo_pe_v1; length={args.length}; priority=stable_won,stable_draw,perhaps_won,perhaps_draw\n")
         for item in stable:
             for outcome in item.get("validated_results", []):
                 category = "stable_won" if outcome == "win" else "stable_draw"
@@ -413,7 +432,8 @@ def learn(args):
                            "absolute_result": record["result"], "white_result": white_result,
                            "black_result": black_result, "chessy_result": mark})
 
-    report = {"format": 1, "prefix_length": args.length,
+    report = {"format": 2, "paradigm": "tempo_pe_v1", "pe_depth": int(getattr(args, "pe_depth", 4)),
+              "pe_repeat_cost": int(getattr(args, "pe_repeat_cost", 32)), "prefix_length": args.length,
               "games": len(all_records), "new_games": new_count,
               "replayed_losses": len(jobs), "results": dict(counts),
               "chessy_results": dict(chessy_counts), "game_marks": game_marks,
@@ -422,7 +442,8 @@ def learn(args):
               "perhaps_prefixes": len(perhaps),
               "min_losses": args.min_losses, "min_positive": args.min_positive,
               "premise_definitions": {
-                  "BAD_TEMPO": "negative IC/hold-area delta",
+                  "KING_UNSAFE": "played move allows forced mate against the mover in worst-case Piece Economy search",
+                  "BAD_TEMPO": "negative IC/hold-area delta (diagnostic only; not the forest's hard gate)",
                   "BAD_EXCHANGE": "capture with negative immediate material net and no AL acceptance",
                   "BAD_SUPPORT": "LOOSE plus HANG, or negative mutual-support delta with a material threat"},
               "outcome_metadata": "@chessy=white|black identifies Chessy's side; untagged legacy records use the losing side of the absolute 1-0/0-1 result",
@@ -454,7 +475,8 @@ def show(args):
             if name == "perhaps":
                 quality = item["quality"]
                 print(f"  side={item['side']} result={item['result']} seen={item['observations']} "
-                      f"net={quality['net']} ic={quality['ic_delta']} "
+                      f"pe-floor={quality['pe_floor']} pe-total={quality['pe_total']} "
+                      f"repeat-cost={quality['pe_repeat_cost']} net={quality['net']} ic={quality['ic_delta']} "
                       f"material-risk={quality['material_risk']} support-breaks={quality['support_broken']} "
                       f"{' '.join(item['moves'])}")
             else:
@@ -474,6 +496,8 @@ def main():
     p.add_argument("--engine", default=str(Path(__file__).resolve().parent / "chessy"),
                    help="Chessy executable (default: beside forest.py)")
     p.add_argument("--length", type=int, default=16, help="target prefix length in plies")
+    p.add_argument("--pe-depth", type=int, default=4, help="worst-case Piece Economy search depth per recorded move")
+    p.add_argument("--pe-repeat-cost", type=int, default=32, help="repeated-piece move penalty in centipawns")
     p.add_argument("--min-losses", type=int, default=2, help="loss observations required")
     p.add_argument("--min-positive", type=int, default=1, help="matching win/draw validations required")
     p.add_argument("--reset", action="store_true", help="discard cached observations and rebuild from inputs")
@@ -483,8 +507,9 @@ def main():
     p.add_argument("--all", action="store_true", help="show every prefix")
     p.set_defaults(func=show)
     args = parser.parse_args()
-    if args.command == "learn" and (args.length < 1 or args.min_losses < 1 or args.min_positive < 1):
-        parser.error("length, min-losses and min-positive must be positive")
+    if args.command == "learn" and (args.length < 1 or args.min_losses < 1 or args.min_positive < 1
+                                     or args.pe_depth < 1 or args.pe_repeat_cost < 1):
+        parser.error("length, min-losses, min-positive, pe-depth and pe-repeat-cost must be positive")
     if args.command == "show" and args.limit < 1:
         parser.error("show --limit must be positive")
     return args.func(args)

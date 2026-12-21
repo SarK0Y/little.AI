@@ -21,6 +21,12 @@ First CoEn application: a chess engine in C whose move choice is a context query
 
 Set the brute-force iterative-deepening limit directly on the Chessy executable with `--depth N` (valid range 1–64; default 6). Both `./chessy --depth 8 bestmove` and `./chessy --depth=8 bestmove` work; the flag may appear before or after the mode. The command-line value overrides `CHESSY_DEPTH`. This controls the existing narrowed-root alpha-beta search, not the CoEn candidate-generation stage; the node budget remains controlled by `CHESSY_NODES` (default 6000).
 
+### Piece economy and tempo (experimental)
+
+Enable the BF horizon evaluator with `--piece-economy` (disable explicitly with `--no-piece-economy`). It tracks each piece by identity through the search and charges a repeated-move cost whenever the same piece moves for a second or later time in the searched line. The default is 32 centipawns per repeat; tune it with `--pe-repeat-cost N` (1–64). At the horizon it also rewards legal checking continuations (34 cp each) and a smaller capped mobility term (2 cp per legal move, up to 24 moves). King safety is represented by a 10 cp penalty per attacked square in the king's adjacent ring and a 60 cp penalty when currently in check. Negamax still searches the opponent's legal replies full-width, so initiative is assessed adversarially rather than assuming the opponent cooperates.
+
+This is deliberately an experiment, not a claim that raw legal mobility equals initiative. In a fixed-ply search the total number of moves per side is largely fixed, so the first version measures *move concentration*: it discourages repeatedly spending tempi on one piece while other pieces remain undeveloped. The feature affects BF search only; it does not alter CoEn atoms, AL, forest data, or candidate generation. Example: `CHESSY_POLICY=bf CHESSY_SMALL=32 ./chessy --piece-economy --pe-repeat-cost 32 --depth 8 bestmove`.
+
 ## Additional move atoms
 
 - **`_castle`** is a separate composite signal: it fires when any of `AP`, `IC`, or `PKT` fires. The original **`CASTLE`** atom remains the ordinary king-side/queen-side castling move detector.
