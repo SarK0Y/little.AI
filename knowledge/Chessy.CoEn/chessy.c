@@ -1961,13 +1961,19 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
         else if (cs[best].instinct_rank == R_EXACT_PREFIX) rank_name = "EXACT_PREFIX";
         printf("  path: %s instinct selected\n", rank_name);
     }
-    if (cur_policy != P_BASE && cs[best].tier < 3) {                 /* STRONG (mate, free material) is always taken */
+    if (cur_policy != P_BASE) {                                      /* STRONG is an opinion, not proof: search it too */
         int W0[256], n0 = 0, W[256], nw = 0;
         for (int i = 0; i < n; i++) if (cs[i].f[4] != 1) W0[n0++] = i;                  /* not NOGO */
         for (int i = 0; i < n0; i++) if (cs[W0[i]].tier >= 0) W[nw++] = W0[i];         /* and not soft-bad */
         if (!nw) { memcpy(W, W0, sizeof(int) * (size_t)n0); nw = n0; }
         if (!nw) { for (int i = 0; i < n; i++) W[nw++] = i; }
-        int pol = cur_policy, brute = (pol == P_BF || pol == P_RNGBF || pol == P_VIOLENT) && nw <= small_set;
+        if (cs[best].tier == 3) {                                    /* CoEn's 1-ply gain-threat model calls poison "free":
+                                                                        widen the search to the full legal set and let
+                                                                        the node-budgeted search get a vote (main report fix list, item 7: STRONG gate) */
+            nw = 0;
+            for (int i = 0; i < n; i++) W[nw++] = i;
+        }
+        int pol = cur_policy, brute = (pol == P_BF || pol == P_RNGBF || pol == P_VIOLENT) && (nw <= small_set || cs[best].tier == 3);
         if (trace) printf("  workable set: %d legal moves, %d not NOGO, %d after dropping soft-bad ones; policy %s, small = %d -> %s\n", n, n0, nw, POLNAME[pol], small_set, brute ? "brute force over the workable moves" : "tier ranking");
         if (brute) {
             Move cand[256] = {0};                                                              /* CoEn order: best key first */

@@ -18,6 +18,11 @@ MOVE_RE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
 REPORT_RE = re.compile(r"^info string Chessy atoms=(\S+)(?: masked=(\S+))? gain=(-?\d+) loss=(-?\d+) net=(-?\d+)(?: fatal_loss=(-?\d+))?\s*$")
 PREFIX_STORE_LOCK = threading.Lock()
 FOREST_LEARN_LOCK = threading.Lock()
+# Losing-prefix replay is disabled: growing the stored line by one ply after
+# every loss made the bot replay Chessy's own recorded losing openings, and the
+# engine's EXACT_PREFIX instinct outranks the search, so every game repeated
+# the same doomed line one ply deeper. Flip to True to restore that loop.
+LOSING_PREFIX_REPLAY = False
 
 
 def prefix_store_path():
@@ -55,6 +60,9 @@ def selected_prefix_color(chessy_color):
 
 def start_game_engine(engine_path, engine_args, recording_dir, prefix_path, game_id, chessy_color):
     """Start a fresh engine with this color's saved line, if any."""
+    if not LOSING_PREFIX_REPLAY:
+        print("{}: losing-prefix replay disabled; using instincts".format(game_id), file=sys.stderr)
+        return UciEngine(engine_path, recording_dir, game_id, None, engine_args, chessy_color)
     prefix, source_color, _translated = load_prefix_for_color(prefix_path, chessy_color)
     if prefix:
         print("{}: loaded {} prefix from {} ({} plies)".format(
@@ -408,20 +416,21 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start
                                 completed_state = dict(state)
                             moves = state.get("moves", "").split()
                             if moves and chessy_color and game_was_lost(state, chessy_color):
-                                growth = grow_losing_prefix(prefix_path, chessy_color, moves, start_prefix_from)
-                                if growth is not None:
-                                    if growth["previous_len"]:
-                                        basis = "{} + 1".format(growth["previous_len"])
+                                if LOSING_PREFIX_REPLAY:
+                                    growth = grow_losing_prefix(prefix_path, chessy_color, moves, start_prefix_from)
+                                    if growth is not None:
+                                        if growth["previous_len"]:
+                                            basis = "{} + 1".format(growth["previous_len"])
+                                        else:
+                                            basis = "floor({} / 2)".format(growth["first_kill"])
+                                            if start_prefix_from is not None:
+                                                basis = "min({}, {})".format(basis, start_prefix_from)
+                                        print("{}: grew {} prefix in {} to {} plies ({})".format(
+                                            game_id, chessy_color, prefix_path, growth["prefix_len"], basis),
+                                            file=sys.stderr)
                                     else:
-                                        basis = "floor({} / 2)".format(growth["first_kill"])
-                                        if start_prefix_from is not None:
-                                            basis = "min({}, {})".format(basis, start_prefix_from)
-                                    print("{}: grew {} prefix in {} to {} plies ({})".format(
-                                        game_id, chessy_color, prefix_path, growth["prefix_len"], basis),
-                                        file=sys.stderr)
-                                else:
-                                    print("{}: {} loss left prefix unchanged (no initial capture/prefix)".format(
-                                        game_id, chessy_color), file=sys.stderr)
+                                        print("{}: {} loss left prefix unchanged (no initial capture/prefix)".format(
+                                            game_id, chessy_color), file=sys.stderr)
                             return
                         if engine is None and chessy_color:
                             # play_game owns one engine per game; read the store here,

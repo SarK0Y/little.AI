@@ -137,7 +137,7 @@ class OpponentPrefixTests(unittest.TestCase):
             self.assertEqual(lichess_bot.load_opponent_prefix(path, "white"), white)
             self.assertEqual(lichess_bot.load_opponent_prefix(path, "black"), black)
 
-    def test_new_game_reads_updated_prefix_store(self):
+    def test_new_game_ignores_the_prefix_store_while_replay_is_disabled(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "prefixes.json")
             first = ["e2e4", "e7e5"]
@@ -148,14 +148,14 @@ class OpponentPrefixTests(unittest.TestCase):
 
             class FakeEngine:
                 def __init__(self, _path, _recording_dir, game_id, prefix, _engine_args=None, chessy_color=None):
-                    loaded.append((game_id, list(prefix), chessy_color))
+                    loaded.append((game_id, list(prefix) if prefix else [], chessy_color))
 
             with mock.patch.object(lichess_bot, "UciEngine", FakeEngine):
                 lichess_bot.start_game_engine("./chessy", [], None, path, "game-1", "white")
                 lichess_bot.save_losing_prefix(path, "white", second)
                 lichess_bot.start_game_engine("./chessy", [], None, path, "game-2", "white")
 
-            self.assertEqual(loaded, [("game-1", first, "white"), ("game-2", second, "white")])
+            self.assertEqual(loaded, [("game-1", [], "white"), ("game-2", [], "white")])
 
     def test_first_capture_ply_is_one_based(self):
         self.assertEqual(
