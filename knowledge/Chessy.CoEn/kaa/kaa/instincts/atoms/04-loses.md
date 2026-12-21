@@ -1,0 +1,5 @@
+# LOSES instinct
+
+```text
+LOSES
+```

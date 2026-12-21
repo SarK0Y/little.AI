@@ -1,0 +1,5 @@
+# TRADE instinct
+
+```text
+TRADE
+```

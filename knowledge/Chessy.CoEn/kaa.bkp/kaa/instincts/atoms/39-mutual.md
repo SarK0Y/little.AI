@@ -1,0 +1,5 @@
+# mutual instinct
+
+```text
+mutual
+```

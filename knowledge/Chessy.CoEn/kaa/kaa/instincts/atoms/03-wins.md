@@ -1,0 +1,5 @@
+# WINS instinct
+
+```text
+WINS
+```

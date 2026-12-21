@@ -1,0 +1,10 @@
+# Minimal bootstrap instincts: MODULE followed by one CoEn rule clause.
+# Knowledge inferred from the old hand-written rules is in legacy.rules.
+CORE -MATE STRONG
+CORE -WINS STRONG
+CORE -LOSES BAD
+CORE -LOSES NOGO
+CORE -FORBID NOGO
+THREAT -mate_threat NOGO
+THREAT -mate_threat BAD
+GUARD -FATAL NOGO

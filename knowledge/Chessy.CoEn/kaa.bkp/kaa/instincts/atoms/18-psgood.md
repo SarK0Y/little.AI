@@ -1,0 +1,5 @@
+# PSGOOD instinct
+
+```text
+PSGOOD
+```

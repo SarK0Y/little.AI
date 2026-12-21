@@ -1,0 +1,5 @@
+# MEMGOOD instinct
+
+```text
+MEMGOOD
+```

@@ -1,11 +1,133 @@
 {
   "format": 1,
-  "prefix_length": 31,
+  "prefix_length": 16,
   "prefixes": [
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3047"
+        "trained.games:2136"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "f3e5",
+        "h8g8",
+        "e5d3",
+        "d8d6",
+        "e3f4",
+        "d6d7"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2133"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2134"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2135"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2137"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2138"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2139"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2140"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2141"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2983"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "a1b1",
+        "c7c5",
+        "d2d4",
+        "a8b8",
+        "c1e3",
+        "d7d5",
+        "d4c5",
+        "c8e6",
+        "c3d5",
+        "d8d5",
+        "a2a4",
+        "a6c5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2976"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2977"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2978"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2979"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2980"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2982"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2422"
       ],
       "loss_support": 1,
       "moves": [
@@ -15,31 +137,210 @@
         "b8a6",
         "a1b1",
         "h8g8",
-        "d2d3",
+        "h2h3",
+        "a8b8",
+        "h1h2",
         "d7d5",
+        "d2d4",
+        "c8e6",
         "c1e3",
-        "c8f5",
-        "e3d4",
-        "f5g4",
-        "d4e5",
+        "d8d7",
+        "e3d2",
+        "e6f5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2419"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2420"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2421"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2423"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2424"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2425"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2426"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3394"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
         "c7c5",
-        "e2e4",
-        "d5e4",
-        "c3e4",
-        "g4e6",
+        "d2d4",
+        "c5c4",
+        "c1f4",
+        "b8c6",
+        "f4g3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "h8g8",
+        "f3e5",
+        "a8b8"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3387"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3388"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3389"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3390"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3391"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3392"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3393"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2534"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c8f5",
+        "c1e3",
+        "f6e4",
+        "h1g1",
+        "f5e6",
+        "d1d3",
         "e4f6",
-        "e7f6",
-        "e5f4",
-        "e6a2",
-        "b1c1",
-        "a6b4",
-        "d1d2",
-        "f8d6",
-        "d2e3",
-        "d6e7",
-        "f1e2",
-        "f6f5",
-        "h1f1"
+        "b1d1",
+        "h8g8"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2532"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2533"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2535"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2536"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2537"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2538"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2539"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2540"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:397",
+        "trained.games:398",
+        "trained.games:399",
+        "trained.games:400",
+        "trained.games:401",
+        "trained.games:402",
+        "trained.games:403",
+        "trained.games:404"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "d8c8",
+        "e3g5",
+        "c7c5",
+        "g5e3",
+        "c8d8"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -48,7 +349,386 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:2076"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "a8c8",
+        "e3d2",
+        "c7c5",
+        "d2e3",
+        "c5c4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2075"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "a8c8",
+        "e3g5",
+        "c7c5",
+        "g5e3",
+        "c5c4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1048"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "g7g6",
+        "a4a5",
+        "f8g7",
+        "a1a4",
+        "e6f5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1043"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1044"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1045"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1046"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1047"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3610"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "h2h4",
+        "a7a5",
+        "e3d2",
+        "d7b6",
+        "d2e3",
+        "b6c4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3606"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3607"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3608"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3609"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3611"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3612"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3613"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3614"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3378",
+        "trained.games:3382",
+        "trained.games:3386"
+      ],
+      "loss_support": 3,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "h2h4",
+        "a7a5",
+        "g2g3",
+        "e6g4",
+        "f1g2",
+        "g4e6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:543",
+        "trained.games:544",
+        "trained.games:545",
+        "trained.games:546",
+        "trained.games:549",
+        "trained.games:550"
+      ],
+      "loss_support": 6,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "h2h4",
+        "g7g6",
+        "a2a4",
+        "f8g7",
+        "a1a3",
+        "e6f5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2245"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h1g1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "e3d2",
+        "e6g4",
+        "d2e3",
+        "d8d7"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2239"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2240"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2241"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2242"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2243"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2244"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2246"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2247"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2967",
+        "trained.games:2968",
+        "trained.games:2969",
+        "trained.games:2970",
+        "trained.games:2971",
+        "trained.games:2972",
+        "trained.games:2973",
+        "trained.games:2974",
+        "trained.games:2975"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1d2",
+        "c5c4",
+        "d2e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "a6c7"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3552"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1g5",
+        "d7d5",
+        "g5e3",
+        "c8f5",
+        "d4c5",
+        "f5g6",
+        "e3d4",
+        "a6c7"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:3553"
       ],
@@ -69,22 +749,7 @@
         "d4c5",
         "f5g6",
         "h1g1",
-        "a6c7",
-        "c3d5",
-        "f6d5",
-        "e3d4",
-        "d5f6",
-        "d4e5",
-        "c7d5",
-        "e5d4",
-        "g6e4",
-        "d4e5",
-        "a8c8",
-        "e5d4",
-        "d5c7",
-        "d4e5",
-        "e4d5",
-        "a2a3"
+        "a6c7"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -93,7 +758,37 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:3554"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1g5",
+        "d7d5",
+        "g5e3",
+        "c8f5",
+        "f3e5",
+        "f5e6",
+        "d4c5",
+        "a8b8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:3556"
       ],
@@ -114,22 +809,7 @@
         "g5e3",
         "f5g6",
         "d4c5",
-        "a6c7",
-        "c3d5",
-        "f6d5",
-        "e3d4",
-        "d5f6",
-        "d4e5",
-        "g6e4",
-        "e5d4",
-        "c7d5",
-        "d4e5",
-        "e4g6",
-        "e5d4",
-        "d8b8",
-        "g2g3",
-        "d5c7",
-        "f1g2"
+        "a6c7"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -138,7 +818,64 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:3582"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "b8c6",
+        "c1g5",
+        "c8e6",
+        "d1d3",
+        "e6g4",
+        "g5e3",
+        "g4e6",
+        "h1g1",
+        "a8c8"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3578"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3580"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3581"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3584"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3585"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3586"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:2834"
       ],
@@ -159,31 +896,43 @@
         "h1g1",
         "a8c8",
         "d1d3",
-        "e6d7",
-        "b1d1",
-        "d7e6",
-        "e3c1",
-        "d8d7",
-        "c1e3",
-        "c8d8",
-        "c3b5",
-        "e6f5",
-        "d3b3",
-        "f5e4",
-        "a2a4",
-        "e4f5",
-        "e3g5",
-        "f5e4",
-        "g5e3"
+        "e6d7"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2828"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2829"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2830"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2831"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2832"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2833"
+        }
+      ],
+      "positive_validation": 6,
       "side": "black",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:560",
         "trained.games:561",
@@ -212,22 +961,7 @@
         "h2h4",
         "b7b6",
         "e3c1",
-        "c7c5",
-        "c1e3",
-        "c5c4",
-        "a2a4",
-        "a7a6",
-        "e3g5",
-        "a8c8",
-        "g5e3",
-        "g7g6",
-        "e3g5",
-        "f8g7",
-        "g5e3",
-        "e6f5",
-        "e3d2",
-        "f5e6",
-        "g2g3"
+        "c7c5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -236,11 +970,18 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1673"
+        "trained.games:1218",
+        "trained.games:1219",
+        "trained.games:1220",
+        "trained.games:1222",
+        "trained.games:1223",
+        "trained.games:1224",
+        "trained.games:1225",
+        "trained.games:1226"
       ],
-      "loss_support": 1,
+      "loss_support": 8,
       "moves": [
         "b1c3",
         "g8f6",
@@ -254,25 +995,10 @@
         "d7d5",
         "c1e3",
         "c8e6",
-        "a2a3",
-        "a7a5",
-        "g2g3",
-        "h7h5",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "f4d2",
-        "d8d7",
-        "d2f4",
-        "b8d8",
-        "a3a4",
-        "e6f5",
-        "d1d2",
-        "f5g4",
-        "b1d1",
-        "g4f5",
-        "f4e3"
+        "e3c1",
+        "e6c8",
+        "c1g5",
+        "c8e6"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -281,144 +1007,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
-      "loss_games": [
-        "trained.games:1671"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "a2a3",
-        "a7a5",
-        "g2g3",
-        "h7h5",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "f4d2",
-        "d8d7",
-        "d2f4",
-        "b8d8",
-        "a3a4",
-        "e6f5",
-        "d1d2",
-        "f5g6",
-        "b1d1",
-        "b7b6",
-        "h2h4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:1667",
-        "trained.games:1668",
-        "trained.games:1669"
-      ],
-      "loss_support": 3,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "a2a3",
-        "a7a5",
-        "g2g3",
-        "h7h5",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "f4d2",
-        "d8d7",
-        "d2f4",
-        "b8d8",
-        "a3a4",
-        "e6f5",
-        "d1d2",
-        "f5g6",
-        "b1d1",
-        "g6f5",
-        "c3b5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:2263"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "d1d2",
-        "a7a5",
-        "e3f4",
-        "d8d7",
-        "b1d1",
-        "e6f5",
-        "f4e3",
-        "b8d8",
-        "e3f4",
-        "h7h5",
-        "a2a4",
-        "f5e6",
-        "f4e3",
-        "e6f5",
-        "e3f4",
-        "f5g6",
-        "c3b5",
-        "g6e4",
-        "b5c7"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:800"
       ],
@@ -439,22 +1028,7 @@
         "g2g3",
         "h7h5",
         "f1g2",
-        "e6g4",
-        "e3f4",
-        "g4e6",
-        "a2a4",
-        "e6g4",
-        "f4g5",
-        "g4e6",
-        "g5f4",
-        "e6c8",
-        "f4e3",
-        "c8e6",
-        "g2f1",
-        "b8c8",
-        "f1g2",
-        "a7a6",
-        "e3f4"
+        "e6g4"
       ],
       "positive_games": [
         {
@@ -499,7 +1073,7 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:343",
         "trained.games:344",
@@ -525,22 +1099,7 @@
         "h2h4",
         "a7a5",
         "e3d2",
-        "h7h5",
-        "d2e3",
-        "e6d7",
-        "e3g5",
-        "d7e6",
-        "a2a4",
-        "c6b4",
-        "g5c1",
-        "e6g4",
-        "c1d2",
-        "b8c8",
-        "e2e3",
-        "e7e6",
-        "f1b5",
-        "c7c6",
-        "b5f1"
+        "h7h5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -549,9 +1108,9 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1217"
+        "trained.games:1461"
       ],
       "loss_support": 1,
       "moves": [
@@ -561,130 +1120,125 @@
         "h8g8",
         "h1g1",
         "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
         "a1b1",
-        "g4e6",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1g5",
+        "c8d7",
         "a2a4",
-        "e6d7",
-        "h2h4",
-        "a7a5",
-        "e1d2",
         "d7e6",
-        "e2e3",
-        "c6b4",
-        "f1b5",
-        "c7c6",
-        "b5f1",
-        "a8c8",
-        "f1e2",
-        "h7h6",
-        "g1e1",
-        "h6h5",
-        "g3e5"
+        "g5e3",
+        "h7h5"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1460"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1462"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1463"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1464"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1465"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1466"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1467"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1468"
+        }
+      ],
+      "positive_validation": 8,
       "side": "black",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1212"
+        "trained.games:3574"
       ],
       "loss_support": 1,
       "moves": [
-        "b1c3",
-        "g8f6",
         "g1f3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
+        "g8f6",
+        "b1c3",
+        "b8a6",
         "a1b1",
-        "g4e6",
-        "a2a4",
-        "e6d7",
-        "h2h4",
-        "d7e6",
-        "b1a1",
-        "e6d7",
-        "c3b5",
-        "d7g4",
-        "b5c7",
-        "e8d7",
-        "c7a8",
-        "d8a8",
-        "d1c1",
-        "g4e6",
-        "c1b1",
-        "a8c8",
-        "c2c3"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:2434"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
+        "a8b8",
+        "b2b3",
         "h8g8",
+        "c1b2",
+        "c7c5",
         "h1g1",
-        "b8c6",
-        "d2d4",
         "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
+        "d2d4",
+        "c8e6",
         "a2a4",
-        "g4e6",
-        "d1c1",
-        "a8c8",
-        "c1d1",
-        "d8d7",
-        "c3b5",
-        "e6f5",
-        "b5c7",
-        "c8c7",
-        "g3c7",
-        "d7c7",
-        "a1c1",
-        "f5e4",
-        "e2e3",
-        "c7a5",
-        "c2c3",
-        "g7g6",
-        "f1d3"
+        "d8b6"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3569"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3570"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3571"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3572"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3573"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3575"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3576"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3577"
+        }
+      ],
+      "positive_validation": 8,
       "side": "black",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:2176",
         "trained.games:2177",
@@ -713,22 +1267,7 @@
         "f1e1",
         "d5d4",
         "c3b5",
-        "d8b6",
-        "a2a4",
-        "c5c4",
-        "f3d4",
-        "e6d5",
-        "d4f3",
-        "h8g8",
-        "b5c3",
-        "d5c6",
-        "e2e4",
-        "f6e4",
-        "c3e4",
-        "c6a4",
-        "e4c3",
-        "a4c6",
-        "f3e5"
+        "d8b6"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -737,63 +1276,64 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:10"
+        "trained.games:2095"
       ],
       "loss_support": 1,
       "moves": [
         "g1f3",
         "g8f6",
         "b1c3",
-        "c7c5",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "c5d4",
-        "f3d4",
-        "e7e5",
-        "d4f3",
-        "f8e7",
-        "c1e3",
-        "e8g8",
-        "c3d5",
-        "d8a5",
-        "d5c3",
-        "e7c5",
-        "a1c1",
-        "f8e8",
-        "e3d2",
+        "b8a6",
+        "a1b1",
         "a8b8",
-        "d2e3",
+        "h1g1",
+        "c7c5",
+        "d2d4",
+        "h8g8",
+        "c1d2",
         "d7d5",
-        "d1d2",
+        "d2e3",
         "c8e6",
-        "c1d1",
-        "b8d8",
-        "c3d5",
-        "e6d5",
-        "a2a3"
+        "d4c5",
+        "a6c7"
       ],
       "positive_games": [
         {
           "result": "black",
-          "source": "trained.games:11"
+          "source": "trained.games:2088"
         },
         {
           "result": "black",
-          "source": "trained.games:12"
+          "source": "trained.games:2089"
         },
         {
           "result": "black",
-          "source": "trained.games:8"
+          "source": "trained.games:2090"
         },
         {
           "result": "black",
-          "source": "trained.games:9"
+          "source": "trained.games:2091"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2092"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2093"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2094"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2096"
         }
       ],
-      "positive_validation": 4,
+      "positive_validation": 8,
       "side": "black",
       "status": "candidate",
       "validated_results": [
@@ -801,9 +1341,548 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:15"
+        "trained.games:3126",
+        "trained.games:3127",
+        "trained.games:3128",
+        "trained.games:3129",
+        "trained.games:3130",
+        "trained.games:3131",
+        "trained.games:3132",
+        "trained.games:3133",
+        "trained.games:3134"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "h8g8",
+        "g2g3",
+        "d7d5",
+        "d2d4",
+        "c8f5",
+        "c1f4",
+        "f5g6",
+        "f1g2",
+        "d8b8",
+        "e1g1",
+        "b8c8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2602",
+        "trained.games:2603",
+        "trained.games:2604",
+        "trained.games:2605",
+        "trained.games:2606",
+        "trained.games:2607",
+        "trained.games:2608"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "h1g1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1f4",
+        "c8e6",
+        "f4e5",
+        "h8g8",
+        "g2g3",
+        "h7h6",
+        "f1g2",
+        "d8d7"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3445"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "h1g1",
+        "d7d5",
+        "a1b1",
+        "c8f5",
+        "a2a3",
+        "f5e6",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "d8c8",
+        "h2h4",
+        "c8d8"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3439"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3441"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3443"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3444"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3447"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1172"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "c3b5",
+        "d7d5",
+        "f3d4",
+        "c8g4",
+        "c1f4",
+        "h8g8",
+        "f4e3",
+        "e7e5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1167"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "a8b8",
+        "c1e3",
+        "e7e5",
+        "d4f3",
+        "d7d5",
+        "e3g5",
+        "c8e6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1169"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "a8b8",
+        "c1e3",
+        "e7e5",
+        "d4f5",
+        "d7d5",
+        "f5g3",
+        "c8e6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3622"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "h8g8",
+        "c1e3",
+        "e7e5",
+        "d4f3",
+        "d7d5",
+        "c3d5",
+        "d8d5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3615"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3616"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3617"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3618"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3619"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3620"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3621"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3623"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2276"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c6d4",
+        "f3d4",
+        "c5d4",
+        "d1d4",
+        "h8g8",
+        "c1e3",
+        "d7d5",
+        "c3d5",
+        "f6d5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2274"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2277"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2278"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2279"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2280"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2281"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2282"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3173"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c6d4",
+        "f3d4",
+        "c5d4",
+        "d1d4",
+        "h8g8",
+        "c1f4",
+        "e7e6",
+        "f4e5",
+        "d7d5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3171"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3172"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3174"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3175"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3176"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3177"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3178"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3179"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3546",
+        "trained.games:3547",
+        "trained.games:3548",
+        "trained.games:3550"
+      ],
+      "loss_support": 4,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "c5c4",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "d7d5",
+        "a2a3",
+        "c8f5",
+        "g2g3",
+        "f5g4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3701"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "d7d5",
+        "e2e3",
+        "c8e6",
+        "f1d3",
+        "d5d4",
+        "e3d4",
+        "c5d4",
+        "c3e4",
+        "e6a2"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3698"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3699"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3700"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3702"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3703"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3704"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3705"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3706"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2352"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "c3b5",
+        "d7d5",
+        "b5d4",
+        "c8g4",
+        "c1f4",
+        "h8g8",
+        "f4g5",
+        "a7a6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3289"
       ],
       "loss_support": 1,
       "moves": [
@@ -816,28 +1895,13 @@
         "d2d4",
         "c5d4",
         "f3d4",
-        "e7e5",
-        "d4f3",
-        "f8e7",
-        "c1e3",
-        "e8g8",
-        "c3d5",
-        "d8a5",
-        "d5c3",
-        "e7c5",
-        "a1c1",
-        "f8e8",
-        "e3d2",
         "a8b8",
-        "d2e3",
+        "c1e3",
+        "h8g8",
+        "d4f3",
         "d7d5",
-        "d1d2",
-        "c8e6",
-        "c1d1",
-        "b8d8",
-        "d2d3",
-        "d5d4",
-        "f3d4"
+        "e3d2",
+        "c8e6"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -846,7 +1910,104 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:3293"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "a8b8",
+        "d4f3",
+        "h8g8",
+        "c1e3",
+        "d7d5",
+        "c3d5",
+        "f6d5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2346"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "d7d5",
+        "c1e3",
+        "c8d7",
+        "d4f3",
+        "d7e6",
+        "e3d2",
+        "d5d4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:275",
+        "trained.games:276",
+        "trained.games:277",
+        "trained.games:278",
+        "trained.games:280",
+        "trained.games:281",
+        "trained.games:282",
+        "trained.games:283"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "b8d7",
+        "h1g1",
+        "c7c5",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7b6",
+        "e3c1",
+        "c8e6",
+        "c1e3",
+        "h8g8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:3053"
       ],
@@ -867,22 +2028,7 @@
         "a2a4",
         "d7b6",
         "d1d3",
-        "e6d7",
-        "b1d1",
-        "b6a4",
-        "b2b3",
-        "a4b6",
-        "d1c1",
-        "d7e6",
-        "c1d1",
-        "d8d7",
-        "e3g5",
-        "a8d8",
-        "g5e3",
-        "e6f5",
-        "d3d2",
-        "f5e6",
-        "e3f4"
+        "e6d7"
       ],
       "positive_games": [
         {
@@ -919,7 +2065,44 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:144",
+        "trained.games:145",
+        "trained.games:146",
+        "trained.games:147",
+        "trained.games:148",
+        "trained.games:149",
+        "trained.games:150",
+        "trained.games:151"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "b8d7",
+        "c1f4",
+        "d7b6",
+        "f4e5",
+        "c8e6",
+        "h1g1",
+        "f6e4",
+        "d1b1",
+        "b6c4",
+        "c3e4",
+        "d5e4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:915"
       ],
@@ -940,22 +2123,7 @@
         "a1c1",
         "h7h5",
         "g2g3",
-        "a8a6",
-        "f1g2",
-        "a6d6",
-        "e3f4",
-        "d6c6",
-        "c3b5",
-        "c6c4",
-        "b5c7",
-        "c4c7",
-        "f4c7",
-        "d8c7",
-        "c1b1",
-        "c7c4",
-        "b2b3",
-        "c4b4",
-        "d1d2"
+        "a8a6"
       ],
       "positive_games": [
         {
@@ -991,7 +2159,291 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:477"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "a7a6",
+        "g2g3",
+        "a8c8",
+        "e3f4",
+        "c7c5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:478"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "a7a6",
+        "g2g3",
+        "a8c8",
+        "e3g5",
+        "c7c5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:446",
+        "trained.games:447",
+        "trained.games:448",
+        "trained.games:449",
+        "trained.games:450",
+        "trained.games:451",
+        "trained.games:452",
+        "trained.games:453"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "b7b6",
+        "a1a3",
+        "c7c5",
+        "d4c5",
+        "b6c5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1479",
+        "trained.games:1480",
+        "trained.games:1481",
+        "trained.games:1482",
+        "trained.games:1483",
+        "trained.games:1484",
+        "trained.games:1485",
+        "trained.games:1486",
+        "trained.games:1487"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "c7c6",
+        "a1a3",
+        "h7h5",
+        "e3g5",
+        "d8c8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:877",
+        "trained.games:878",
+        "trained.games:879",
+        "trained.games:880",
+        "trained.games:881"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "a2a4",
+        "h7h5",
+        "a1a3",
+        "d7b6",
+        "g2g3",
+        "e6c8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3749"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "d1c1",
+        "d8c8",
+        "e3f4",
+        "c8b8",
+        "f4g3",
+        "b8c8"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:3742"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3743"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3744"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3745"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3746"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3747"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:3748"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1497"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "a7a6",
+        "e3f4",
+        "b7b6",
+        "f4d2",
+        "c7c5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1489"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1491"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1494"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1495"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1496"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:2016"
       ],
@@ -1012,22 +2464,7 @@
         "f1g2",
         "g4e6",
         "e3f4",
-        "g7g6",
-        "f4e3",
-        "f8g7",
-        "e3f4",
-        "e6f5",
-        "f4e3",
-        "a7a5",
-        "e3f4",
-        "d7b6",
-        "f4e5",
-        "b6c4",
-        "e5f6",
-        "e7f6",
-        "d1b1",
-        "c4b6",
-        "b1d1"
+        "g7g6"
       ],
       "positive_games": [
         {
@@ -1067,43 +2504,102 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1193"
+        "trained.games:1699"
       ],
       "loss_support": 1,
       "moves": [
         "g1f3",
         "g8f6",
         "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "h2h4",
+        "d7b6",
+        "a2a4",
+        "a8c8",
+        "g2g3",
+        "e6g4"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:1692"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1693"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1694"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1695"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1696"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1697"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1698"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:1700"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3500",
+        "trained.games:3501",
+        "trained.games:3502",
+        "trained.games:3503",
+        "trained.games:3504",
+        "trained.games:3505",
+        "trained.games:3506",
+        "trained.games:3507",
+        "trained.games:3508"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
         "h8g8",
         "a1b1",
-        "c7c5",
-        "d2d4",
-        "b7b6",
-        "c1e3",
-        "c8b7",
-        "d4c5",
-        "b8c6",
-        "c5b6",
-        "a7b6",
-        "h1g1",
+        "b8a6",
+        "b2b3",
         "d7d5",
-        "e3d2",
-        "a8a5",
-        "d2e3",
-        "d5d4",
-        "f3d4",
-        "a5e5",
-        "d4f3",
-        "e5h5",
-        "a2a4",
-        "c6a5",
-        "e3d4",
-        "d8d6",
-        "d4e5",
-        "h5e5",
-        "f3e5"
+        "c1b2",
+        "c8f5",
+        "h1g1",
+        "f5d7",
+        "d2d4",
+        "d7c6",
+        "d1d3",
+        "d8c8"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -1112,7 +2608,242 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:2394"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "g2g3",
+        "d7d5",
+        "f1g2",
+        "c8f5",
+        "e1g1",
+        "f5g6",
+        "d2d4",
+        "e7e6",
+        "c1e3",
+        "f8d6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2391"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "g2g3",
+        "d7d5",
+        "f1g2",
+        "c8f5",
+        "e1g1",
+        "f5g6",
+        "d2d4",
+        "e7e6",
+        "c1f4",
+        "f8d6"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2387"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2388"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2389"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2392"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2393"
+        }
+      ],
+      "positive_validation": 5,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2395"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "g2g3",
+        "d7d5",
+        "f1g2",
+        "c8f5",
+        "e1g1",
+        "f5g6",
+        "d2d4",
+        "e7e6",
+        "f3e5",
+        "g6f5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2083"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "d2d4",
+        "a8b8",
+        "c1e3",
+        "d7d5",
+        "e3d2",
+        "c8e6",
+        "d2e3",
+        "c5c4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2087"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "h2h4",
+        "a6c7",
+        "d2d4",
+        "b7b6",
+        "c1e3",
+        "d7d5",
+        "d4c5",
+        "c8e6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2487"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h2h4",
+        "a8b8",
+        "h1h2",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "d8d7",
+        "e3d2",
+        "e6f5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2480"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2481"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2482"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2484"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2485"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2486"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2488"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:2531"
       ],
@@ -1133,22 +2864,7 @@
         "c3d5",
         "f6d5",
         "e3d4",
-        "d5f6",
-        "a2a3",
-        "e6d5",
-        "f3e5",
-        "d5e4",
-        "e5f3",
-        "a6c7",
-        "h1g1",
-        "c7d5",
-        "d4e5",
-        "a7a5",
-        "e5d4",
-        "d5c7",
-        "d4e5",
-        "c7d5",
-        "b2b4"
+        "d5f6"
       ],
       "positive_games": [
         {
@@ -1192,7 +2908,7 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:2769"
       ],
@@ -1213,22 +2929,7 @@
         "d4c5",
         "c8e6",
         "c3d5",
-        "d8d5",
-        "d1d5",
-        "e6d5",
-        "a2a4",
-        "d5e4",
-        "e5d3",
-        "b8d8",
-        "b1d1",
-        "e4d3",
-        "d1d3",
-        "e7e5",
-        "c2c4",
-        "f8c5",
-        "e3d2",
-        "d8d4",
-        "b2b3"
+        "d8d5"
       ],
       "positive_games": [
         {
@@ -1242,9 +2943,21 @@
         {
           "result": "black",
           "source": "trained.games:2768"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2771"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2772"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2773"
         }
       ],
-      "positive_validation": 3,
+      "positive_validation": 6,
       "side": "black",
       "status": "candidate",
       "validated_results": [
@@ -1252,7 +2965,73 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:723"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "c7c6",
+        "e3d2",
+        "e6g4",
+        "d2e3",
+        "a8c8"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:721"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:722"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:724"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:725"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:726"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:727"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:728"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:729"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:1433",
         "trained.games:1434",
@@ -1280,22 +3059,7 @@
         "e3d2",
         "f8g7",
         "d2e3",
-        "e6f5",
-        "h2h4",
-        "h7h5",
-        "a2a3",
-        "b7b6",
-        "e3g5",
-        "c7c5",
-        "g5e3",
-        "c5c4",
-        "g2g3",
-        "f5g4",
-        "f1g2",
-        "g4f5",
-        "e3f4",
-        "f5g4",
-        "b1c1"
+        "e6f5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -1304,11 +3068,119 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
+        "trained.games:2447"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "g7g6",
+        "h2h4",
+        "f8g7",
+        "e3g5",
+        "e6f5"
+      ],
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2445"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2446"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2448"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2449"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2451"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2452"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2453"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1773",
+        "trained.games:1774",
+        "trained.games:1775",
+        "trained.games:1776",
+        "trained.games:1777",
+        "trained.games:1778",
+        "trained.games:1779",
+        "trained.games:1780",
+        "trained.games:1781"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h7h5",
+        "g2g3",
+        "c7c6",
+        "f1g2",
+        "b7b6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3404",
+        "trained.games:3405",
+        "trained.games:3406",
+        "trained.games:3407",
+        "trained.games:3408",
+        "trained.games:3409",
+        "trained.games:3410",
+        "trained.games:3411",
         "trained.games:3412"
       ],
-      "loss_support": 1,
+      "loss_support": 9,
       "moves": [
         "g1f3",
         "g8f6",
@@ -1325,22 +3197,7 @@
         "d1d3",
         "d8d6",
         "b1d1",
-        "b8d8",
-        "g2g3",
-        "e6c8",
-        "f1g2",
-        "c8e6",
-        "d1d2",
-        "e6c8",
-        "d3b5",
-        "d6b4",
-        "e3f4",
-        "b4a5",
-        "f4e5",
-        "a5b6",
-        "e5f4",
-        "c8e6",
-        "f4e5"
+        "b8d8"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -1349,277 +3206,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3407"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "d1d3",
-        "d8d6",
-        "b1d1",
-        "b8d8",
-        "g2g3",
-        "e6c8",
-        "f1g2",
-        "c8e6",
-        "d1d2",
-        "e6c8",
-        "d3b5",
-        "e7e5",
-        "d4e5",
-        "d6e6",
-        "e5f6",
-        "e6f6",
-        "d2d5",
-        "f8d6",
-        "e3a7"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3408"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "d1d3",
-        "d8d6",
-        "b1d1",
-        "b8d8",
-        "g2g3",
-        "e6c8",
-        "f1g2",
-        "c8e6",
-        "d1d2",
-        "e6c8",
-        "d3b5",
-        "e7e5",
-        "d4e5",
-        "d6e6",
-        "e5f6",
-        "f8d6",
-        "c3d5",
-        "g7f6",
-        "e3a7"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3404"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "d1d3",
-        "d8d6",
-        "b1d1",
-        "b8d8",
-        "g2g3",
-        "e6c8",
-        "f1g2",
-        "c8e6",
-        "d1d2",
-        "e6c8",
-        "d3b5",
-        "e7e5",
-        "d4e5",
-        "d6e6",
-        "e5f6",
-        "g7f6",
-        "c3d5",
-        "d8d5",
-        "d2d5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3406"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "d1d3",
-        "d8d6",
-        "b1d1",
-        "b8d8",
-        "g2g3",
-        "e6c8",
-        "f1g2",
-        "c8e6",
-        "d1d2",
-        "e6c8",
-        "d3b5",
-        "e7e5",
-        "d4e5",
-        "d6e6",
-        "e5f6",
-        "g7f6",
-        "c3d5",
-        "e6d6",
-        "e3a7"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3405"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "d1d3",
-        "d8d6",
-        "b1d1",
-        "b8d8",
-        "g2g3",
-        "e6c8",
-        "f1g2",
-        "c8e6",
-        "d1d2",
-        "e6c8",
-        "d3b5",
-        "e7e5",
-        "d4e5",
-        "d6e6",
-        "e5f6",
-        "g7f6",
-        "c3d5",
-        "f8d6",
-        "e3a7"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3409"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "d1d3",
-        "d8d6",
-        "b1d1",
-        "b8d8",
-        "g2g3",
-        "e6c8",
-        "f1g2",
-        "c8e6",
-        "d1d2",
-        "e6c8",
-        "d3b5",
-        "e7e5",
-        "d4e5",
-        "d6e7",
-        "e5f6",
-        "e7f6",
-        "c3d5",
-        "f6d6",
-        "e3a7"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:671"
       ],
@@ -1640,22 +3227,7 @@
         "e3d2",
         "e6d7",
         "d2e3",
-        "a7a5",
-        "e3d2",
-        "d7e6",
-        "d2e3",
-        "b8c8",
-        "e3c1",
-        "g7g6",
-        "c1e3",
-        "f8g7",
-        "b1c1",
-        "e6f5",
-        "g2g3",
-        "c6b4",
-        "f1g2",
-        "b4c2",
-        "c1c2"
+        "a7a5"
       ],
       "positive_games": [
         {
@@ -1699,11 +3271,18 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3258"
+        "trained.games:317",
+        "trained.games:318",
+        "trained.games:319",
+        "trained.games:320",
+        "trained.games:321",
+        "trained.games:322",
+        "trained.games:323",
+        "trained.games:324"
       ],
-      "loss_support": 1,
+      "loss_support": 8,
       "moves": [
         "g1f3",
         "g8f6",
@@ -1715,27 +3294,12 @@
         "d7d5",
         "c1e3",
         "c8f5",
-        "g2g3",
+        "a2a3",
         "f5e6",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "g2f1",
-        "e6g4",
-        "f1g2",
-        "g4h5",
-        "f4g5",
-        "h5g6",
-        "g5f4",
-        "a8b8",
-        "f4d2",
+        "a1c1",
         "a7a5",
-        "d2e3",
-        "g6h5",
-        "e3f4",
-        "h5g6",
-        "a2a4"
+        "e3g5",
+        "a8c8"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -1744,97 +3308,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3257"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8f5",
-        "g2g3",
-        "f5e6",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "g2f1",
-        "e6g4",
-        "f1g2",
-        "g4h5",
-        "f4g5",
-        "h5g6",
-        "g5f4",
-        "a8b8",
-        "f4d2",
-        "a7a5",
-        "d2f4",
-        "h7h5",
-        "f4d2",
-        "d8d7",
-        "d2f4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3256"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8f5",
-        "g2g3",
-        "f5e6",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "g2f1",
-        "e6g4",
-        "f1g2",
-        "g4h5",
-        "f4g5",
-        "h5g6",
-        "g5f4",
-        "a8b8",
-        "f4d2",
-        "a7a5",
-        "d2f4",
-        "h7h5",
-        "f4g5",
-        "d8d7",
-        "g5f4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:1604",
         "trained.games:1605",
@@ -1861,22 +3335,7 @@
         "a1b1",
         "f8g7",
         "a2a3",
-        "e6f5",
-        "a3a4",
-        "f5e6",
-        "h2h4",
-        "e6f5",
-        "d1c1",
-        "h7h5",
-        "c1d1",
-        "a7a5",
-        "d1d2",
-        "f5g4",
-        "b1d1",
-        "g4f5",
-        "g3f4",
-        "f5g4",
-        "c3b5"
+        "e6f5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -1885,9 +3344,9 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3141"
+        "trained.games:2590"
       ],
       "loss_support": 1,
       "moves": [
@@ -1902,161 +3361,73 @@
         "c1f4",
         "c8f5",
         "f4g3",
-        "f5e6",
-        "a2a3",
-        "h7h5",
-        "a1a2",
-        "e6d7",
-        "h2h4",
-        "d7e6",
-        "a3a4",
-        "e6d7",
-        "a2a3",
-        "d7e6",
-        "c3b5",
-        "e6g4",
-        "b5c7",
-        "e8d7",
-        "c7a8",
-        "d8a8",
-        "a3d3",
-        "a8e8",
-        "d3b3"
+        "f5g4",
+        "a1b1",
+        "g4e6",
+        "d1d2",
+        "a7a6"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "black",
+          "source": "trained.games:2586"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2587"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2588"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2589"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2591"
+        },
+        {
+          "result": "black",
+          "source": "trained.games:2592"
+        }
+      ],
+      "positive_validation": 6,
       "side": "black",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3140"
+        "trained.games:3871",
+        "trained.games:3873",
+        "trained.games:3874",
+        "trained.games:3876",
+        "trained.games:3877",
+        "trained.games:3878"
       ],
-      "loss_support": 1,
+      "loss_support": 6,
       "moves": [
-        "g1f3",
-        "g8f6",
         "b1c3",
+        "g8f6",
+        "g1f3",
+        "b8a6",
+        "a1b1",
         "h8g8",
+        "b2b3",
+        "a8b8",
         "h1g1",
-        "b8c6",
-        "d2d4",
         "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5e6",
-        "a2a3",
-        "h7h5",
-        "a1a2",
+        "c1b2",
+        "c8e6",
+        "d2d4",
         "e6d7",
         "h2h4",
-        "d7e6",
-        "a3a4",
-        "e6d7",
-        "d1d2",
-        "d7e6",
-        "g3f4",
-        "d8c8",
-        "f4g5",
-        "c8d8",
-        "g5e3",
-        "a7a6",
-        "e3f4",
-        "a8c8",
-        "f4g3"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3138"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5e6",
-        "a2a3",
-        "h7h5",
-        "a1a2",
-        "e6d7",
-        "h2h4",
-        "d7e6",
-        "a3a4",
-        "e6d7",
-        "d1d3",
-        "d7e6",
-        "d3e3",
-        "d8c8",
-        "e3f4",
-        "c8d8",
-        "f4c7",
-        "d8b8",
-        "c7b8",
-        "c6b8",
-        "g3e5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "black",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3956"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "b8a6",
-        "h1g1",
-        "d7d5",
-        "a1b1",
-        "c8f5",
-        "h2h4",
-        "f5g4",
-        "d2d4",
-        "g4e6",
-        "c1e3",
-        "h8g8",
-        "d1d2",
-        "h7h5",
-        "b1d1",
-        "a8c8",
-        "e3f4",
-        "c7c5",
-        "f4e5",
-        "a6b4",
-        "e5f4",
-        "c8c6",
-        "f4e5",
-        "d8c8",
-        "a2a4",
-        "c8d7",
-        "e5f4",
-        "e6f5",
-        "f4e5"
+        "d7e6"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -2065,191 +3436,16 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3954"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "b8a6",
-        "h1g1",
-        "d7d5",
-        "a1b1",
-        "c8f5",
-        "h2h4",
-        "f5g4",
-        "d2d4",
-        "g4e6",
-        "c1e3",
-        "h8g8",
-        "d1d2",
-        "h7h5",
-        "b1d1",
-        "a8c8",
-        "e3f4",
-        "c7c5",
-        "f4e5",
-        "a6b4",
-        "e5f4",
-        "c8c6",
-        "f4e5",
-        "d8c8",
-        "e5f4",
-        "c8d7",
-        "f4e3",
-        "e6f5",
-        "d4c5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3952"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "b8a6",
-        "h1g1",
-        "d7d5",
-        "a1b1",
-        "c8f5",
-        "h2h4",
-        "f5g4",
-        "d2d4",
-        "g4e6",
-        "c1e3",
-        "h8g8",
-        "d1d2",
-        "h7h5",
-        "b1d1",
-        "a8c8",
-        "e3f4",
-        "c7c5",
-        "f4e5",
-        "a6b4",
-        "e5f4",
-        "c8c6",
-        "f4e5",
-        "d8c8",
-        "e5f4",
-        "c8d7",
-        "f4e5",
-        "e6f5",
-        "a2a4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3951"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "b8a6",
-        "h1g1",
-        "d7d5",
-        "a1b1",
-        "c8f5",
-        "h2h4",
-        "f5g4",
-        "d2d4",
-        "g4e6",
-        "c1e3",
-        "h8g8",
-        "d1d2",
-        "h7h5",
-        "b1d1",
-        "a8c8",
-        "e3f4",
-        "c7c5",
-        "f4e5",
-        "a6b4",
-        "e5f4",
-        "c8c6",
-        "f4e5",
-        "d8c8",
-        "e5f4",
-        "c8d7",
-        "f4e5",
-        "e6f5",
-        "e5f4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3953"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "b8a6",
-        "h1g1",
-        "d7d5",
-        "a1b1",
-        "c8f5",
-        "h2h4",
-        "f5g4",
-        "d2d4",
-        "g4e6",
-        "c1e3",
-        "h8g8",
-        "d1d2",
-        "h7h5",
-        "b1d1",
-        "a8c8",
-        "e3f4",
-        "c7c5",
-        "f4e5",
-        "a6b4",
-        "e5f4",
-        "c8c6",
-        "f4e5",
-        "d8c8",
-        "e5f4",
-        "c8d7",
-        "f4e5",
-        "e6f5",
-        "e5g3"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
+        "trained.games:3951",
+        "trained.games:3952",
+        "trained.games:3953",
+        "trained.games:3954",
+        "trained.games:3956",
         "trained.games:3957"
       ],
-      "loss_support": 1,
+      "loss_support": 6,
       "moves": [
         "b1c3",
         "g8f6",
@@ -2266,22 +3462,7 @@
         "c1e3",
         "h8g8",
         "d1d2",
-        "h7h5",
-        "b1d1",
-        "a8c8",
-        "e3f4",
-        "c7c5",
-        "f4e5",
-        "a6b4",
-        "e5f4",
-        "c8c6",
-        "f4e5",
-        "d8c8",
-        "e5g3",
-        "c8d7",
-        "g3e5",
-        "e6f5",
-        "e5f4"
+        "h7h5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -2290,7 +3471,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:2820"
       ],
@@ -2311,22 +3492,7 @@
         "f3e5",
         "h8g8",
         "e5f3",
-        "a6c7",
-        "f3e5",
-        "d8d6",
-        "e5f3",
-        "a8d8",
-        "h1g1",
-        "d6c6",
-        "a2a4",
-        "e6d7",
-        "d1c1",
-        "d7e6",
-        "c1b1",
-        "d8d7",
-        "e3c1",
-        "h7h5",
-        "c1e3"
+        "a6c7"
       ],
       "positive_games": [
         {
@@ -2363,7 +3529,45 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:3413",
+        "trained.games:3414",
+        "trained.games:3415",
+        "trained.games:3416",
+        "trained.games:3417",
+        "trained.games:3418",
+        "trained.games:3419",
+        "trained.games:3420",
+        "trained.games:3421"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "c7c5",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "d8c8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:3777",
         "trained.games:3778",
@@ -2392,22 +3596,7 @@
         "a2a3",
         "h8g8",
         "b1c1",
-        "g7g6",
-        "e3g5",
-        "f8g7",
-        "g5e3",
-        "h7h5",
-        "a3a4",
-        "b7b6",
-        "g2g3",
-        "c8b7",
-        "f1g2",
-        "a7a5",
-        "e3f4",
-        "e7e5",
-        "d4e5",
-        "f6e4",
-        "c3d5"
+        "g7g6"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -2416,7 +3605,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:2305"
       ],
@@ -2437,22 +3626,7 @@
         "h2h4",
         "d8d7",
         "e3d2",
-        "c8d8",
-        "d2e3",
-        "e6f5",
-        "d1d2",
-        "f5g4",
-        "b1d1",
-        "g4f5",
-        "e3f4",
-        "h7h5",
-        "a2a4",
-        "f5g4",
-        "d2e3",
-        "g4f5",
-        "e3c1",
-        "f5g4",
-        "c1d2"
+        "c8d8"
       ],
       "positive_games": [
         {
@@ -2470,9 +3644,17 @@
         {
           "result": "white",
           "source": "trained.games:2304"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2306"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2307"
         }
       ],
-      "positive_validation": 4,
+      "positive_validation": 6,
       "side": "white",
       "status": "candidate",
       "validated_results": [
@@ -2480,43 +3662,34 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:2657"
+        "trained.games:2142",
+        "trained.games:2143",
+        "trained.games:2144",
+        "trained.games:2145",
+        "trained.games:2146",
+        "trained.games:2147",
+        "trained.games:2148"
       ],
-      "loss_support": 1,
+      "loss_support": 7,
       "moves": [
         "b1c3",
         "g8f6",
         "g1f3",
         "d7d5",
         "a1b1",
+        "b8c6",
+        "h1g1",
         "c8e6",
         "d2d4",
-        "b8d7",
+        "a7a5",
         "c1e3",
         "h8g8",
-        "h1g1",
-        "a7a6",
         "h2h4",
-        "b7b6",
-        "d1d2",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "c3d5",
-        "f6d5",
-        "e3d4",
-        "f7f5",
-        "b1d1",
-        "d5c7",
-        "b2b3",
-        "e6d5",
-        "d4e5",
-        "c5e4",
-        "d2e3",
-        "b6b5",
-        "e3d4"
+        "e6d7",
+        "d1d3",
+        "d7e6"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -2525,97 +3698,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
-      "loss_games": [
-        "trained.games:2654"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "d7d5",
-        "a1b1",
-        "c8e6",
-        "d2d4",
-        "b8d7",
-        "c1e3",
-        "h8g8",
-        "h1g1",
-        "a7a6",
-        "h2h4",
-        "b7b6",
-        "d1d2",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "c3d5",
-        "f6d5",
-        "e3d4",
-        "f7f5",
-        "b1d1",
-        "d5c7",
-        "b2b3",
-        "e6d5",
-        "d4e5",
-        "c5e4",
-        "d2f4",
-        "e4d6",
-        "d1d4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:2655"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "d7d5",
-        "a1b1",
-        "c8e6",
-        "d2d4",
-        "b8d7",
-        "c1e3",
-        "h8g8",
-        "h1g1",
-        "a7a6",
-        "h2h4",
-        "b7b6",
-        "d1d2",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "c3d5",
-        "f6d5",
-        "e3d4",
-        "f7f5",
-        "b1d1",
-        "d5c7",
-        "b2b3",
-        "e6d5",
-        "d4e5",
-        "c5e4",
-        "d2f4",
-        "e4d6",
-        "f4d4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:3942"
       ],
@@ -2636,22 +3719,7 @@
         "h2h4",
         "b7b6",
         "e3d2",
-        "c7c5",
-        "d2e3",
-        "c5c4",
-        "b1c1",
-        "g7g6",
-        "e3g5",
-        "f8g7",
-        "g5e3",
-        "e6f5",
-        "a2a4",
-        "h7h5",
-        "e3g5",
-        "a6a5",
-        "g5e3",
-        "f5e6",
-        "c3b5"
+        "c7c5"
       ],
       "positive_games": [
         {
@@ -2695,7 +3763,7 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:958"
       ],
@@ -2716,22 +3784,7 @@
         "e3c1",
         "f8g7",
         "c1e3",
-        "e6f5",
-        "e3g5",
-        "a7a5",
-        "g5e3",
-        "f5e6",
-        "b1c1",
-        "e6f5",
-        "h2h4",
-        "d7b6",
-        "e3d2",
-        "b6c4",
-        "c1b1",
-        "c4d2",
-        "d1d2",
-        "f5d7",
-        "b1d1"
+        "e6f5"
       ],
       "positive_games": [
         {
@@ -2776,11 +3829,115 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:2070"
+        "trained.games:3267"
       ],
       "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "h7h5",
+        "d1d3",
+        "a7a6",
+        "b1d1",
+        "a6a5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3260"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3261"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3262"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3263"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3264"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3265"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3266"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3268"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1414",
+        "trained.games:1415",
+        "trained.games:1416",
+        "trained.games:1417",
+        "trained.games:1418",
+        "trained.games:1419",
+        "trained.games:1421",
+        "trained.games:1422"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "h7h5",
+        "h2h4",
+        "e6g4",
+        "e3g5",
+        "g4e6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2070",
+        "trained.games:2071"
+      ],
+      "loss_support": 2,
       "moves": [
         "b1c3",
         "g8f6",
@@ -2797,22 +3954,7 @@
         "a1a3",
         "c7c5",
         "d4c5",
-        "d7c5",
-        "c3d5",
-        "e6d5",
-        "e3d4",
-        "d5e4",
-        "d4e5",
-        "e4d5",
-        "e5d4",
-        "a7a5",
-        "d4e5",
-        "d5e4",
-        "e5d4",
-        "e4d5",
-        "d4e5",
-        "c5e4",
-        "e5d4"
+        "d7c5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -2821,7 +3963,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:2074"
       ],
@@ -2842,22 +3984,7 @@
         "a1a3",
         "c7c5",
         "e3d2",
-        "c5c4",
-        "d2e3",
-        "a7a5",
-        "e3c1",
-        "d8c7",
-        "c1e3",
-        "e6g4",
-        "e3d2",
-        "g4e6",
-        "e2e3",
-        "h7h5",
-        "f1e2",
-        "c7c6",
-        "h2h4",
-        "c8d8",
-        "a3a2"
+        "c5c4"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -2866,7 +3993,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:2385"
       ],
@@ -2887,22 +4014,7 @@
         "c1d1",
         "c7c6",
         "e3d2",
-        "a8a6",
-        "d2e3",
-        "d7b6",
-        "a2a4",
-        "b6c4",
-        "e3c1",
-        "d8d7",
-        "a1a2",
-        "e6f5",
-        "c1g5",
-        "d7e6",
-        "g2g3",
-        "f5g6",
-        "g5f4",
-        "g6f5",
-        "f1g2"
+        "a8a6"
       ],
       "positive_games": [
         {
@@ -2935,7 +4047,7 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:3006"
       ],
@@ -2956,22 +4068,7 @@
         "h2h4",
         "c7c5",
         "d2e3",
-        "c5c4",
-        "a1b1",
-        "c8c7",
-        "d1d2",
-        "c7c6",
-        "b1d1",
-        "c6d6",
-        "e3f4",
-        "d6c6",
-        "d2e3",
-        "g7g6",
-        "b2b4",
-        "f8g7",
-        "d1d2",
-        "e6f5",
-        "g2g3"
+        "c5c4"
       ],
       "positive_games": [
         {
@@ -3016,9 +4113,9 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3732"
+        "trained.games:1063"
       ],
       "loss_support": 1,
       "moves": [
@@ -3032,252 +4129,69 @@
         "b8d7",
         "h1g1",
         "h8g8",
-        "e3d2",
-        "b7b6",
-        "d2e3",
-        "a7a6",
-        "d1c1",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "e3f4",
-        "c5e4",
-        "f4e5",
-        "e4c5",
-        "c1b1",
-        "c5e4",
-        "a2a4",
-        "e4c5",
-        "e5d4",
-        "c5e4",
-        "d4e5",
-        "e4d6",
-        "e5d4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3729"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "c8e6",
-        "c1e3",
-        "b8d7",
-        "h1g1",
-        "h8g8",
-        "e3d2",
-        "b7b6",
-        "d2e3",
-        "a7a6",
-        "d1c1",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "e3f4",
-        "c5e4",
-        "f4e5",
-        "e4c5",
-        "c1b1",
-        "c5e4",
-        "e5d4",
-        "e4d6",
-        "d4e3",
-        "d6e4",
-        "b1c1",
-        "e4d6",
-        "c1d1"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3728"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "c8e6",
-        "c1e3",
-        "b8d7",
-        "h1g1",
-        "h8g8",
-        "e3d2",
-        "b7b6",
-        "d2e3",
-        "a7a6",
-        "d1c1",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "e3f4",
-        "c5e4",
-        "f4e5",
-        "e4c5",
-        "c1b1",
-        "c5e4",
-        "e5d4",
-        "e4d6",
-        "d4e5",
-        "d6f5",
-        "a2a4",
-        "d5d4",
-        "f3d4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3725"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "c8e6",
-        "c1e3",
-        "b8d7",
-        "h1g1",
-        "h8g8",
-        "e3d2",
-        "b7b6",
-        "d2e3",
-        "a7a6",
-        "d1c1",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "e3f4",
-        "c5e4",
-        "f4e5",
-        "e4c5",
-        "c1b1",
-        "c5e4",
-        "e5d4",
-        "e4d6",
-        "d4e5",
-        "d6f5",
-        "h2h3",
-        "d5d4",
-        "e5d4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3724"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "c8e6",
-        "c1e3",
-        "b8d7",
-        "h1g1",
-        "h8g8",
-        "e3d2",
-        "b7b6",
-        "d2e3",
-        "a7a6",
-        "d1c1",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "e3f4",
-        "c5e4",
-        "f4e5",
-        "e4c5",
-        "c1b1",
-        "c5e4",
-        "e5d4",
-        "e4d6",
-        "d4e5",
-        "d6f5",
-        "h2h3",
-        "d5d4",
-        "f3d4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:1672"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "a1b1",
-        "a8b8",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8e6",
-        "a2a3",
-        "a7a5",
         "g2g3",
-        "h7h5",
+        "d7b6",
         "f1g2",
-        "e6d7",
+        "c7c6",
         "e3f4",
-        "d7e6",
-        "f4d2",
-        "d8d7",
-        "d2f4",
-        "b8d8",
-        "a3a4",
-        "e6f5",
-        "d1d2",
+        "b6d7"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1059"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1060"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1061"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1064"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1066"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1067"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3558"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "a1b1",
+        "c7c5",
+        "d2d4",
+        "b8a6",
+        "c1d2",
+        "d7d5",
+        "d2e3",
+        "c8f5",
+        "d4c5",
         "f5e6",
-        "b1d1",
-        "e6f5",
-        "h2h4"
+        "c3d5",
+        "f6d5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -3286,9 +4200,9 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1670"
+        "trained.games:3557"
       ],
       "loss_support": 1,
       "moves": [
@@ -3296,33 +4210,18 @@
         "g8f6",
         "g1f3",
         "h8g8",
-        "h1g1",
-        "b8c6",
         "a1b1",
-        "a8b8",
+        "c7c5",
         "d2d4",
+        "b8a6",
+        "c1g5",
         "d7d5",
-        "c1e3",
+        "d1d3",
         "c8e6",
-        "a2a3",
-        "a7a5",
-        "g2g3",
-        "h7h5",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "f4d2",
-        "d8d7",
-        "d2f4",
-        "b8d8",
-        "a3a4",
-        "e6f5",
-        "d1d2",
-        "f5g6",
-        "b1d1",
-        "c6b4",
-        "f4e5"
+        "e2e4",
+        "d5e4",
+        "d3b5",
+        "d8d7"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -3331,9 +4230,9 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1877"
+        "trained.games:390"
       ],
       "loss_support": 1,
       "moves": [
@@ -3341,78 +4240,91 @@
         "g8f6",
         "g1f3",
         "h8g8",
-        "h1g1",
-        "b8c6",
         "a1b1",
-        "a8b8",
-        "d2d4",
         "d7d5",
-        "c1e3",
+        "d2d4",
         "c8e6",
-        "a2a3",
-        "e6g4",
-        "b1c1",
-        "g4e6",
-        "h2h4",
-        "a7a5",
-        "g2g3",
-        "e6d7",
-        "f1g2",
-        "d7e6",
-        "e3f4",
-        "d8d7",
-        "a3a4",
-        "b8d8",
-        "d1d2",
-        "e6f5",
-        "c1d1",
-        "f5e6",
-        "d2d3"
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "d8c8",
+        "a2a4",
+        "c8b8",
+        "d1d3",
+        "d7b6"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:388"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:389"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:391"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:392"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:393"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:394"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:395"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:396"
+        }
+      ],
+      "positive_validation": 8,
       "side": "white",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1878"
+        "trained.games:1326",
+        "trained.games:1327",
+        "trained.games:1328",
+        "trained.games:1329",
+        "trained.games:1330",
+        "trained.games:1331",
+        "trained.games:1332",
+        "trained.games:1333",
+        "trained.games:1334"
       ],
-      "loss_support": 1,
+      "loss_support": 9,
       "moves": [
         "b1c3",
         "g8f6",
         "g1f3",
         "h8g8",
-        "h1g1",
-        "b8c6",
         "a1b1",
-        "a8b8",
-        "d2d4",
         "d7d5",
-        "c1e3",
+        "d2d4",
         "c8e6",
-        "a2a3",
-        "e6g4",
-        "b1c1",
-        "g4e6",
-        "h2h4",
-        "a7a5",
-        "g2g3",
-        "e6d7",
-        "f1g2",
-        "d7e6",
-        "e3f4",
-        "d8d7",
-        "a3a4",
-        "b8d8",
-        "d1d2",
-        "e6f5",
-        "c1d1",
-        "f5g4",
-        "d2d3"
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "g7g6",
+        "e3g5",
+        "f8g7",
+        "g5e3",
+        "e6f5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -3421,7 +4333,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:1077",
         "trained.games:1078",
@@ -3450,22 +4362,7 @@
         "b1c1",
         "a7a5",
         "g2g3",
-        "e6g4",
-        "f1g2",
-        "g4e6",
-        "e3f4",
-        "b8c8",
-        "f4e3",
-        "c6b4",
-        "e3f4",
-        "h7h5",
-        "f4e5",
-        "e6d7",
-        "e5f4",
-        "d7c6",
-        "f4e5",
-        "c8a8",
-        "e5f4"
+        "e6g4"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -3474,9 +4371,9 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:2260"
+        "trained.games:3373"
       ],
       "loss_support": 1,
       "moves": [
@@ -3492,34 +4389,120 @@
         "d7d5",
         "c1e3",
         "c8e6",
-        "d1d2",
-        "a7a5",
-        "e3f4",
-        "d8d7",
+        "d1d3",
+        "e6g4",
         "b1d1",
-        "e6f5",
-        "h2h4",
-        "b8d8",
-        "f4e3",
-        "c6b4",
-        "d1c1",
-        "b4c2",
-        "c1c2",
-        "f5c2",
-        "d2c2",
-        "d7c6",
-        "c2d1",
-        "c6c4",
-        "d1a4"
+        "g4e6"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3369"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3370"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3371"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3372"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3374"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3375"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3376"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3377"
+        }
+      ],
+      "positive_validation": 8,
       "side": "white",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:413"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "e6d7",
+        "a2a4",
+        "d7e6"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:406"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:407"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:408"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:409"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:410"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:411"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:412"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:414"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:1969"
       ],
@@ -3540,22 +4523,7 @@
         "h2h4",
         "h7h5",
         "e3d2",
-        "e6g4",
-        "d2e3",
-        "g4e6",
-        "a2a4",
-        "e6g4",
-        "d1d3",
-        "g4e6",
-        "b1d1",
-        "d8d6",
-        "d1c1",
-        "b8d8",
-        "c1d1",
-        "a7a5",
-        "e3d2",
-        "e6g4",
-        "d2e3"
+        "e6g4"
       ],
       "positive_games": [
         {
@@ -3599,9 +4567,9 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1214"
+        "trained.games:234"
       ],
       "loss_support": 1,
       "moves": [
@@ -3611,132 +4579,129 @@
         "h8g8",
         "h1g1",
         "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
         "a1b1",
-        "g4e6",
-        "a2a4",
-        "e6d7",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "g7g6",
         "h2h4",
-        "d7e6",
-        "b1a1",
-        "e6g4",
-        "a1a3",
-        "g4e6",
-        "e2e3",
-        "e6g4",
-        "f1d3",
-        "g4e6",
-        "g3f4",
-        "h7h5",
-        "a3b3",
+        "f8g7",
+        "e3d2",
+        "e6f5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:230"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:231"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:232"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:233"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:235"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:236"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:237"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:238"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2836"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
         "a8b8",
-        "b3b5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:2427"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
-        "a2a4",
-        "g4e6",
-        "d1c1",
-        "a8c8",
-        "c1d1",
-        "d8d7",
-        "e2e3",
-        "e6f5",
-        "f1d3",
-        "c8d8",
-        "e3e4",
-        "d5e4",
-        "c3e4",
-        "f6e4",
-        "g3h4",
-        "c6d4",
-        "c2c4",
-        "e4f6",
-        "h4g3"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:2430"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "b1c3",
-        "g8f6",
-        "g1f3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
-        "a2a4",
-        "g4e6",
-        "d1c1",
-        "a8c8",
-        "c1d1",
-        "d8d7",
-        "e2e3",
-        "e6f5",
-        "f1d3",
-        "c8d8",
-        "g3f4",
+        "c1e3",
         "a7a5",
-        "d3f1",
-        "f5g6",
-        "f1d3",
-        "g6f5",
-        "c3b5",
-        "f5e4",
-        "b5c7"
+        "d4d5",
+        "c6b4",
+        "e3d4",
+        "f6d5",
+        "d4e5",
+        "d5f6"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2835"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2837"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2838"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2839"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2840"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:2841"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2842"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2843"
+        }
+      ],
+      "positive_validation": 8,
       "side": "white",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "draw",
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:2432"
+        "trained.games:1998"
       ],
       "loss_support": 1,
       "moves": [
@@ -3747,75 +4712,86 @@
         "h1g1",
         "b8c6",
         "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
-        "a2a4",
-        "g4e6",
-        "d1c1",
-        "a8c8",
-        "c1d1",
-        "d8d7",
-        "e2e3",
-        "e6f5",
-        "f1e2",
-        "c8d8",
-        "e2d3",
-        "f5e6",
-        "g3f4",
-        "e6f5",
-        "g1f1",
-        "f5g6",
-        "f3e5",
-        "c6e5",
-        "f4e5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "games/3f16xXds.game:1"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "d2d4",
-        "d7d5",
-        "h2h3",
-        "g8f6",
-        "b1c3",
-        "e7e6",
-        "c1g5",
-        "f8b4",
-        "g1f3",
-        "b8d7",
-        "g5h4",
-        "c7c5",
-        "a2a3",
-        "b4c3",
-        "b2c3",
-        "d8a5",
-        "d1d3",
-        "c5c4",
-        "d3e3",
-        "a5b6",
-        "a3a4",
-        "b6b2",
-        "a1c1",
+        "a8b8",
+        "c1e3",
         "b7b6",
-        "h1h2",
-        "a7a5",
-        "h2h1",
-        "a8a7",
-        "h1h2",
-        "h7h6",
-        "h2h1"
+        "d4d5",
+        "c6b4",
+        "e3d4",
+        "b4d5",
+        "d4e5",
+        "c8b7"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1990"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1991"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1992"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1993"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1994"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1995"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1996"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1997"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2844",
+        "trained.games:2845",
+        "trained.games:2846",
+        "trained.games:2847",
+        "trained.games:2848",
+        "trained.games:2849",
+        "trained.games:2850"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "b1c3",
+        "g8f6",
+        "g1f3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "d2d4",
+        "d7d5",
+        "c1f4",
+        "c8f5",
+        "f4e3",
+        "e7e6",
+        "e3d2",
+        "f8d6",
+        "d2e3",
+        "c6e7"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -3824,7 +4800,185 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:6"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "b8c6",
+        "b1c3",
+        "g8f6",
+        "a1b1",
+        "h8g8",
+        "d2d4",
+        "a8b8",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "d8d6",
+        "f3e5",
+        "c6e5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:4"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:5"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:7"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3959"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "h8g8",
+        "d2d3",
+        "a8b8",
+        "c1e3",
+        "b7b6",
+        "e3d4",
+        "c8b7",
+        "d4e5",
+        "a6c5",
+        "e5d4",
+        "d7d5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3958"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3960"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3961"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3962"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3963"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3965"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3966"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2257"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "h8g8",
+        "d2d4",
+        "a8b8",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "d8d7",
+        "d1d3",
+        "b8d8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2256"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "b8a6",
+        "a1b1",
+        "h8g8",
+        "d2d4",
+        "a8b8",
+        "c1e3",
+        "d7d5",
+        "f3e5",
+        "c8e6",
+        "e5f3",
+        "d8d7",
+        "h1g1",
+        "b8d8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:221",
         "trained.games:222",
@@ -3852,22 +5006,7 @@
         "d1b1",
         "f8g7",
         "a2a4",
-        "e6f5",
-        "e5g3",
-        "f5e6",
-        "g3e5",
-        "e6g4",
-        "b1c1",
-        "c7c6",
-        "c1b1",
-        "g4h5",
-        "b1c1",
-        "d8c8",
-        "c1b1",
-        "c6c5",
-        "b1c1",
-        "a6b4",
-        "c1b1"
+        "e6f5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -3876,43 +5015,28 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3428"
+        "trained.games:1168"
       ],
       "loss_support": 1,
       "moves": [
         "g1f3",
         "g8f6",
         "b1c3",
-        "b8a6",
-        "h1g1",
         "c7c5",
+        "a1b1",
+        "b8c6",
         "d2d4",
-        "c5c4",
-        "c1f4",
-        "h8g8",
-        "f4e5",
-        "d7d5",
-        "g2g3",
-        "c8f5",
-        "f1g2",
-        "f5g6",
-        "e5f4",
-        "e7e6",
-        "f4e5",
-        "g6f5",
-        "e5f4",
-        "a6b4",
-        "f4e5",
-        "b4c2",
-        "e1d2",
-        "c2a1",
-        "d1a1",
+        "c5d4",
+        "f3d4",
+        "a8b8",
+        "c1e3",
+        "e7e5",
+        "d4b3",
         "f8e7",
-        "a1d1",
-        "f5g4",
-        "d1a4"
+        "e3c5",
+        "e8g8"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -3921,97 +5045,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3426"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "b8a6",
-        "h1g1",
-        "c7c5",
-        "d2d4",
-        "c5c4",
-        "c1f4",
-        "h8g8",
-        "f4e5",
-        "d7d5",
-        "g2g3",
-        "c8f5",
-        "f1g2",
-        "f5g6",
-        "e5f4",
-        "e7e6",
-        "f4e5",
-        "g6f5",
-        "e5f4",
-        "a6b4",
-        "f4e5",
-        "b4c2",
-        "e1d2",
-        "c2a1",
-        "d1a1",
-        "f8e7",
-        "e5f4",
-        "g8f8",
-        "f4e5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3431"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "b8a6",
-        "h1g1",
-        "c7c5",
-        "d2d4",
-        "c5c4",
-        "c1f4",
-        "h8g8",
-        "f4e5",
-        "d7d5",
-        "g2g3",
-        "c8f5",
-        "f1g2",
-        "f5g6",
-        "e5f4",
-        "e7e6",
-        "f4e5",
-        "g6f5",
-        "e5f4",
-        "a6b4",
-        "f4e5",
-        "b4c2",
-        "e1d2",
-        "c2a1",
-        "d1a4",
-        "d8d7",
-        "g1a1",
-        "f8e7",
-        "a1d1"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:1165"
       ],
@@ -4032,22 +5066,7 @@
         "d4f3",
         "d7d5",
         "c3d5",
-        "d8d5",
-        "b2b3",
-        "f8c5",
-        "h1g1",
-        "c8e6",
-        "a2a4",
-        "c5b4",
-        "e3d2",
-        "b4d2",
-        "d1d2",
-        "b8d8",
-        "b1d1",
-        "d5d2",
-        "d1d2",
-        "h8g8",
-        "h2h4"
+        "d8d5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4056,9 +5075,9 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3029"
+        "trained.games:1166"
       ],
       "loss_support": 1,
       "moves": [
@@ -4066,33 +5085,18 @@
         "g8f6",
         "b1c3",
         "c7c5",
+        "a1b1",
+        "b8c6",
         "d2d4",
-        "b8a6",
+        "c5d4",
+        "f3d4",
+        "a8b8",
         "c1e3",
-        "c5c4",
-        "f3e5",
+        "e7e5",
+        "d4f3",
         "d7d5",
-        "e5f3",
-        "c8e6",
-        "f3e5",
-        "a6c7",
-        "e5f3",
-        "f6d7",
         "h1g1",
-        "f7f5",
-        "e3d2",
-        "h8g8",
-        "d2e3",
-        "b7b6",
-        "h2h3",
-        "e6f7",
-        "g2g4",
-        "f7e6",
-        "e3d2",
-        "f5g4",
-        "h3g4",
-        "d7f6",
-        "d2e3"
+        "c8e6"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4101,9 +5105,45 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3027"
+        "trained.games:3708",
+        "trained.games:3709",
+        "trained.games:3710",
+        "trained.games:3711",
+        "trained.games:3712",
+        "trained.games:3713",
+        "trained.games:3714"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "c7c5",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "c5c4",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "a8b8",
+        "d4d5",
+        "c6a5",
+        "e3a7",
+        "b8a8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3287"
       ],
       "loss_support": 1,
       "moves": [
@@ -4111,33 +5151,18 @@
         "g8f6",
         "b1c3",
         "c7c5",
-        "d2d4",
-        "b8a6",
-        "c1e3",
-        "c5c4",
-        "f3e5",
-        "d7d5",
-        "e5f3",
-        "c8e6",
-        "f3e5",
-        "a6c7",
-        "e5f3",
-        "f6d7",
         "h1g1",
-        "f7f5",
-        "e3d2",
+        "b8c6",
+        "d2d4",
+        "c5d4",
+        "f3d4",
+        "a8b8",
+        "c1e3",
         "h8g8",
-        "d2e3",
-        "b7b6",
-        "h2h3",
-        "e6f7",
-        "g2g4",
-        "f7e6",
-        "f1g2",
-        "f5g4",
-        "f3d2",
-        "g4h3",
-        "g2d5"
+        "d4f3",
+        "d7d5",
+        "c3d5",
+        "f6d5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4146,142 +5171,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3025"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "c7c5",
-        "d2d4",
-        "b8a6",
-        "c1e3",
-        "c5c4",
-        "f3e5",
-        "d7d5",
-        "e5f3",
-        "c8e6",
-        "f3e5",
-        "a6c7",
-        "e5f3",
-        "f6d7",
-        "h1g1",
-        "f7f5",
-        "e3d2",
-        "h8g8",
-        "d2e3",
-        "b7b6",
-        "h2h3",
-        "e6f7",
-        "g2g4",
-        "f7e6",
-        "f1g2",
-        "f5g4",
-        "f3e5",
-        "g4h3",
-        "g2f1"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3024"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "c7c5",
-        "d2d4",
-        "b8a6",
-        "c1e3",
-        "c5c4",
-        "f3e5",
-        "d7d5",
-        "e5f3",
-        "c8e6",
-        "f3e5",
-        "a6c7",
-        "e5f3",
-        "f6d7",
-        "h1g1",
-        "f7f5",
-        "e3d2",
-        "h8g8",
-        "d2e3",
-        "b7b6",
-        "h2h3",
-        "e6f7",
-        "g2g4",
-        "f7e6",
-        "f1g2",
-        "f5g4",
-        "f3e5",
-        "g4h3",
-        "g2f3"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3026"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "c7c5",
-        "d2d4",
-        "b8a6",
-        "c1e3",
-        "c5c4",
-        "f3e5",
-        "d7d5",
-        "e5f3",
-        "c8e6",
-        "f3e5",
-        "a6c7",
-        "e5f3",
-        "f6d7",
-        "h1g1",
-        "f7f5",
-        "e3d2",
-        "h8g8",
-        "d2e3",
-        "b7b6",
-        "h2h3",
-        "e6f7",
-        "g2g4",
-        "f7e6",
-        "f1g2",
-        "f5g4",
-        "f3g5",
-        "e6f5",
-        "c3d5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:3288"
       ],
@@ -4302,22 +5192,7 @@
         "d4f3",
         "d7d5",
         "e3g5",
-        "c8e6",
-        "c3d5",
-        "d8d5",
-        "g5e3",
-        "d5c4",
-        "e3g5",
-        "b8d8",
-        "d1c1",
-        "c4b4",
-        "c2c3",
-        "b4c4",
-        "g5e3",
-        "c4e4",
-        "c1b1",
-        "e6c4",
-        "e3g5"
+        "c8e6"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4326,52 +5201,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
-      "loss_games": [
-        "trained.games:16"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "c7c5",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "c5d4",
-        "f3d4",
-        "e7e5",
-        "d4f3",
-        "f8e7",
-        "c1e3",
-        "e8g8",
-        "c3d5",
-        "d8a5",
-        "d5c3",
-        "e7c5",
-        "a1c1",
-        "f8e8",
-        "e3d2",
-        "a8b8",
-        "d2e3",
-        "d7d5",
-        "d1d2",
-        "c8e6",
-        "c1d1",
-        "b8d8",
-        "e3g5",
-        "e5e4",
-        "f3d4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:3110",
         "trained.games:3111",
@@ -4398,22 +5228,7 @@
         "e3d2",
         "h8g8",
         "d2e3",
-        "e6g4",
-        "d1d2",
-        "g4e6",
-        "e3f4",
-        "a8c8",
-        "b1d1",
-        "a7a5",
-        "f4e3",
-        "d8d6",
-        "e3f4",
-        "d6d7",
-        "f4e3",
-        "c8d8",
-        "e3f4",
-        "e6f5",
-        "f4e3"
+        "e6g4"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4422,7 +5237,129 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:2566"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c8f5",
+        "c1e3",
+        "f6e4",
+        "a2a4",
+        "e4f6",
+        "h1g1",
+        "f5e6",
+        "e3g5",
+        "h8g8"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2560"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2561"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2562"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2563"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2564"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2565"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2710"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "b8c6",
+        "d2d4",
+        "c8f5",
+        "c1e3",
+        "h8g8",
+        "h2h3",
+        "f5g6",
+        "h1h2",
+        "h7h5",
+        "e3c1",
+        "a8b8"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2703"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2704"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2705"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2706"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2707"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2708"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2709"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2711"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:1147",
         "trained.games:1148",
@@ -4449,22 +5386,7 @@
         "e3d2",
         "c7c5",
         "d2e3",
-        "c5c4",
-        "g2g3",
-        "d7b6",
-        "f1g2",
-        "b6d7",
-        "e3f4",
-        "d7b6",
-        "f4e5",
-        "h7h6",
-        "e5f4",
-        "b6d7",
-        "f4d2",
-        "c8c7",
-        "d2f4",
-        "c7c6",
-        "f4d2"
+        "c5c4"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4473,7 +5395,7 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:1959"
       ],
@@ -4494,22 +5416,7 @@
         "e3c1",
         "d8c8",
         "c1d2",
-        "c6c5",
-        "d2e3",
-        "c5c4",
-        "e3c1",
-        "a7a5",
-        "c1e3",
-        "c8b8",
-        "b1c1",
-        "a8a6",
-        "a2a3",
-        "a6d6",
-        "g2g3",
-        "e6g4",
-        "f1g2",
-        "g4e6",
-        "e3f4"
+        "c6c5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4518,9 +5425,9 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:1958"
+        "trained.games:1962"
       ],
       "loss_support": 1,
       "moves": [
@@ -4536,25 +5443,10 @@
         "h8g8",
         "h1g1",
         "c7c6",
-        "e3c1",
-        "d8c8",
-        "c1e3",
-        "c6c5",
+        "h2h4",
+        "a8c8",
         "e3d2",
-        "c5c4",
-        "d2e3",
-        "b7b6",
-        "d1c1",
-        "c8d8",
-        "c1d2",
-        "a7a5",
-        "b1d1",
-        "e6g4",
-        "e3f4",
-        "g4e6",
-        "a2a4",
-        "d8c8",
-        "f4g5"
+        "e6g4"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4563,7 +5455,121 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:1506",
+        "trained.games:1507",
+        "trained.games:1508",
+        "trained.games:1509",
+        "trained.games:1510",
+        "trained.games:1511",
+        "trained.games:1512",
+        "trained.games:1513",
+        "trained.games:1514"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "a8c8",
+        "b1c1",
+        "c7c5",
+        "d4c5",
+        "d7c5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1291",
+        "trained.games:1292",
+        "trained.games:1293",
+        "trained.games:1294",
+        "trained.games:1295",
+        "trained.games:1296",
+        "trained.games:1297",
+        "trained.games:1298",
+        "trained.games:1299"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "c7c6",
+        "h2h4",
+        "a8c8",
+        "e3c1",
+        "c6c5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1372",
+        "trained.games:1373",
+        "trained.games:1374",
+        "trained.games:1375",
+        "trained.games:1376",
+        "trained.games:1377",
+        "trained.games:1378",
+        "trained.games:1379",
+        "trained.games:1380"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "a1b1",
+        "c8e6",
+        "h1g1",
+        "b8d7",
+        "d2d4",
+        "h8g8",
+        "c1e3",
+        "e6g4",
+        "a2a4",
+        "g4e6",
+        "e3d2",
+        "d8c8"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:3494"
       ],
@@ -4584,22 +5590,7 @@
         "d1c1",
         "e6g4",
         "c1d1",
-        "g4e6",
-        "h2h4",
-        "d7b6",
-        "d1c1",
-        "b6c4",
-        "e3f4",
-        "e6d7",
-        "f4g3",
-        "d7c6",
-        "c1b1",
-        "c6d7",
-        "g3h2",
-        "d7e6",
-        "b1c1",
-        "e6d7",
-        "h2f4"
+        "g4e6"
       ],
       "positive_games": [
         {
@@ -4644,9 +5635,9 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:472"
+        "trained.games:444"
       ],
       "loss_support": 1,
       "moves": [
@@ -4661,80 +5652,56 @@
         "h1g1",
         "h8g8",
         "a2a4",
-        "a7a6",
-        "g2g3",
-        "a8c8",
-        "f1g2",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "c3d5",
-        "e6d5",
-        "e3f4",
-        "c5e4",
-        "f4e5",
-        "c8c4",
-        "e5f4",
-        "e4c5",
-        "f4e5",
-        "c4a4",
-        "e5f4",
-        "d8a5",
-        "f4d2"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:473"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "d7d5",
-        "d2d4",
-        "c8e6",
-        "c1e3",
-        "b8d7",
-        "h1g1",
-        "h8g8",
-        "a2a4",
-        "a7a6",
-        "g2g3",
-        "a8c8",
-        "f1g2",
-        "c7c5",
-        "d4c5",
-        "d7c5",
-        "e3d4",
-        "c5d7",
-        "b2b4",
-        "c8c4",
-        "b4b5",
-        "h7h6",
-        "e2e3",
-        "a6a5",
-        "d1c1",
-        "c4c8",
+        "d8c8",
         "h2h4",
-        "c8c4",
-        "c1a3"
+        "c7c5",
+        "d4c5",
+        "d7c5"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:437"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:438"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:439"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:440"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:441"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:442"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:443"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:445"
+        }
+      ],
+      "positive_validation": 8,
       "side": "white",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "draw",
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
         "trained.games:1086",
         "trained.games:1087",
@@ -4759,22 +5726,7 @@
         "f1g2",
         "b7b6",
         "e3f4",
-        "c7c5",
-        "f4g5",
-        "c5c4",
-        "g5f4",
-        "a8c8",
-        "a2a4",
-        "g7g6",
-        "f4g5",
-        "f8g7",
-        "g5f4",
-        "e6f5",
-        "f4g5",
-        "a6a5",
-        "g5f4",
-        "f5g4",
-        "f4d2"
+        "c7c5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4783,7 +5735,160 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:1636"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "g2g3",
+        "a7a6",
+        "h2h4",
+        "a6a5",
+        "f1g2",
+        "e6g4"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1629"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1630"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1631"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1632"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1633"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1634"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:1635"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1637"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "draw",
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:1869"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "h2h4",
+        "a8c8",
+        "a1c1",
+        "c7c5",
+        "d4c5",
+        "d7c5"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1865"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1866"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1868"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1870"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1872"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1873"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:653"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h8g8",
+        "h2h4",
+        "d8c8",
+        "a2a3",
+        "c7c5",
+        "e3d2",
+        "c5c4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:3937"
       ],
@@ -4804,22 +5909,7 @@
         "f3e5",
         "d8d6",
         "e5f3",
-        "c7c5",
-        "d4c5",
-        "a6c5",
-        "c3d5",
-        "d6d5",
-        "e3d4",
-        "b8d8",
-        "h1g1",
-        "d5f5",
-        "c2c3",
-        "d8d5",
-        "c3c4",
-        "d5d6",
-        "b1c1",
-        "d6c6",
-        "c1c3"
+        "c7c5"
       ],
       "positive_games": [
         {
@@ -4856,7 +5946,328 @@
       ]
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:3448",
+        "trained.games:3449",
+        "trained.games:3450",
+        "trained.games:3451",
+        "trained.games:3452",
+        "trained.games:3453",
+        "trained.games:3454",
+        "trained.games:3455"
+      ],
+      "loss_support": 8,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "a2a3",
+        "c7c5",
+        "h1g1",
+        "a6c7",
+        "d2d4",
+        "c5c4",
+        "c1e3",
+        "d7d5",
+        "d1d2",
+        "c8e6"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:3680"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "b2b3",
+        "a8b8",
+        "h1g1",
+        "c7c5",
+        "e2e3",
+        "d7d5",
+        "f1d3",
+        "c8e6",
+        "c1b2",
+        "a6c7"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3679"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3681"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3682"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3683"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3684"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3685"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3686"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3687"
+        }
+      ],
+      "positive_validation": 8,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2693"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "e2e3",
+        "c7c5",
+        "f1d3",
+        "a6c7",
+        "e1g1",
+        "d7d5",
+        "e3e4",
+        "d5e4",
+        "c3e4",
+        "b7b6"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2686"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2687"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2688"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2689"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2690"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2691"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2692"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2621",
+        "trained.games:2622",
+        "trained.games:2623",
+        "trained.games:2624",
+        "trained.games:2625",
+        "trained.games:2626",
+        "trained.games:2627",
+        "trained.games:2628",
+        "trained.games:2629"
+      ],
+      "loss_support": 9,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "g2g3",
+        "d7d5",
+        "f1g2",
+        "c8e6",
+        "e1g1",
+        "c7c5",
+        "d2d4",
+        "c5c4",
+        "c1f4",
+        "e6d7"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2084"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "d2d4",
+        "a8b8",
+        "c1d2",
+        "d7d5",
+        "d2e3",
+        "c8e6",
+        "d4c5",
+        "a6c7"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2081"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "d2d4",
+        "a8b8",
+        "c1e3",
+        "d7d5",
+        "d4c5",
+        "c8e6",
+        "a2a4",
+        "a6c7"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2079"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "d2d4",
+        "a8b8",
+        "c1e3",
+        "d7d5",
+        "d4c5",
+        "c8e6",
+        "c3d5",
+        "e6d5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2080"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "b8a6",
+        "h1g1",
+        "c7c5",
+        "d2d4",
+        "a8b8",
+        "c1e3",
+        "d7d5",
+        "d4c5",
+        "c8e6",
+        "e3d4",
+        "a6c7"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:1200"
       ],
@@ -4877,22 +6288,7 @@
         "c5b6",
         "a7b6",
         "h1g1",
-        "a8a5",
-        "h2h3",
-        "b7c8",
-        "g2g4",
-        "e7e5",
-        "f1g2",
-        "f8c5",
-        "e3c1",
-        "c8a6",
-        "c1e3",
-        "d8c8",
-        "e3c1",
-        "c8b7",
-        "c1e3",
-        "c5f8",
-        "g4g5"
+        "a8a5"
       ],
       "positive_games": [],
       "positive_validation": 0,
@@ -4901,7 +6297,37 @@
       "validated_results": []
     },
     {
-      "length": 31,
+      "length": 16,
+      "loss_games": [
+        "trained.games:1199"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "c7c5",
+        "d2d4",
+        "b7b6",
+        "c1e3",
+        "c8b7",
+        "d4c5",
+        "b8c6",
+        "c5b6",
+        "a7b6",
+        "h1g1",
+        "c6a5"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
       "loss_games": [
         "trained.games:1524",
         "trained.games:1525",
@@ -4930,33 +6356,79 @@
         "e3c1",
         "c7c5",
         "c1e3",
-        "c5c4",
-        "a2a3",
-        "c8c7",
-        "h2h4",
-        "c7c8",
-        "b1c1",
-        "g7g6",
+        "c5c4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:2718"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "b7b6",
+        "a2a4",
+        "c7c6",
         "e3g5",
-        "f8g7",
-        "g5e3",
-        "e6f5",
-        "g2g3",
-        "c8c7",
-        "f1g2",
-        "d7b6",
-        "e3f4"
+        "c6c5"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:2712"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2713"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2714"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2716"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2717"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2719"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:2720"
+        }
+      ],
+      "positive_validation": 7,
       "side": "white",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3255"
+        "trained.games:3398"
       ],
       "loss_support": 1,
       "moves": [
@@ -4964,91 +6436,65 @@
         "g8f6",
         "b1c3",
         "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
+        "a1b1",
         "d7d5",
+        "d2d4",
+        "c8e6",
         "c1e3",
-        "c8f5",
-        "g2g3",
-        "f5e6",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "g2f1",
+        "b8d7",
+        "h1g1",
         "e6g4",
-        "f1g2",
-        "g4h5",
-        "f4g5",
-        "h5g6",
-        "g5f4",
-        "a8b8",
-        "f4d2",
-        "a7a5",
-        "d2f4",
-        "h7h5",
-        "f4e3",
-        "c6b4",
-        "e3d2"
+        "e3g5",
+        "g4e6",
+        "d1d3",
+        "d7b6"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:3395"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3396"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3397"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3399"
+        },
+        {
+          "result": "draw",
+          "source": "trained.games:3400"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3401"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3402"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:3403"
+        }
+      ],
+      "positive_validation": 8,
       "side": "white",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "draw",
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:3251",
-        "trained.games:3252",
-        "trained.games:3253"
-      ],
-      "loss_support": 3,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8f5",
-        "g2g3",
-        "f5e6",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "g2f1",
-        "e6g4",
-        "f1g2",
-        "g4h5",
-        "f4g5",
-        "h5g6",
-        "g5f4",
-        "a8b8",
-        "f4d2",
-        "a7a5",
-        "d2f4",
-        "h7h5",
-        "f4e3",
-        "c6b4",
-        "e3f4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3254"
+        "trained.games:1664"
       ],
       "loss_support": 1,
       "moves": [
@@ -5056,134 +6502,182 @@
         "g8f6",
         "b1c3",
         "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
+        "a1b1",
         "d7d5",
+        "d2d4",
+        "c8e6",
         "c1e3",
-        "c8f5",
-        "g2g3",
-        "f5e6",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "g2f1",
-        "e6g4",
-        "f1g2",
-        "g4h5",
-        "f4g5",
-        "h5g6",
-        "g5f4",
-        "a8b8",
-        "f4d2",
-        "a7a5",
-        "d2f4",
-        "h7h5",
-        "f4e3",
-        "c6b4",
-        "e3g5"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3259"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
+        "b8d7",
         "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1e3",
-        "c8f5",
-        "g2g3",
-        "f5e6",
-        "f1g2",
-        "e6d7",
-        "e3f4",
-        "d7e6",
-        "g2f1",
-        "e6g4",
-        "f1g2",
-        "g4h5",
-        "f4g5",
-        "h5g6",
-        "g5f4",
-        "a8b8",
-        "f4d2",
-        "a7a5",
-        "d2g5",
-        "h7h5",
-        "g5f4",
-        "d8c8",
-        "h2h4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:3143"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5e6",
+        "g7g6",
         "a2a3",
-        "h7h5",
-        "a1a2",
-        "e6d7",
-        "h2h4",
-        "d7e6",
-        "d1d2",
-        "a8c8",
-        "g3f4",
-        "a7a5",
-        "f4e3",
-        "d8d6",
-        "e3f4",
-        "d6d8",
-        "d2e3",
-        "d8d7",
-        "a3a4",
-        "c8d8",
-        "e3c1"
+        "e6f5",
+        "g2g3",
+        "f8g7"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1657"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1658"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1659"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1660"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1661"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1662"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1663"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1665"
+        }
+      ],
+      "positive_validation": 8,
       "side": "white",
       "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     },
     {
-      "length": 31,
+      "length": 16,
       "loss_games": [
-        "trained.games:2591"
+        "trained.games:1404"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "a1b1",
+        "d7d5",
+        "d2d4",
+        "c8e6",
+        "c1e3",
+        "b8d7",
+        "h1g1",
+        "h7h5",
+        "h2h4",
+        "g7g6",
+        "a2a3",
+        "f8g7"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:1396"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1397"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1398"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1399"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1400"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:1403"
+        }
+      ],
+      "positive_validation": 6,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:611"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g1f3",
+        "g8f6",
+        "b1c3",
+        "h8g8",
+        "h1g1",
+        "b8c6",
+        "a1b1",
+        "a8b8",
+        "d2d4",
+        "d7d5",
+        "c1e3",
+        "c8e6",
+        "h2h4",
+        "e6c8",
+        "e3g5",
+        "c8e6"
+      ],
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:606"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:608"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:609"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:610"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:612"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:613"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:614"
+        }
+      ],
+      "positive_validation": 7,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": [
+        "win"
+      ]
+    },
+    {
+      "length": 16,
+      "loss_games": [
+        "trained.games:420"
       ],
       "loss_support": 1,
       "moves": [
@@ -5194,128 +6688,48 @@
         "h1g1",
         "b8c6",
         "d2d4",
+        "a8b8",
+        "c1e3",
         "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
-        "a1b1",
-        "g4e6",
-        "d1d2",
-        "a7a6",
-        "g3f4",
+        "a1c1",
+        "c8e6",
+        "a2a4",
         "e6g4",
-        "b1d1",
-        "g4e6",
-        "f4e3",
-        "a8c8",
-        "e3f4",
-        "d8d7",
-        "f4g3",
-        "c8d8",
-        "g3f4",
-        "e6f5",
-        "f4e3",
-        "h7h5",
-        "e3f4"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:2586",
-        "trained.games:2587",
-        "trained.games:2588"
-      ],
-      "loss_support": 3,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
-        "a1b1",
-        "g4e6",
-        "d1d2",
-        "a7a6",
-        "g3f4",
-        "e6g4",
-        "b1d1",
-        "g4e6",
-        "f4e3",
-        "a8c8",
-        "e3f4",
-        "d8d7",
-        "f4g3",
-        "c8d8",
-        "g3f4",
-        "e6f5",
         "h2h4",
-        "a6a5",
-        "a2a4"
+        "g4e6"
       ],
-      "positive_games": [],
-      "positive_validation": 0,
+      "positive_games": [
+        {
+          "result": "white",
+          "source": "trained.games:415"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:416"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:417"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:418"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:419"
+        },
+        {
+          "result": "white",
+          "source": "trained.games:421"
+        }
+      ],
+      "positive_validation": 6,
       "side": "white",
       "status": "candidate",
-      "validated_results": []
-    },
-    {
-      "length": 31,
-      "loss_games": [
-        "trained.games:2589"
-      ],
-      "loss_support": 1,
-      "moves": [
-        "g1f3",
-        "g8f6",
-        "b1c3",
-        "h8g8",
-        "h1g1",
-        "b8c6",
-        "d2d4",
-        "d7d5",
-        "c1f4",
-        "c8f5",
-        "f4g3",
-        "f5g4",
-        "a1b1",
-        "g4e6",
-        "d1d2",
-        "a7a6",
-        "g3f4",
-        "e6g4",
-        "b1d1",
-        "g4e6",
-        "f4e3",
-        "a8c8",
-        "e3f4",
-        "d8d7",
-        "f4g3",
-        "c8d8",
-        "g3f4",
-        "e6f5",
-        "h2h4",
-        "a6a5",
-        "f4g3"
-      ],
-      "positive_games": [],
-      "positive_validation": 0,
-      "side": "white",
-      "status": "candidate",
-      "validated_results": []
+      "validated_results": [
+        "win"
+      ]
     }
   ]
 }
