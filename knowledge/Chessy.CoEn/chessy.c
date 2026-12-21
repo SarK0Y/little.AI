@@ -1559,6 +1559,11 @@ static int candidate_better(const Cand *x, const Cand *y) {
     if ((x->f[0] == 1) != (y->f[0] == 1)) return x->f[0] == 1;
     if ((x->f[4] != 1) != (y->f[4] != 1)) return x->f[4] != 1;
     if ((x->tier >= 0) != (y->tier >= 0)) return x->tier >= 0;
+    /* When both moves are already judged bad (BAD/FORBID, the all-NOGO case),
+     * instinct ranks must not outrank damage control: pick the smaller material
+     * loss first, otherwise a geometric instinct can select a queen drop
+     * (net -570) over a near-free rescue (net -10). */
+    if (x->tier < 0 && x->ev.net != y->ev.net) return x->ev.net > y->ev.net;
     /* Prefix source order: stable win > stable draw > perhaps win > perhaps draw.
      * These are preferences only after the tactical/safety gates above. */
     if (x->forest_tier != y->forest_tier) return x->forest_tier > y->forest_tier;
@@ -2395,7 +2400,9 @@ static void uci_loop(Co *co) {
             if (mv) *mv = 0;
             if (strstr(line, "startpos")) game_set(&g, START_FEN);
             else { char *f = strstr(line, "fen "); if (f) { f += 4; f[strcspn(f, "\n")] = 0; game_set(&g, f); } }
-            if (mv) for (char *t = strtok(mv + 7, " \n"); t; t = strtok(NULL, " \n")) game_move(&g, t);
+            if (mv) for (char *t = strtok(mv + 7, " \n"); t; t = strtok(NULL, " \n"))
+                if (!game_move(&g, t))
+                    fprintf(stderr, "chessy: skipping illegal UCI move '%s' at ply %d\n", t, g.nm + 1);
         } else if (!strncmp(line, "go", 2)) {
             opponent_prefix_ply = g.nm;
             opponent_prefix_root_hash = pos_hash(&g.pos);
