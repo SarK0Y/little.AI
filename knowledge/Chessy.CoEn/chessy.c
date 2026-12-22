@@ -29,7 +29,10 @@ static int atom_enabled[N_ATOMS];
 static int max_depth = 6;
 static int depth_cli_set;
 /* Optional BF evaluator: penalize repeated piece moves and reward forcing
- * initiative at the search horizon. Costs are centipawns. */
+ * initiative at the search horizon. Costs are centipawns.  With --piece-economy
+ * the engine additionally opens games on the forest/perhaps prefix with the
+ * fewest moves per piece (won side first, draws as fallback); see the
+ * piece-economy opening guidance section just before the policies. */
 static int piece_economy_enabled;
 static int pe_repeat_cost = 32;
 static int forest_pe_depth = 4;
@@ -2039,6 +2042,275 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
     return best;
 }
 
+/* ---------- piece-economy opening guidance: forest/perhaps prefixes ----------
+ * New --piece-economy logic, applied from the start of the game:
+ *   1.  follow the forest/perhaps prefix with the fewest moves per piece;
+ *   1.1 prefer prefixes recorded for the won side;
+ *   1.2 fall back to draw prefixes;
+ *   1.3 when no prefix matches the position, the original piece-economy
+ *       behavior (the repeat-cost horizon evaluator above) applies unchanged.
+ * The learner stores every perhaps prefix with the length of the new game it
+ * was learned from (a whole-game line), so the guidance can span an entire
+ * game; absurdly longer lines are truncated at PE_PFX_MOVES, never fatal.
+ * If a given prefix provides an illegal move - the line is dropped at load
+ * and the suggested move is re-checked for legality at every consultation -
+ * the engine switches to the original behavior of --piece-economy.
+ * "Moves per piece" is measured on the recorded side's own moves of the line
+ * with the same stable piece identities the BF evaluator uses: first the
+ * smallest maximum moves by a single piece, then the fewest repeated moves.
+ * Positions are matched by Chessy's full position hash (side to move,
+ * castling, en passant), so a branch is consulted again after transpositions.
+ * The prefix is a preference, not an obligation: an explicit EXACT_PREFIX
+ * continuation and a mate in hand still take precedence. */
+#define PE_PFX_MAX 1024
+#define PE_PFX_MOVES 320              /* whole-game lines; longest recording is 300 plies */
+typedef struct {
+    Move mv[PE_PFX_MOVES];              /* the stored line, from the initial position */
+    uint64_t h[PE_PFX_MOVES];           /* positions where the recorded side is to move */
+    Move next[PE_PFX_MOVES];             /* the recorded side's move there */
+    long observations;
+    int nm, nh, side, won;              /* won: 1 = result "win", 0 = "draw" */
+    int max_moves, repeat_moves;         /* piece-economy concentration of the line */
+} PePfx;
+static PePfx pe_pfx[PE_PFX_MAX];
+static int pe_pfx_count, pe_pfx_on;
+
+/* Is prefix a a better guide than b?  The won side first (1.1), then the
+ * fewest moves per piece (1), then observations, then the line itself so the
+ * choice stays deterministic. */
+static int pe_pfx_prefers(const PePfx *a, const PePfx *b) {
+    if (a->won != b->won) return a->won;
+    if (a->max_moves != b->max_moves) return a->max_moves < b->max_moves;
+    if (a->repeat_moves != b->repeat_moves) return a->repeat_moves < b->repeat_moves;
+    if (a->observations != b->observations) return a->observations > b->observations;
+    int n = a->nm < b->nm ? a->nm : b->nm;
+    for (int i = 0; i < n; i++) if (a->mv[i] != b->mv[i]) return a->mv[i] < b->mv[i];
+    return a->nm < b->nm;
+}
+
+/* Replay the line from the initial position, index every own move and score
+ * the line's move concentration.  An illegal line is simply not a usable
+ * guide; it is dropped, never fatal - which means the original piece-economy
+ * behavior keeps applying for the positions it would have covered. */
+static void pe_pfx_add(char mv[][8], int nm, int side, int won, long obs) {
+    PePfx e;
+    memset(&e, 0, sizeof e);
+    Pos pos; pos_from_fen(&pos, START_FEN);
+    PieceTrack own;
+    piece_track_init(&pos, &own);
+    for (int i = 0; i < nm; i++) {
+        Move m = str_to_move(&pos, mv[i]);
+        if (!m) return;
+        if (pos.side == side) {
+            if (e.nh < PE_PFX_MOVES) {
+                e.h[e.nh] = pos_hash(&pos);
+                e.next[e.nh] = m;
+                e.nh++;
+            }
+            piece_track_move(&pos, m, &own);
+        }
+        if (i < PE_PFX_MOVES) e.mv[i] = m;
+        pos = make_move(&pos, m);
+    }
+    for (int id = 1; id <= 64; id++) {
+        if (own.moves[id] > e.max_moves) e.max_moves = own.moves[id];
+        if (own.moves[id] > 1) e.repeat_moves += own.moves[id] - 1;
+    }
+    e.nm = nm > PE_PFX_MOVES ? PE_PFX_MOVES : nm;
+    e.side = side; e.won = won; e.observations = obs;
+    if (pe_pfx_count < PE_PFX_MAX) { pe_pfx[pe_pfx_count++] = e; return; }
+    int worst = 0;                       /* full table: keep the better half of each comparison */
+    for (int i = 1; i < pe_pfx_count; i++)
+        if (pe_pfx_prefers(&pe_pfx[worst], &pe_pfx[i])) worst = i;
+    if (pe_pfx_prefers(&e, &pe_pfx[worst])) pe_pfx[worst] = e;
+}
+
+/* Minimal JSON reader for forest/perhaps/prefixes.json.  The file is
+ * machine-written, but nothing below assumes key order or formatting. */
+static char *pe_json_ws(char *s) {
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') s++;
+    return s;
+}
+static char *pe_json_string(char *s, char *out, size_t cap) {
+    /* s points at the opening quote; the unescaped value is copied to out
+     * (may be NULL to discard); the return value is past the closing quote. */
+    if (*s != '"') return NULL;
+    s++;
+    size_t used = 0;
+    while (*s && *s != '"') {
+        char c = *s++;
+        if (c == '\\') {
+            if (!*s) return NULL;
+            c = *s++;
+            if (c == 'u') {              /* only non-ASCII fields can carry \u escapes; not used here */
+                for (int k = 0; k < 4; k++) { if (!*s) return NULL; s++; }
+                c = '?';
+            } else if (c == 'n') c = '\n';
+            else if (c == 't') c = '\t';
+            else if (c == 'r') c = '\r';
+            /* \" \\ \/ and anything else pass through unchanged */
+        }
+        if (out && used + 1 < cap) out[used] = c;
+        used++;
+    }
+    if (*s != '"') return NULL;
+    if (out) out[used < cap ? used : cap - 1] = 0;
+    return s + 1;
+}
+static char *pe_json_skip(char *s) {     /* skip any JSON value (string, number, literal, object, array) */
+    s = pe_json_ws(s);
+    if (*s == '"') return pe_json_string(s, NULL, 0);
+    if (*s == '{' || *s == '[') {
+        int depth = 0;
+        while (*s) {
+            if (*s == '{' || *s == '[') depth++;
+            else if (*s == '}' || *s == ']') { depth--; s++; if (!depth) return s; continue; }
+            else if (*s == '"') { s = pe_json_string(s, NULL, 0); if (!s) return NULL; continue; }
+            s++;
+        }
+        return NULL;
+    }
+    while (*s && *s != ',' && *s != '}' && *s != ']') s++;
+    return s;
+}
+/* One element of the "prefixes" array: pull moves / result / side /
+ * observations and register the line. */
+static int pe_pfx_parse_prefixes(char *s0, char **end) {
+    char *s = pe_json_ws(s0);
+    if (*s != '[') return 0;
+    s++;
+    for (;;) {
+        s = pe_json_ws(s);
+        if (*s == ']') { *end = s + 1; return 1; }
+        if (*s == ',') { s++; continue; }
+        if (*s != '{') return 0;
+        s++;
+        char mv[PE_PFX_MOVES][8];
+        int nm = 0, side = -1, won = -1;
+        long obs = 0;
+        for (;;) {
+            s = pe_json_ws(s);
+            if (*s == '}') { s++; break; }
+            if (*s == ',') { s++; continue; }
+            char key[64];
+            s = pe_json_string(s, key, sizeof key);
+            if (!s) return 0;
+            s = pe_json_ws(s);
+            if (*s != ':') return 0;
+            s = pe_json_ws(s + 1);
+            if (!strcmp(key, "moves")) {
+                if (*s != '[') return 0;
+                s++;
+                nm = 0;
+                for (;;) {
+                    s = pe_json_ws(s);
+                    if (*s == ']') { s++; break; }
+                    if (*s == ',') { s++; continue; }
+                    char tok[16];
+                    s = pe_json_string(s, tok, sizeof tok);
+                    if (!s) return 0;
+                    if (nm < PE_PFX_MOVES) {          /* absurdly long lines are truncated, not fatal */
+                        size_t L = strlen(tok);
+                        if (L > 7) L = 7;
+                        memcpy(mv[nm], tok, L);
+                        mv[nm][L] = 0;
+                        nm++;
+                    }
+                }
+            } else if (!strcmp(key, "result")) {
+                char v[32];
+                s = pe_json_string(s, v, sizeof v);
+                if (!s) return 0;
+                if (!strcmp(v, "win")) won = 1;
+                else if (!strcmp(v, "draw")) won = 0;
+            } else if (!strcmp(key, "side")) {
+                char v[32];
+                s = pe_json_string(s, v, sizeof v);
+                if (!s) return 0;
+                if (!strcmp(v, "white")) side = WHITE;
+                else if (!strcmp(v, "black")) side = BLACK;
+            } else if (!strcmp(key, "observations")) {
+                char *fin = NULL;
+                obs = strtol(s, &fin, 10);
+                if (fin == s) obs = 0;
+                s = fin;
+            } else {
+                s = pe_json_skip(s);
+                if (!s) return 0;
+            }
+        }
+        if (nm > 0 && side >= 0 && won >= 0) pe_pfx_add(mv, nm, side, won, obs);
+    }
+}
+static int pe_pfx_parse(char *buf) {     /* top-level object: locate the "prefixes" array, ignore the rest */
+    char *s = pe_json_ws(buf);
+    if (*s != '{') return 0;
+    s++;
+    for (;;) {
+        s = pe_json_ws(s);
+        if (*s == '}') return 1;
+        if (*s == ',') { s++; continue; }
+        char key[64];
+        s = pe_json_string(s, key, sizeof key);
+        if (!s) return 0;
+        s = pe_json_ws(s);
+        if (*s != ':') return 0;
+        s = pe_json_ws(s + 1);
+        if (!strcmp(key, "prefixes")) {
+            char *end = NULL;
+            if (!pe_pfx_parse_prefixes(s, &end)) return 0;
+            s = end;
+        } else {
+            s = pe_json_skip(s);
+            if (!s) return 0;
+        }
+    }
+}
+/* Loaded only when --piece-economy is on: the guidance is part of the
+ * piece-economy logic.  An absent or malformed archive is never an error;
+ * it only means the original piece-economy behavior applies (1.3). */
+static void pe_pfx_load(void) {
+    pe_pfx_count = pe_pfx_on = 0;
+    if (!piece_economy_enabled) return;
+    const char *path = getenv("CHESSY_PERHAPS");
+    if (!path) path = "forest/perhaps/prefixes.json";
+    if (!*path || !strcmp(path, "none")) return;
+    FILE *f = fopen(path, "rb");
+    if (!f) return;                      /* an absent forest is a normal memoryless/fallback setup */
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return; }
+    long size = ftell(f);
+    if (size <= 0 || size > 64L * 1024 * 1024) { fclose(f); return; }
+    rewind(f);
+    char *buf = malloc((size_t)size + 1);
+    if (!buf) { fclose(f); return; }
+    if (fread(buf, 1, (size_t)size, f) != (size_t)size) { free(buf); fclose(f); return; }
+    fclose(f);
+    buf[size] = 0;
+    if (!pe_pfx_parse(buf))
+        fprintf(stderr, "chessy: malformed forest/perhaps prefix file ignored (%s)\n", path);
+    free(buf);
+    pe_pfx_on = pe_pfx_count > 0;
+}
+/* The guided move at this position: the best matching prefix's next own move.
+ * Won-side prefixes outrank draw prefixes (1.1 over 1.2); no match -> 0, the
+ * caller keeps the original piece-economy behavior (1.3). */
+static Move pe_prefix_move(const Pos *p, int *won_out) {
+    if (!piece_economy_enabled || !pe_pfx_on) return 0;
+    uint64_t h = pos_hash(p);
+    const PePfx *best = NULL;
+    Move bm = 0;
+    for (int i = 0; i < pe_pfx_count; i++) {
+        const PePfx *e = &pe_pfx[i];
+        for (int k = 0; k < e->nh; k++)
+            if (e->h[k] == h) {          /* the first revisit of a position keeps the line's own order */
+                if (!best || pe_pfx_prefers(e, best)) { best = e; bm = e->next[k]; }
+                break;
+            }
+    }
+    if (won_out) *won_out = best ? best->won : 0;
+    return best ? bm : 0;
+}
+
 /* ---------- policies: the workable set narrows with every move ---------- */
 enum { P_BASE, P_RNG, P_BF, P_RNGBF, P_VIOLENT, P_KILL, N_POL };
 static const char *POLNAME[N_POL] = {"base", "rng", "bf", "rngbf", "violent", "kill"};
@@ -2066,6 +2338,31 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
         if (trace) { char b[8]; move_to_str(cs[best].m, b);
             printf("  path: EXACT_PREFIX instinct: %s\n", b); }
         return cs[best].m;
+    }
+    /* Piece-economy opening guidance, applied from the start of the game:
+     * follow the forest/perhaps prefix with the fewest moves per piece, won
+     * side first, draws as the fallback.  Without a matching prefix (or with
+     * --no-piece-economy / CHESSY_PERHAPS=none) the original piece-economy
+     * behavior below applies unchanged. */
+    if (piece_economy_enabled && pe_pfx_on) {
+        int won = 0;
+        Move pm = pe_prefix_move(p, &won);
+        if (pm) {
+            int legal = 0, mate = 0;
+            for (int i = 0; i < n; i++) {
+                if (cs[i].m == pm) legal = 1;
+                if (atom_enabled[A_MATE] && cs[i].ev.obs[A_MATE]) mate = 1;
+            }
+            if (legal && !mate) {           /* a mate in hand still outranks the book line */
+                if (trace) { char b[8]; move_to_str(pm, b);
+                    printf("  path: piece-economy prefix (forest/perhaps, %s side, minimal moves per piece): %s\n",
+                           won ? "won" : "draw", b); }
+                return pm;
+            }
+            if (!legal && trace)
+                printf("  path: piece-economy prefix (forest/perhaps) provided an illegal move: "
+                       "switching to the original piece-economy behavior\n");
+        }
     }
     if (cs[best].instinct_rank == R_PREFIX) {
         BookE *e = book_slot(pos_hash(p), 0);
@@ -2173,6 +2470,13 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
                cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net);
         if (cs[i].forest_tier) printf(" forest=%s confidence=%u",
                                       forest_tier_name(cs[i].forest_tier), cs[i].forest_weight);
+        if (piece_economy_enabled && pe_pfx_on) {
+            int won = 0;
+            Move pm = pe_prefix_move(p, &won);
+            if (pm == chosen)
+                printf(" piece-economy=prefix(perhaps-%s, minimal moves per piece)",
+                       won ? "won" : "draw");
+        }
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         if (cs[i].ev.h2_mate) printf(" mate_threat=%d", cs[i].ev.h2_ply);
         printf("\n");
@@ -2605,6 +2909,7 @@ int main(int argc, char **argv) {
     book_load();
     if (!opponent_prefix_load()) return 1;
     if (!forest_load()) return 1;
+    pe_pfx_load();                        /* forest/perhaps guidance for --piece-economy (never fatal) */
     if (getenv("CHESSY_POLICY")) { int pi = policy_from_name(getenv("CHESSY_POLICY")); if (pi >= 0) cur_policy = pi; }
     if (getenv("CHESSY_FATAL")) fatal_env = fatal_cur = atoi(getenv("CHESSY_FATAL"));
     if (getenv("CHESSY_THREAT")) threat_env = threat_cur = atoi(getenv("CHESSY_THREAT"));
@@ -2738,7 +3043,7 @@ int main(int argc, char **argv) {
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
                         "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
-                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY\n");
+                        "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }
     return 0;

@@ -27,6 +27,19 @@ Enable the BF horizon evaluator with `--piece-economy` (disable explicitly with 
 
 This is deliberately an experiment, not a claim that raw legal mobility equals initiative. In a fixed-ply search the total number of moves per side is largely fixed, so the first version measures *move concentration*: it discourages repeatedly spending tempi on one piece while other pieces remain undeveloped. The feature affects BF search only; it does not alter CoEn atoms, AL, forest data, or candidate generation. Example: `CHESSY_POLICY=bf CHESSY_SMALL=32 ./chessy --piece-economy --pe-repeat-cost 32 --depth 8 bestmove`.
 
+### Piece-economy opening guidance (forest/perhaps prefixes)
+
+With `--piece-economy`, from the start of the game the engine first follows a learned opening prefix instead of searching. The guidance is loaded from the `forest/perhaps` archive (default `forest/perhaps/prefixes.json`, override with `CHESSY_PERHAPS=<file>`, disable with `CHESSY_PERHAPS=none`) and applies in this order:
+
+1. Among prefixes that cover the current position, follow the one with the **fewest moves per piece** — the same move-concentration idea as the BF evaluator, measured on the recorded side's own moves of the line (first the smallest maximum moves by a single piece, then the fewest repeated moves).
+1.1. Prefer prefixes recorded for the **won side** (result "win").
+1.2. Fall back to **draw** prefixes (result "draw") when no won-side prefix covers the position.
+1.3. Fall back to the **original `--piece-economy` behavior** (the repeat-cost horizon evaluator above) when no prefix matches at all.
+
+Positions are matched by Chessy's full position hash (side to move, castling rights, en-passant state), so a branch is consulted again after transpositions, and the guidance naturally ends once the game leaves every stored line. Within one concentration class, prefixes with more observations win; ties stay deterministic. The layer is a preference, not an obligation: an explicit `EXACT_PREFIX` continuation and a mate in hand still take precedence. The UCI `info string Chessy ...` line reports the source as `piece-economy=prefix(perhaps-won|perhaps-draw, minimal moves per piece)`, and `./chessy --piece-economy why` prints the chosen path. An absent, empty or malformed archive is never an error — it simply means 1.3 applies.
+
+**Length rule.** The learner stores every perhaps prefix with the length of the new game it was learned from — a whole-game line, not the fixed `--length` slice — so the guidance can span an entire game (up to 320 stored plies per line; longer lines are truncated, never fatal). **Legality rule.** If a given prefix provides an illegal move, the engine switches to the original `--piece-economy` behavior: a line that breaks at load time is dropped outright, and the suggested move is re-checked against the legal moves at every consultation (with a matching note in `why`), so a bad archive can never produce an illegal or crashing move.
+
 ## Additional move atoms
 
 - **`_castle`** is a separate composite signal: it fires when any of `AP`, `IC`, or `PKT` fires. The original **`CASTLE`** atom remains the ordinary king-side/queen-side castling move detector.
@@ -350,25 +363,27 @@ Search only on narrowed sets (at most 4 workable moves, 6000 nodes); on larger s
 When the bot is launched with `-recording <directory>`, every completed Lichess game is
 written with its authoritative result (`1-0`, `0-1`, or `1/2`) and `@chessy=white|black`
 metadata. This replaces the engine's provisional unfinished-game record, so resignations
-and timeouts are classified correctly. After each completed game, the bridge runs the
-incremental forest learner against that recording directory and refreshes
-`forest/prefixes/stable.tsv`. The next game engine process loads the refreshed index;
-an already-running game keeps its startup snapshot.
-
-The target learning horizon defaults to 16 plies and can be changed with
-`-forest-length <plies>` (or `-forest-length=<plies>`). Example:
+and timeouts are classified correctly. After each completed game the bridge runs only
+`forest.py add <record>`: the game is appended to `forest/perhaps/prefixes.json` as-is and
+`forest/prefixes/stable.tsv` is rewritten from the existing stable prefixes plus the
+perhaps entries. There is no learning step after a game — no replay, no diagnosis, no
+quality ranking; the recorded line itself is what the engine follows. The next game
+engine process loads the refreshed index; an already-running game keeps its startup
+snapshot.
 
 ```bash
 python3 ./lichess_bot.py ./chessy -recording ./games \
-  -prefix-store ./prefix/stockfish.json -forest-length 16
+  -prefix-store ./prefix/stockfish.json
 ```
 
-Automatic learning is only enabled when `-recording` is supplied. Aborted and
-no-start games are not added to the forest. Completed wins and draws also
-populate `forest/perhaps/prefixes.json`: up to the first `-forest-length` plies
-are kept as distinct positive prefixes, with shorter games contributing all
-available plies. Wins and draws are retained separately, and a better game
-within the same side/result/move prefix replaces the saved variant. The runtime
-index now consults these `perhaps` variants after stable wins and stable draws.
-Equal outcomes are ranked using one-ply net/IC and material/support-risk
-diagnostics, not deep search.
+The append is only enabled when `-recording` is supplied. Aborted and no-start games are
+not added to the forest. Games Chessy did not win populate `forest/perhaps/prefixes.json`
+with the whole game line: a loss is stored for the side that won it (the opponent's
+winning line), a draw for both sides, and a Chessy win is not recorded — a game we can
+already win has nothing to teach. Legacy untagged records are assumed to be losses, so
+their winner is recorded. Wins and draws are retained separately, and re-adding an
+identical side/result/move line only raises its observation count — different lines stay
+separate alternatives. The runtime index consults these `perhaps` variants after stable
+wins and stable draws. `forest.py learn` (`--length`, `--min-losses`, `--min-positive`)
+is now a manual step that still builds the loss-derived stable prefixes; `-forest-length`
+remains accepted by the bridge but no longer drives anything after a game.

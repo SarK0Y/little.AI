@@ -17,7 +17,7 @@ API = "https://lichess.org"
 MOVE_RE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
 REPORT_RE = re.compile(r"^info string Chessy atoms=(\S+)(?: masked=(\S+))? gain=(-?\d+) loss=(-?\d+) net=(-?\d+)(?: fatal_loss=(-?\d+))?\s*$")
 PREFIX_STORE_LOCK = threading.Lock()
-FOREST_LEARN_LOCK = threading.Lock()
+FOREST_LOCK = threading.Lock()
 # Losing-prefix replay is disabled: growing the stored line by one ply after
 # every loss made the bot replay Chessy's own recorded losing openings, and the
 # engine's EXACT_PREFIX instinct outranks the search, so every game repeated
@@ -106,39 +106,25 @@ def write_completed_record(recording_dir, game_id, state, chessy_color):
     return target
 
 
-def run_forest_learning(recording_dir, engine_path, length=16, engine_args=None):
-    """Incrementally ingest completed recordings and refresh the C forest index."""
-    if not recording_dir:
+def add_game_to_perhaps(record_path):
+    """Append the finished game to forest/perhaps as-is and refresh the index.
+
+    Nothing is replayed, diagnosed or ranked after a game: the recorded line
+    itself is the lesson, so the bridge only hands the record to forest.py.
+    """
+    if not record_path:
         return False
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forest.py")
-    requested_engine = os.path.expanduser(engine_path)
-    resolved_engine = (os.path.abspath(requested_engine) if os.path.dirname(requested_engine)
-                       else (shutil.which(requested_engine) or os.path.abspath(requested_engine)))
-    repeat_cost = 32
-    engine_args = list(engine_args or [])
-    for index, value in enumerate(engine_args):
-        if value == "--pe-repeat-cost" and index + 1 < len(engine_args):
-            try:
-                repeat_cost = int(engine_args[index + 1])
-            except ValueError:
-                pass
-        elif value.startswith("--pe-repeat-cost="):
-            try:
-                repeat_cost = int(value.split("=", 1)[1])
-            except ValueError:
-                pass
-    command = [sys.executable, script, "learn", recording_dir,
-               "--length", str(length), "--engine", resolved_engine,
-               "--pe-depth", "4", "--pe-repeat-cost", str(repeat_cost)]
     # Several Lichess games may finish concurrently. Serialize the read/merge/
-    # atomic-write cycle so observations and the runtime index cannot race.
-    with FOREST_LEARN_LOCK:
-        proc = subprocess.run(command, cwd=os.path.dirname(script), text=True,
+    # atomic-write cycle so the prefix file and the runtime index cannot race.
+    with FOREST_LOCK:
+        proc = subprocess.run([sys.executable, script, "add", record_path],
+                              cwd=os.path.dirname(script), text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if proc.stdout:
             print(proc.stdout.rstrip(), file=sys.stderr)
         if proc.returncode:
-            print("forest: automatic learning failed: {}".format(proc.stderr.strip()), file=sys.stderr)
+            print("forest: adding the game to perhaps failed: {}".format(proc.stderr.strip()), file=sys.stderr)
             return False
         return True
 
@@ -497,7 +483,9 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start
                     if record:
                         print("{}: recorded authoritative result {}".format(
                             game_id, completed_result(completed_state)), file=sys.stderr)
-                        run_forest_learning(recording_dir, engine_path, forest_length, engine_args)
+                        # No learning after a game: the record itself is added to
+                        # forest/perhaps as-is, so forest_length no longer applies here.
+                        add_game_to_perhaps(record)
                 except OSError as error:
                     print("{}: cannot finalize forest recording: {}".format(game_id, error), file=sys.stderr)
 

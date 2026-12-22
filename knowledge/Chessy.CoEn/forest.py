@@ -174,6 +174,140 @@ def positive_sides_for(game):
     return [game["result"]]
 
 
+def perhaps_sides_for(game):
+    """Which side a game is recorded for in forest/perhaps.
+
+    The archive holds the games Chessy did not win: a loss is the opponent's
+    winning line (the side that beat Chessy), a draw is kept for both sides.
+    A Chessy win teaches nothing, so it is not recorded. Legacy untagged
+    records are assumed to be losses, like loss_side_for.
+    """
+    if game["result"] == "draw":
+        return ["white", "black"]
+    color = game.get("chessy_color")
+    if color:
+        return [] if game["result"] == color else [game["result"]]
+    return [game["result"]]
+
+
+def sort_perhaps(perhaps):
+    return sorted(perhaps,
+                  key=lambda x: (x["side"], 0 if x["result"] == "win" else 1,
+                                 " ".join(x["moves"])))
+
+
+def perhaps_from_records(records):
+    """Perhaps prefixes are the recorded games themselves: the whole line of
+    every game Chessy did not win, kept exactly as it was played. Nothing is
+    diagnosed or scored; only an identical line for the same side and result
+    merges, and then just its observation count grows."""
+    by_key = {}
+    for record in records:
+        if not record["moves"]:
+            continue
+        for side in perhaps_sides_for(record):
+            result = "draw" if record["result"] == "draw" else "win"
+            moves = list(record["moves"])
+            key = (side, result, " ".join(moves))
+            previous = by_key.get(key)
+            if previous is None:
+                by_key[key] = {"side": side, "moves": moves, "length": len(moves),
+                               "result": result, "source": record["source"],
+                               "game_id": record["id"], "observations": 1}
+            else:
+                previous["observations"] += 1
+    return sort_perhaps(list(by_key.values()))
+
+
+def write_perhaps(root, perhaps, prefix_length):
+    atomic_json(root / "perhaps" / "prefixes.json", {
+        "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": prefix_length,
+        "length_rule": "length of a prefix == length of the game it was recorded from",
+        "description": "Every game Chessy did not win, stored as-is: a loss is the "
+                       "opponent's winning line, a draw is kept for both sides. "
+                       "No diagnosis, no quality ranking.",
+        "ranking": ["wins and draws are separate tiers",
+                    "an identical line merges and its observation count grows"],
+        "prefixes": perhaps})
+
+
+def write_runtime_index(root, stable, perhaps, length):
+    """Compact runtime index consumed directly by the C engine. Each row is:
+    category side confidence UCI-moves...; the engine indexes each legal
+    next move and applies the requested four-level source priority."""
+    runtime_index = root / "prefixes" / "stable.tsv"
+    runtime_index.parent.mkdir(parents=True, exist_ok=True)
+    tmp_index = runtime_index.with_suffix(runtime_index.suffix + ".tmp")
+    with tmp_index.open("w", encoding="utf-8") as stream:
+        stream.write(f"# Chessy prefix runtime index v3; paradigm=tempo_pe_v1; length={length}"
+                     " (perhaps rows keep the whole game: prefix length == game length);"
+                     " priority=stable_won,stable_draw,perhaps_won,perhaps_draw\n")
+        for item in stable:
+            for outcome in item.get("validated_results", []):
+                category = "stable_won" if outcome == "win" else "stable_draw"
+                confidence = item["loss_support"] * 8 + item["positive_validation"] * 4
+                stream.write(" ".join([category, item["side"], str(confidence), *item["moves"]]) + "\n")
+        for item in perhaps:
+            category = "perhaps_won" if item["result"] == "win" else "perhaps_draw"
+            confidence = max(1, item["observations"])
+            stream.write(" ".join([category, item["side"], str(confidence), *item["moves"]]) + "\n")
+    os.replace(tmp_index, runtime_index)
+    return runtime_index
+
+
+def read_json(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def add(args):
+    """Append one recorded game to the perhaps prefixes as-is and refresh the
+    runtime index. This is the whole post-game step: no replay, no diagnosis,
+    no ranking - the recorded line itself is what the engine follows."""
+    root = Path(args.forest).resolve()
+    path = Path(args.game)
+    try:
+        first = path.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+    except (OSError, IndexError):
+        print(f"forest: cannot read a game line from {path}", file=sys.stderr)
+        return 1
+    parsed = parse_game_line(first)
+    if not parsed:
+        print(f"forest: no usable game record in {path}", file=sys.stderr)
+        return 1
+    record = {"result": parsed[0], "moves": parsed[1], "chessy_color": parsed[2],
+              "source": str(path)}
+    record["id"] = game_identity(record)
+    entries = perhaps_from_records([record])
+    if not entries:
+        # A loss for the recorded side (or an aborted-looking record) carries
+        # no perhaps line; loss games are only ever input to `forest.py learn`.
+        print(f"forest: {path} is a Chessy win; perhaps keeps opponent wins and draws only")
+        return 0
+    previous = read_json(root / "perhaps" / "prefixes.json", {})
+    by_key = {(e["side"], e["result"], " ".join(e["moves"])): e
+              for e in previous.get("prefixes", [])}
+    added = 0
+    for entry in entries:
+        key = (entry["side"], entry["result"], " ".join(entry["moves"]))
+        existing = by_key.get(key)
+        if existing is None:
+            by_key[key] = entry
+            added += 1
+        else:
+            existing["observations"] += 1
+    perhaps = sort_perhaps(list(by_key.values()))
+    prefix_length = previous.get("prefix_length", 0)
+    write_perhaps(root, perhaps, prefix_length)
+    stable = read_json(root / "prefixes" / "stable.json", {}).get("prefixes", [])
+    runtime_index = write_runtime_index(root, stable, perhaps, prefix_length)
+    print(f"forest: added {added} perhaps prefix(es) from {path}; "
+          f"{len(perhaps)} kept; index {runtime_index}")
+    return 0
+
+
 def learn(args):
     root = Path(args.forest).resolve()
     engine = Path(args.engine)
@@ -194,7 +328,6 @@ def learn(args):
         if previous.get("format") != 2 or previous.get("paradigm") != "tempo_pe_v1":
             for item in records.values():
                 item["analysis_length"] = 0
-                item["perhaps_length"] = 0
 
     incoming = list(collect_games([Path(p).resolve() for p in args.inputs]))
     if not incoming and not records:
@@ -231,23 +364,22 @@ def learn(args):
         elif record.get("analysis_length") != args.length:
             jobs.append(record)
 
-    # Positive games also get a cheap one-ply quality pass. Their prefixes
-    # are kept separately in forest/perhaps and never promoted automatically
-    # into the trusted runtime index.
-    perhaps_jobs = [r for r in all_records
-                    if positive_sides_for(r) and r["moves"]
-                    and r.get("perhaps_length") != args.length]
-    replay_jobs = jobs + [r for r in perhaps_jobs if r not in jobs]
-    try:
-        all_rows = diagnose_many(engine, [r["moves"][:args.length] for r in replay_jobs],
-                                 getattr(args, "pe_depth", 4), getattr(args, "pe_repeat_cost", 32))
-    except RuntimeError as exc:
-        print(f"forest: batch replay failed: {exc}", file=sys.stderr)
-        return 1
-
-    rows_by_id = {record["id"]: rows for record, rows in zip(replay_jobs, all_rows)}
+    # Loss replays score the fixed-length slice that feeds stable candidates.
+    # Games Chessy did not win are never replayed: their perhaps prefixes
+    # store the recorded line exactly as it was played (no diagnosis, no
+    # quality pass).
+    loss_rows_by_id = {}
+    if jobs:
+        try:
+            all_rows = diagnose_many(engine, [r["moves"][:args.length] for r in jobs],
+                                     getattr(args, "pe_depth", 4), getattr(args, "pe_repeat_cost", 32))
+        except RuntimeError as exc:
+            print(f"forest: batch replay failed: {exc}", file=sys.stderr)
+            return 1
+        for record, rows in zip(jobs, all_rows):
+            loss_rows_by_id[record["id"]] = rows
     for record in jobs:
-        rows = rows_by_id[record["id"]]
+        rows = loss_rows_by_id[record["id"]]
         record["analysis_length"] = args.length
         if not rows:
             record["diagnostics"] = []
@@ -263,28 +395,6 @@ def learn(args):
         record["candidate"] = first_bad is None
         record["first_bad_ply"] = first_bad
         record["reason"] = None if record["candidate"] else "king safety failure under worst-case PE search"
-
-    for record in perhaps_jobs:
-        rows = rows_by_id[record["id"]]
-        quality = {}
-        if rows:
-            for side in positive_sides_for(record):
-                own = [row for row in rows if row["side"] == side]
-                quality[side] = {
-                    # Transparent one-ply proxies, not a deep-search position
-                    # score: higher net/IC is better; lower material risk and
-                    # fewer broken support links are better.
-                    "pe_floor": min((row.get("pe_worst", 0) for row in own), default=0),
-                    "pe_total": sum(row.get("pe_worst", 0) for row in own),
-                    "pe_repeat_cost": sum(row.get("pe_repeat_cost", 0) for row in own),
-                    "net": sum(row["net"] for row in own),
-                    "ic_delta": sum(row["ic_delta"] for row in own),
-                    "material_risk": sum(max(0, row["loss"]) for row in own),
-                    "support_broken": sum(max(0, row["ms_broken"]) for row in own),
-                    "support_delta": sum(row["ms_delta"] for row in own),
-                }
-        record["perhaps_length"] = args.length
-        record["perhaps_quality"] = quality
 
     buckets = {}
     report_rows = []
@@ -337,40 +447,7 @@ def learn(args):
             item["status"] = "candidate"
             candidates.append(item)
 
-    # Keep every distinct positive prefix in a separate, deliberately
-    # untrusted pool. Wins and draws remain separate source tiers; within
-    # the same side/result/move prefix, the better one-ply quality replaces
-    # the older variant. A later inferior result cannot overwrite it.
-    perhaps_by_key = {}
-    for record in all_records:
-        if not record["moves"]:
-            continue
-        for side in positive_sides_for(record):
-            quality = record.get("perhaps_quality", {}).get(side)
-            if not quality:
-                continue
-            result = "draw" if record["result"] == "draw" else "win"
-            rank = (quality["pe_floor"], quality["pe_total"],
-                    -quality["pe_repeat_cost"], quality["net"],
-                    quality["ic_delta"], -quality["material_risk"],
-                    -quality["support_broken"], quality["support_delta"])
-            moves = record["moves"][:args.length]
-            key = (side, result, " ".join(moves))
-            previous = perhaps_by_key.get(key)
-            observations = 1 if previous is None else previous["observations"] + 1
-            entry = {"side": side, "moves": moves, "length": len(moves),
-                     "result": result, "quality": quality, "rank": list(rank),
-                     "source": record["source"], "game_id": record["id"],
-                     "observations": observations}
-            if previous is None or tuple(rank) > tuple(previous["rank"]):
-                entry["replaced"] = previous is not None
-                perhaps_by_key[key] = entry
-            else:
-                previous["observations"] = observations
-
-    perhaps = sorted(perhaps_by_key.values(),
-                     key=lambda x: (x["side"], 0 if x["result"] == "win" else 1,
-                                    " ".join(x["moves"])))
+    perhaps = perhaps_from_records(all_records)
 
     # Persist the replay cache first. Future calls only analyze newly seen games
     # (or all losses when the requested prefix length changes).
@@ -381,33 +458,8 @@ def learn(args):
         "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": args.length, "prefixes": stable})
     atomic_json(root / "prefixes" / "candidates.json", {
         "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": args.length, "prefixes": candidates})
-    atomic_json(root / "perhaps" / "prefixes.json", {
-        "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": args.length,
-        "description": "Promising prefixes scored with king safety, worst-case tempo/piece economy, then net material loss.",
-        "ranking": ["wins and draws are separate tiers", "higher worst-case Piece Economy floor",
-                    "higher total worst-case Piece Economy score", "lower repeated-piece move cost",
-                    "higher net", "higher IC delta", "lower material risk",
-                    "fewer broken support links", "higher support delta"],
-        "prefixes": perhaps})
-
-    # Compact runtime index consumed directly by the C engine. Each row is:
-    # category side confidence UCI-moves...; the engine indexes each legal
-    # next move and applies the requested four-level source priority.
-    runtime_index = root / "prefixes" / "stable.tsv"
-    runtime_index.parent.mkdir(parents=True, exist_ok=True)
-    tmp_index = runtime_index.with_suffix(runtime_index.suffix + ".tmp")
-    with tmp_index.open("w", encoding="utf-8") as stream:
-        stream.write(f"# Chessy prefix runtime index v3; paradigm=tempo_pe_v1; length={args.length}; priority=stable_won,stable_draw,perhaps_won,perhaps_draw\n")
-        for item in stable:
-            for outcome in item.get("validated_results", []):
-                category = "stable_won" if outcome == "win" else "stable_draw"
-                confidence = item["loss_support"] * 8 + item["positive_validation"] * 4
-                stream.write(" ".join([category, item["side"], str(confidence), *item["moves"]]) + "\n")
-        for item in perhaps:
-            category = "perhaps_won" if item["result"] == "win" else "perhaps_draw"
-            confidence = max(1, item["observations"])
-            stream.write(" ".join([category, item["side"], str(confidence), *item["moves"]]) + "\n")
-    os.replace(tmp_index, runtime_index)
+    write_perhaps(root, perhaps, args.length)
+    runtime_index = write_runtime_index(root, stable, perhaps, args.length)
 
     counts = Counter(r["result"] for r in all_records)
     chessy_counts = Counter()
@@ -451,7 +503,7 @@ def learn(args):
     atomic_json(root / "reports" / "learning.json", report)
     print(f"forest: {len(all_records)} games ({counts['white']} white wins, {counts['black']} black wins, {counts['draw']} draws); {new_count} new")
     print(f"forest: replayed {len(jobs)} loss games; {analyzed_losses} loss-derived prefixes at length {args.length}; {len(stable)} stable, {len(candidates)} candidates")
-    print(f"forest: {len(perhaps)} positive prefixes kept in {root / 'perhaps' / 'prefixes.json'}")
+    print(f"forest: {len(perhaps)} perhaps prefixes kept in {root / 'perhaps' / 'prefixes.json'}")
     print(f"forest: wrote {root / 'prefixes' / 'stable.json'}")
     print(f"forest: wrote C runtime index {runtime_index} (stable won > stable draw > perhaps won > perhaps draw)")
     return 0
@@ -465,7 +517,8 @@ def show(args):
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"prefixes": []}
         if name == "perhaps":
             items = sorted(data.get("prefixes", []),
-                           key=lambda x: tuple(x.get("rank", [])), reverse=True)
+                           key=lambda x: (x["side"], 0 if x["result"] == "win" else 1,
+                                          " ".join(x["moves"])))
         else:
             items = sorted(data.get("prefixes", []),
                            key=lambda x: (x["loss_support"], x["positive_validation"]), reverse=True)
@@ -473,12 +526,8 @@ def show(args):
         shown = items if args.all else items[:args.limit]
         for item in shown:
             if name == "perhaps":
-                quality = item["quality"]
                 print(f"  side={item['side']} result={item['result']} seen={item['observations']} "
-                      f"pe-floor={quality['pe_floor']} pe-total={quality['pe_total']} "
-                      f"repeat-cost={quality['pe_repeat_cost']} net={quality['net']} ic={quality['ic_delta']} "
-                      f"material-risk={quality['material_risk']} support-breaks={quality['support_broken']} "
-                      f"{' '.join(item['moves'])}")
+                      f"length={item['length']} {' '.join(item['moves'])}")
             else:
                 print(f"  side={item['side']} n={item['loss_support']} positive={item['positive_validation']}  {' '.join(item['moves'])}")
         if len(shown) < len(items):
@@ -502,6 +551,9 @@ def main():
     p.add_argument("--min-positive", type=int, default=1, help="matching win/draw validations required")
     p.add_argument("--reset", action="store_true", help="discard cached observations and rebuild from inputs")
     p.set_defaults(func=learn)
+    p = sub.add_parser("add", help="append one recorded game to the perhaps prefixes as-is")
+    p.add_argument("game", help=".game file written after a finished game")
+    p.set_defaults(func=add)
     p = sub.add_parser("show", help="show stable and candidate prefixes")
     p.add_argument("--limit", type=int, default=20, help="entries per category (default: 20)")
     p.add_argument("--all", action="store_true", help="show every prefix")

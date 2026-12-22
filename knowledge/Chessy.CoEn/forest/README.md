@@ -4,9 +4,8 @@
 Piece Economy paradigm as BF. Every recorded move is scored with a full-width
 worst-case reply search (`--pe-depth`, default 4 plies including the played
 move), with repeated-piece move costs (`--pe-repeat-cost`, default 32 cp).
-King safety is a hard gate; among safe lines, the forest ranks worst-case
-Piece Economy first, then repeated-piece cost, then net material loss. It
-stores the human-readable JSON forest and emits `prefixes/stable.tsv`, a compact
+King safety is a hard gate for loss-derived candidates. It stores the
+human-readable JSON forest and emits `prefixes/stable.tsv`, a compact
 runtime index consumed directly by the C engine.
 
 ## Build and inspect
@@ -19,21 +18,23 @@ python3 forest.py show
 Stable entries and promising win/draw entries are exported to the runtime
 index. Candidate loss-derived prefixes are never used during live play.
 
-## Promising wins and draws
+## Opponent wins and draws
 
-Every completed win or draw contributes up to its first `--length` plies to
-`forest/perhaps/prefixes.json`, on the side that won (or Chessy's side for a
-draw; legacy untagged draws are recorded for both sides). This is a separate
-archive from the stable JSON, but its entries are exported into `stable.tsv`
-under the `perhaps_won` and `perhaps_draw` source tags.
+Every game Chessy did not win contributes a perhaps prefix whose length equals
+the length of the game it was recorded from — the whole line, not the fixed
+`--length` slice used for loss-derived stable candidates. A loss is recorded
+for the side that won it (the opponent's winning line); a draw is recorded for
+both sides. A Chessy win is not recorded: a game we can already win has nothing
+to teach. Legacy untagged records are assumed to be losses, so their winner is
+recorded. This is a separate archive from the stable JSON, but its entries are
+exported into `stable.tsv` under the `perhaps_won` and `perhaps_draw` source
+tags.
 
-Wins and draws are stored as separate tiers, so a draw cannot erase a win and
-a win does not erase the draw alternative. Within an identical side/result/move
-prefix, a better game replaces its saved variant: higher summed one-ply net and
-IC deltas, then lower material-risk and support-break totals, then higher
-support delta. These are transparent diagnostic proxies, not a deep-search
-evaluation. The observation count is retained when a prefix is seen again.
-Different move sequences remain separate alternatives.
+Games are stored exactly as they were played: no replay, no diagnosis, no
+quality ranking. Wins and draws are separate tiers, so a draw cannot erase a
+win and a win does not erase the draw alternative. Re-adding an identical
+side/result/move line only raises its observation count; different move
+sequences remain separate alternatives.
 
 ## Live use
 
@@ -77,12 +78,31 @@ and its confidence.
 `CHESSY_FOREST` is a file path, not a directory. An absent default index is
 silently treated as an empty forest, preserving memoryless/fallback behavior.
 
+#### Piece-economy opening guidance (direct perhaps consumption)
+
+Independently of the runtime index above, `--piece-economy` makes the engine
+follow a `forest/perhaps/prefixes.json` line from the start of the game:
+the prefix with the fewest moves per piece is chosen, won-side prefixes
+outrank draw prefixes, and when no prefix covers the position the original
+piece-economy search applies. Each perhaps prefix keeps the full length of
+the game it was learned from, so a line can guide a whole game. See the
+Chessy `README.md` section "Piece-economy opening guidance" for the exact
+order, the `CHESSY_PERHAPS=<file|none>` override, and the rule that a prefix
+providing an illegal move falls back to the original piece-economy behavior.
+This reads the perhaps archive directly and is unaffected by `CHESSY_FOREST`.
+
 
 #### Live Lichess feedback loop
 
 `lichess_bot.py` finalizes each completed game using the Lichess game-state result,
-then invokes `forest.py learn <recording-dir> --length N`. The bot serializes
-concurrent learner runs. The learner refreshes the four-tier runtime index;
-the C engine loads the absolute index path at startup, so a forest refreshed
-after a game is used by the next game, not retroactively by the engine process
-that just finished.
+then runs `forest.py add <record>`: the game is appended to
+`forest/perhaps/prefixes.json` as-is and `prefixes/stable.tsv` is rewritten from
+the existing stable JSON plus the perhaps entries. Nothing else is learned from
+the game — no replay, no diagnosis — so `forest.py learn` stays a manual step for
+the loss-derived stable prefixes. The bot serializes concurrent appends. The C
+engine loads the absolute index path at startup, so a prefix added after a game is
+used by the next game, not retroactively by the engine process that just finished.
+
+```sh
+python3 forest.py add ./games/game-id.game   # one finished game, as-is
+```

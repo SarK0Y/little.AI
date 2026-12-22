@@ -120,15 +120,20 @@ class ForestTests(unittest.TestCase):
             self.assertIsNotNone(parsed)
             self.assertEqual(parsed[2], "black")
 
-    def test_perhaps_keeps_wins_and_draws_as_separate_tiers(self):
+    def test_perhaps_records_opponent_wins_and_both_draw_sides(self):
+        # Perhaps holds the games Chessy did not win: a loss is the opponent's
+        # winning line, a draw is kept for both sides, a Chessy win is skipped
+        # (a game we can already win has nothing to teach).
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             games = root / "games"
             games.mkdir()
             (games / "draw.game").write_text(
                 "1/2 @chessy=white e2e4 e7e5\n", encoding="utf-8")
+            (games / "loss.game").write_text(
+                "0-1 @chessy=white e2e4 e7e5\n", encoding="utf-8")
             (games / "win.game").write_text(
-                "1-0 @chessy=white e2e4 e7e5\n", encoding="utf-8")
+                "1-0 @chessy=white d2d4 d7d5\n", encoding="utf-8")
             original = forest.diagnose_many
             forest.diagnose_many = lambda _engine, move_lists, *settings: [[
                 {"ply": i + 1, "move": m, "side": "white" if i % 2 == 0 else "black",
@@ -144,16 +149,119 @@ class ForestTests(unittest.TestCase):
             finally:
                 forest.diagnose_many = original
             data = json.loads((root / "forest/perhaps/prefixes.json").read_text())
-            self.assertEqual(len(data["prefixes"]), 2)
-            by_result = {item["result"]: item for item in data["prefixes"]}
-            self.assertEqual(set(by_result), {"win", "draw"})
-            for item in by_result.values():
-                self.assertEqual(item["side"], "white")
+            self.assertEqual(len(data["prefixes"]), 3)
+            by_key = {(item["side"], item["result"]): item for item in data["prefixes"]}
+            self.assertEqual(set(by_key), {("black", "win"), ("white", "draw"), ("black", "draw")})
+            for item in by_key.values():
                 self.assertEqual(item["moves"], ["e2e4", "e7e5"])
                 self.assertEqual(item["observations"], 1)
             runtime = (root / "forest/prefixes/stable.tsv").read_text(encoding="utf-8")
-            self.assertIn("perhaps_won white 1 e2e4 e7e5", runtime)
+            self.assertIn("perhaps_won black 1 e2e4 e7e5", runtime)
             self.assertIn("perhaps_draw white 1 e2e4 e7e5", runtime)
+            self.assertIn("perhaps_draw black 1 e2e4 e7e5", runtime)
+            self.assertNotIn("perhaps_won white", runtime)
+
+    def test_perhaps_prefix_length_equals_whole_game_length(self):
+        # A new perhaps prefix keeps the length of the game it is recorded
+        # from: the whole line, never the --length slice. The record is a
+        # Chessy loss, so the line is stored for the opponent that won it.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            games = root / "games"
+            games.mkdir()
+            (games / "loss.game").write_text(
+                "0-1 @chessy=white e2e4 e7e5 g1f3 b8c6 f1c4\n", encoding="utf-8")
+            original = forest.diagnose_many
+            forest.diagnose_many = lambda _engine, move_lists, *settings: [[
+                {"ply": i + 1, "move": m, "side": "white" if i % 2 == 0 else "black",
+                 "gain": 0, "loss": 0, "net": 10, "al_cost": 0,
+                 "ic_delta": 2, "support": 0, "ms_delta": 1,
+                 "ms_broken": 0, "ms_fresh": 0} for i, m in enumerate(moves)]
+                for moves in move_lists]
+            try:
+                args = type("Args", (), {"forest": str(root / "forest"),
+                    "engine": str(root / "chessy"), "inputs": [str(games)],
+                    "length": 2, "min_losses": 2, "min_positive": 1, "reset": False})()
+                self.assertEqual(forest.learn(args), 0)
+            finally:
+                forest.diagnose_many = original
+            data = json.loads((root / "forest/perhaps/prefixes.json").read_text())
+            self.assertEqual(len(data["prefixes"]), 1)
+            item = data["prefixes"][0]
+            self.assertEqual(item["moves"], ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"])
+            self.assertEqual(item["length"], 5)
+            self.assertEqual(item["side"], "black")
+            self.assertEqual(item["result"], "win")
+            runtime = (root / "forest/prefixes/stable.tsv").read_text(encoding="utf-8")
+            self.assertIn("perhaps_won black 1 e2e4 e7e5 g1f3 b8c6 f1c4", runtime)
+
+    def test_add_appends_recorded_game_as_is_without_learning(self):
+        # The post-game step is only "add the game": nothing is replayed,
+        # diagnosed or ranked, and re-adding the same line just counts it again.
+        # The record is a Chessy loss, so it is kept as the opponent's win.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = root / "game.game"
+            record.write_text("0-1 @chessy=white e2e4 e7e5 g1f3\n", encoding="utf-8")
+            args = type("Args", (), {"forest": str(root / "forest"), "game": str(record)})()
+            original = forest.diagnose_many
+            forest.diagnose_many = lambda *a, **k: (_ for _ in ()).throw(
+                AssertionError("add must not run a diagnosis"))
+            try:
+                self.assertEqual(forest.add(args), 0)
+                self.assertEqual(forest.add(args), 0)
+                # A Chessy win adds nothing: only losses and draws are recorded.
+                won = root / "won.game"
+                won.write_text("1-0 @chessy=white d2d4 d7d5\n", encoding="utf-8")
+                self.assertEqual(forest.add(type("Args", (), {
+                    "forest": str(root / "forest"), "game": str(won)})()), 0)
+            finally:
+                forest.diagnose_many = original
+            data = json.loads((root / "forest/perhaps/prefixes.json").read_text())
+            self.assertEqual(len(data["prefixes"]), 1)
+            item = data["prefixes"][0]
+            self.assertEqual(item["moves"], ["e2e4", "e7e5", "g1f3"])
+            self.assertEqual(item["side"], "black")
+            self.assertEqual(item["result"], "win")
+            self.assertEqual(item["length"], 3)
+            self.assertEqual(item["observations"], 2)
+            self.assertNotIn("quality", item)
+            # The CLI subcommand works too, and a fresh forest keeps the stable
+            # rows it already had (none here) alongside the new perhaps row.
+            cli_root = root / "cli-forest"
+            proc = subprocess.run(
+                [str(Path(forest.__file__)), "--forest", str(cli_root), "add", str(record)],
+                text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            runtime = (cli_root / "prefixes" / "stable.tsv").read_text(encoding="utf-8")
+            self.assertIn("paradigm=tempo_pe_v1", runtime.splitlines()[0])
+            self.assertIn("perhaps_won black 1 e2e4 e7e5 g1f3", runtime)
+
+    def test_engine_follows_whole_game_perhaps_prefix_deep_into_the_game(self):
+        # The engine holds whole-game lines (longest recording: 149 plies),
+        # so a perhaps prefix still guides far beyond any fixed prefix length.
+        engine = Path(__file__).with_name("chessy")
+        games_file = Path(__file__).with_name("chessy.games")
+        if not engine.exists() or not games_file.exists():
+            self.skipTest("build chessy and keep chessy.games beside it")
+        parsed = forest.parse_game_line(games_file.read_text(encoding="utf-8").splitlines()[0])
+        self.assertIsNotNone(parsed)
+        moves = parsed[1]
+        self.assertGreater(len(moves), 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            perhaps = Path(tmp) / "prefixes.json"
+            perhaps.write_text(json.dumps({"prefixes": [
+                {"moves": moves, "result": "win", "side": "white", "observations": 1}]}),
+                encoding="utf-8")
+            env = os.environ.copy()
+            env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
+                        "CHESSY_PERHAPS": str(perhaps)})
+            played, expected = " ".join(moves[:100]), moves[100]
+            out = subprocess.run([str(engine), "--piece-economy"], env=env, check=True,
+                                 input=f"position startpos moves {played}\ngo\n",
+                                 capture_output=True, text=True).stdout
+            self.assertIn(f"bestmove {expected}", out)
+            self.assertIn("piece-economy=prefix(perhaps-won", out)
 
     def test_learn_stable_and_candidate_prefixes(self):
         with tempfile.TemporaryDirectory() as tmp:
