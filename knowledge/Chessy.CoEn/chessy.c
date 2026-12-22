@@ -36,6 +36,9 @@ static int depth_cli_set;
 static int piece_economy_enabled;
 static int pe_repeat_cost = 32;
 static int forest_pe_depth = 4;
+/* notes/prefix attack.md, gate 4: a prefix line is followed only while its
+ * moves-per-piece at the ply stays within this ratio of the game's own pace. */
+static double tolerance_ratio = 0.75;
 
 static int parse_depth_value(const char *s, int *out) {
     char *end = NULL;
@@ -44,6 +47,16 @@ static int parse_depth_value(const char *s, int *out) {
     v = strtol(s, &end, 10);
     if (*end || v < 1 || v > 64) return 0;
     *out = (int)v;
+    return 1;
+}
+
+static int parse_ratio_value(const char *s, double *out) {
+    char *end = NULL;
+    double v;
+    if (!s || !*s) return 0;
+    v = strtod(s, &end);
+    if (*end || !(v > 0.0) || v > 1.0) return 0;
+    *out = v;
     return 1;
 }
 
@@ -101,6 +114,18 @@ static int parse_atom_flags(int *argc, char **argv) {
         } else if (!strncmp(arg, "--pe-depth=", 11)) {
             if (!parse_depth_value(arg + 11, &forest_pe_depth)) {
                 fprintf(stderr, "chessy: --pe-depth requires an integer from 1 to 64\n");
+                return 0;
+            }
+            continue;
+        } else if (!strcmp(arg, "--tolerance-ratio")) {
+            if (++i >= *argc || !parse_ratio_value(argv[i], &tolerance_ratio)) {
+                fprintf(stderr, "chessy: --tolerance-ratio requires a float greater than 0 and at most 1\n");
+                return 0;
+            }
+            continue;
+        } else if (!strncmp(arg, "--tolerance-ratio=", 18)) {
+            if (!parse_ratio_value(arg + 18, &tolerance_ratio)) {
+                fprintf(stderr, "chessy: --tolerance-ratio requires a float greater than 0 and at most 1\n");
                 return 0;
             }
             continue;
@@ -1911,6 +1936,21 @@ static void piece_track_move(const Pos *p, Move m, PieceTrack *t) {
             t->repeat_cost[side] = (unsigned short)(v > 60000U ? 60000U : v);
         }
     }
+    /* Castling moves two pieces: follow the rook too, or its later moves would
+     * be charged to the king's identity (and its repeats never charged). */
+    if (PTYPE(p->sq[from]) == KING && (from & 7) == 4 && ((to & 7) == 6 || (to & 7) == 2)) {
+        int rank = from >> 3, home = (to & 7) == 6 ? 7 : 0, dest = (to & 7) == 6 ? 5 : 3;
+        uint8_t rid = t->id_at[rank * 8 + home];
+        t->id_at[rank * 8 + home] = 0;
+        t->id_at[rank * 8 + dest] = rid;
+        if (rid) {
+            unsigned n = ++t->moves[rid];
+            if (n > 1) {
+                unsigned v = (unsigned)t->repeat_cost[side] + (unsigned)pe_repeat_cost;
+                t->repeat_cost[side] = (unsigned short)(v > 60000U ? 60000U : v);
+            }
+        }
+    }
 }
 /* Position initiative: legal checking continuations are the strongest tempo
  * signal; mobility is a smaller tie-breaker.  The opponent's best replies are
@@ -2088,6 +2128,25 @@ static int pe_pfx_prefers(const PePfx *a, const PePfx *b) {
     return a->nm < b->nm;
 }
 
+/* Moves by a single piece of `side`: the "moves per piece" pace, measured
+ * either on the game so far (PeV) or on a prefix line (PreV). */
+static int moves_per_piece_for(const Pos *p, const PieceTrack *t, int side) {
+    int mx = 0;
+    for (int sq = 0; sq < 64; sq++) {
+        int pc = p->sq[sq];
+        if (!pc || PCOL(pc) != side) continue;
+        int id = t->id_at[sq];
+        if (id && t->moves[id] > mx) mx = t->moves[id];
+    }
+    return mx;
+}
+/* Total moves in the track: the ply the game has reached. */
+static int track_ply(const PieceTrack *t) {
+    int n = 0;
+    for (int id = 1; id <= 64; id++) n += t->moves[id];
+    return n;
+}
+
 /* Replay the line from the initial position, index every own move and score
  * the line's move concentration.  An illegal line is simply not a usable
  * guide; it is dropped, never fatal - which means the original piece-economy
@@ -2123,6 +2182,21 @@ static void pe_pfx_add(char mv[][8], int nm, int side, int won, long obs) {
     for (int i = 1; i < pe_pfx_count; i++)
         if (pe_pfx_prefers(&pe_pfx[worst], &pe_pfx[i])) worst = i;
     if (pe_pfx_prefers(&e, &pe_pfx[worst])) pe_pfx[worst] = e;
+}
+
+/* Moves per piece of the recorded side at a given ply: replay the line from
+ * the start up to that ply, the same walk pe_pfx_add does at load time. */
+static int pe_pfx_pace_at(const PePfx *e, int ply) {
+    Pos pos; pos_from_fen(&pos, START_FEN);
+    PieceTrack own; piece_track_init(&pos, &own);
+    int upto = e->nm < ply ? e->nm : ply;
+    for (int i = 0; i < upto; i++) {
+        Move m = e->mv[i];
+        if (!m) break;                      /* an illegal line never reaches the table */
+        if (pos.side == e->side) piece_track_move(&pos, m, &own);
+        pos = make_move(&pos, m);
+    }
+    return moves_per_piece_for(&pos, &own, e->side);
 }
 
 /* Minimal JSON reader for forest/perhaps/prefixes.json.  The file is
@@ -2294,7 +2368,7 @@ static void pe_pfx_load(void) {
 /* The guided move at this position: the best matching prefix's next own move.
  * Won-side prefixes outrank draw prefixes (1.1 over 1.2); no match -> 0, the
  * caller keeps the original piece-economy behavior (1.3). */
-static Move pe_prefix_move(const Pos *p, int *won_out) {
+static Move pe_prefix_move(const Pos *p, int *won_out, const PePfx **line_out) {
     if (!piece_economy_enabled || !pe_pfx_on) return 0;
     uint64_t h = pos_hash(p);
     const PePfx *best = NULL;
@@ -2308,9 +2382,45 @@ static Move pe_prefix_move(const Pos *p, int *won_out) {
             }
     }
     if (won_out) *won_out = best ? best->won : 0;
+    if (line_out) *line_out = best;
     return best ? bm : 0;
 }
 
+/* notes/prefix attack.md: the prefix move is played only while
+ *   1. the next move is legal,
+ *   2. the king stays safe - no check after it, no mate in one as a reply,
+ *   3. its material loss is not worse than the move the original
+ *      piece-economy behavior provides,
+ *   4. its moves-per-piece at this ply stays within --tolerance-ratio of the
+ *      pace the game itself has kept so far.
+ * NULL means follow the line; otherwise the string says why it is refused. */
+static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
+                                  Move pm, const PePfx *line, const PieceTrack *gtrack) {
+    int idx = -1;
+    for (int i = 0; i < n; i++) if (cs[i].m == pm) { idx = i; break; }
+    if (idx < 0) return "provides an illegal move";                     /* gate 1 */
+    Pos q = make_move(p, pm);
+    if (in_check(&q, p->side)) return "leaves the king in check";       /* gate 2 (legality already forbids it) */
+    {
+        Move lm[256];
+        int cnt = gen_legal(&q, lm);
+        Fatal fi;
+        fatal_move_checker(&q, lm, cnt, p->side, &fi);
+        if (fi.kind == 3) return "walks into mate in one";              /* gate 2 */
+    }
+    if (best >= 0 && cs[idx].ev.threat > cs[best].ev.threat)            /* gate 3 */
+        return "loses more material than the piece-economy move";
+    if (line && gtrack) {                                               /* gate 4 */
+        int ply = track_ply(gtrack);
+        int prev = pe_pfx_pace_at(line, ply), pev = moves_per_piece_for(p, gtrack, p->side);
+        if (prev > 0 && pev > 0) {
+            int lo = prev < pev ? prev : pev, hi = prev < pev ? pev : prev;
+            if ((double)lo / (double)hi < tolerance_ratio)
+                return "moves per piece outside --tolerance-ratio";
+        }
+    }
+    return NULL;
+}
 /* ---------- policies: the workable set narrows with every move ---------- */
 enum { P_BASE, P_RNG, P_BF, P_RNGBF, P_VIOLENT, P_KILL, N_POL };
 static const char *POLNAME[N_POL] = {"base", "rng", "bf", "rngbf", "violent", "kill"};
@@ -2323,7 +2433,7 @@ static unsigned rnd(void) { rnd_state = rnd_state * 1103515245u + 12345u; return
 static long mem_moves, mem_active;                              /* arena diagnostics: moves where memory had an opinion */
 static int explore;                                              /* CHESSY_SEED != 0: vary among near-equal moves */
 
-static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
+static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack) {
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     if (!n) return 0;
@@ -2346,22 +2456,22 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
      * behavior below applies unchanged. */
     if (piece_economy_enabled && pe_pfx_on) {
         int won = 0;
-        Move pm = pe_prefix_move(p, &won);
+        const PePfx *line = NULL;
+        Move pm = pe_prefix_move(p, &won, &line);
         if (pm) {
-            int legal = 0, mate = 0;
-            for (int i = 0; i < n; i++) {
-                if (cs[i].m == pm) legal = 1;
+            int mate = 0;
+            for (int i = 0; i < n; i++)
                 if (atom_enabled[A_MATE] && cs[i].ev.obs[A_MATE]) mate = 1;
-            }
-            if (legal && !mate) {           /* a mate in hand still outranks the book line */
+            const char *reject = pe_prefix_gate(p, cs, n, best, pm, line, gtrack);
+            if (!reject && !mate) {         /* a mate in hand still outranks the book line */
                 if (trace) { char b[8]; move_to_str(pm, b);
                     printf("  path: piece-economy prefix (forest/perhaps, %s side, minimal moves per piece): %s\n",
                            won ? "won" : "draw", b); }
                 return pm;
             }
-            if (!legal && trace)
-                printf("  path: piece-economy prefix (forest/perhaps) provided an illegal move: "
-                       "switching to the original piece-economy behavior\n");
+            if (trace && reject)
+                printf("  path: piece-economy prefix (forest/perhaps) %s: "
+                       "switching to the original piece-economy behavior\n", reject);
         }
     }
     if (cs[best].instinct_rank == R_PREFIX) {
@@ -2446,7 +2556,8 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co) {
 /* Emit a compact, UCI-safe diagnostic for the move Chessy actually chose.
  * gain is immediate captured/promotion material; loss is the best material
  * the opponent can win on its next move (the existing one-ply threat metric). */
-static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *co, Move chosen) {
+static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *co,
+                               Move chosen, const PieceTrack *gtrack) {
     if (!chosen) return;
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
@@ -2472,8 +2583,11 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
                                       forest_tier_name(cs[i].forest_tier), cs[i].forest_weight);
         if (piece_economy_enabled && pe_pfx_on) {
             int won = 0;
-            Move pm = pe_prefix_move(p, &won);
-            if (pm == chosen)
+            const PePfx *line = NULL;
+            Move pm = pe_prefix_move(p, &won, &line);
+            int bi = 0;                        /* what the original piece-economy behavior would play */
+            for (int k = 1; k < n; k++) if (candidate_better(&cs[k], &cs[bi])) bi = k;
+            if (pm == chosen && !pe_prefix_gate(p, cs, n, bi, pm, line, gtrack))
                 printf(" piece-economy=prefix(perhaps-%s, minimal moves per piece)",
                        won ? "won" : "draw");
         }
@@ -2510,7 +2624,7 @@ static void print_derivation(Co *co, const Cand *c) {
     if (!any) printf("    (none: neutral move)\n");
 }
 
-static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
+static void why(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack) {
     Cand cs[256]; Ctx ctx; char fen[100], ms[8];
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     pos_to_fen(p, fen);
@@ -2521,7 +2635,7 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co) {
     printf("%s\n", ctx.bal < 0 ? "; TRADE polarity flipped" : "");
     printf("2. decision path (policy %s, brute force budget %ld nodes, depth <= %d):\n", POLNAME[cur_policy], node_limit, max_depth);
     trace = 1;
-    Move m = choose(p, hist, nh, co);
+    Move m = choose(p, hist, nh, co, gtrack);
     trace = 0;
     if (!m) { printf("   no legal move\n"); return; }
     move_to_str(m, ms);
@@ -2582,15 +2696,18 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
 }
 
 /* ---------- game / memory / UCI ---------- */
-typedef struct { Pos pos; uint64_t hist[4096]; int nh; Move mv[1024]; int nm; int startpos; int branch; } Game;
+typedef struct { Pos pos; uint64_t hist[4096]; int nh; Move mv[1024]; int nm; int startpos; int branch;
+                 PieceTrack track; } Game;   /* track: moves per piece of the game so far (prefix gate 4) */
 
 static void game_set(Game *g, const char *fen) {
     pos_from_fen(&g->pos, fen); g->nh = 0; g->nm = 0;
     g->startpos = !strcmp(fen, START_FEN); g->branch = -1;
+    piece_track_init(&g->pos, &g->track);
     g->hist[g->nh++] = pos_hash(&g->pos);
 }
 static int game_move(Game *g, const char *s) {
     Move m = str_to_move(&g->pos, s); if (!m) return 0;
+    piece_track_move(&g->pos, m, &g->track);
     g->pos = make_move(&g->pos, m);
     if (g->nh < 4095) g->hist[g->nh++] = pos_hash(&g->pos);
     if (g->nm < 1024) g->mv[g->nm++] = m;
@@ -2710,9 +2827,9 @@ static void uci_loop(Co *co) {
         } else if (!strncmp(line, "go", 2)) {
             opponent_prefix_ply = g.nm;
             opponent_prefix_root_hash = pos_hash(&g.pos);
-            Move m = choose(&g.pos, g.hist, g.nh, co);
+            Move m = choose(&g.pos, g.hist, g.nh, co, &g.track);
             opponent_prefix_ply = -1;
-            if (m) { report_chosen_move(&g.pos, g.hist, g.nh, co, m); move_to_str(m, ms); printf("bestmove %s\n", ms); } else puts("bestmove 0000");
+            if (m) { report_chosen_move(&g.pos, g.hist, g.nh, co, m, &g.track); move_to_str(m, ms); printf("bestmove %s\n", ms); } else puts("bestmove 0000");
         } else if (!strncmp(line, "quit", 4)) break;
         fflush(stdout);
     }
@@ -2727,7 +2844,7 @@ static void play_on(Co *co, int random_side, Game *g) {              /* continue
     for (int ply = g->nm; ply < 300; ply++) {
         Move l[256]; int n = gen_legal(&g->pos, l);
         if (!n || g->pos.half >= 100) break;
-        Move m = g->pos.side == random_side ? l[rnd() % n] : choose(&g->pos, g->hist, g->nh, co);
+        Move m = g->pos.side == random_side ? l[rnd() % n] : choose(&g->pos, g->hist, g->nh, co, &g->track);
         char s[8]; move_to_str(m, s); game_move(g, s);
     }
 }
@@ -2869,7 +2986,7 @@ static void arena(Co *co, int games, double *score, int *w, int *d, int *l) {
             mem_on = g.pos.side == mem_side;
             cur_policy = mem_on ? arena_pol : P_BASE;                    /* the policy belongs to the learned side */
             ap_cur = mem_on ? ap_env : 0; poc_cur = mem_on ? poc_env : 0; fatal_cur = mem_on ? fatal_env : 0; ms_cur = mem_on ? ms_env : 0; threat_cur = mem_on ? threat_env : 0;
-            Move m = choose(&g.pos, g.hist, g.nh, co);
+            Move m = choose(&g.pos, g.hist, g.nh, co, &g.track);
             char s[8]; move_to_str(m, s); game_move(&g, s);
         }
         mem_on = 1; cur_policy = arena_pol; ap_cur = ap_env; poc_cur = poc_env; fatal_cur = fatal_env; ms_cur = ms_env; threat_cur = threat_env;
@@ -2938,12 +3055,12 @@ int main(int argc, char **argv) {
     } else if (!strcmp(mode, "explain")) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN); explain(&g.pos, g.hist, g.nh, &co);
     } else if (!strcmp(mode, "why")) {
-        game_set(&g, argc > 2 ? argv[2] : START_FEN); why(&g.pos, g.hist, g.nh, &co);
+        game_set(&g, argc > 2 ? argv[2] : START_FEN); why(&g.pos, g.hist, g.nh, &co, &g.track);
     } else if (!strcmp(mode, "bestmove")) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN);
         opponent_prefix_ply = 0;
         opponent_prefix_root_hash = pos_hash(&g.pos);
-        Move m = choose(&g.pos, g.hist, g.nh, &co);
+        Move m = choose(&g.pos, g.hist, g.nh, &co, &g.track);
         opponent_prefix_ply = -1;
         char ms[8]; move_to_str(m, ms); puts(ms);
     } else if (!strcmp(mode, "vsrandom")) {
@@ -3005,7 +3122,7 @@ int main(int argc, char **argv) {
                 fatal_cur = g.pos.side == a_side ? fatal_env : 0;              /* and the fatal_move_checker */
                 threat_cur = g.pos.side == a_side ? threat_env : 0;            /* and the mate_threat_checker */
                 ms_cur = (g.pos.side == a_side || getenv("CHESSY_B_MUTUAL")) ? ms_env : 0;    /* so does mutual support */
-                Move m = choose(&g.pos, g.hist, g.nh, &co);
+                Move m = choose(&g.pos, g.hist, g.nh, &co, &g.track);
                 char sm[8]; move_to_str(m, sm); game_move(&g, sm);
             }
             cur_policy = P_BASE; narrow_w_g = narrow_env; ap_cur = ap_env; poc_cur = poc_env; fatal_cur = fatal_env; ms_cur = ms_env; threat_cur = threat_env;
@@ -3042,7 +3159,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }
