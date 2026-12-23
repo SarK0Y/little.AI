@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <time.h>
+#include <unistd.h>
 
 enum { A_MATE, A_STALE, A_CHECK, A_WINS, A_LOSES, A_HANG, A_TRADE, A_DEVELOP, A_CENTER,
        A_CASTLE, A_KINGACT, A_PUSH, A_REPEAT, A_CTRSTEP, A_PROTECT, A_LOOSE, A_MEMGOOD, A_MEMBAD, A_PSGOOD, A_PSBAD, A_KEEPLOW, A_AP, A_PKT, A_POCMAX, A_FATAL, A_PREFIX, A_EXACT_PREFIX, A_IC, A_ALT_CASTLE, A_NO_MOVES_LEFT, A_MOVE_KING, A_FAIR_EXCHANGE, A_AL, A_GOOD_POTENTIAL, A_ATTACK, A_QUEEN_W, A_QUEEN_B, A_BLOCKADE, A_CLEARANCE, A_MUTUAL, A_MATE_THREAT, A_FAST_KARMA, N_INPUT,
@@ -2374,22 +2375,59 @@ static void pe_pfx_load(void) {
     free(buf);
     pe_pfx_on = pe_pfx_count > 0;
 }
-/* The guided move at this position: the best matching prefix's next own move.
+/* The line's move at position h, or 0 when the line does not cover it. */
+static Move pe_pfx_next(const PePfx *e, uint64_t h) {
+    for (int k = 0; k < e->nh; k++)
+        if (e->h[k] == h) return e->next[k];  /* the first revisit keeps the line's own order */
+    return 0;
+}
+/* Initial prefix: drawn at random on the side's first move of a game among the
+ * usable lines (long enough for gate 0) of the best result class whose moves
+ * per piece stay within --tolerance-ratio of the least concentrated one.  The
+ * drawn line is then followed for as long as it remains usable. */
+static const PePfx *pe_pfx_picked;
+static uint64_t pe_rnd_state;
+static int pe_random_on = 1;          /* CHESSY_SEED=0 turns the draw off */
+static void pe_pfx_pick(const Pos *p, const PieceTrack *gtrack) {
+    if (!gtrack || track_ply(gtrack) >= 2) return;
+    pe_pfx_picked = NULL;
+    if (!pe_random_on) return;
+    uint64_t h = pos_hash(p);
+    int ply = track_ply(gtrack), pool[PE_PFX_MAX], n = 0, won = 0, low = INT_MAX;
+    for (int i = 0; i < pe_pfx_count; i++) {
+        const PePfx *e = &pe_pfx[i];
+        if (e->nm < ply + 2 || !pe_pfx_next(e, h)) continue;
+        if (e->won > won) { won = e->won; low = INT_MAX; n = 0; }
+        if (e->won < won) continue;
+        if (e->max_moves < low) low = e->max_moves;
+        pool[n++] = i;
+    }
+    int k = 0;
+    for (int i = 0; i < n; i++)
+        if ((double)low / (double)pe_pfx[pool[i]].max_moves >= tolerance_ratio) pool[k++] = pool[i];
+    if (!k) return;
+    uint64_t z = (pe_rnd_state += 0x9e3779b97f4a7c15ULL);      /* splitmix64 */
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    pe_pfx_picked = &pe_pfx[pool[(z ^ (z >> 31)) % (unsigned)k]];
+}
+/* The guided move at this position: the drawn initial line while it is usable,
+ * otherwise the best matching prefix's next own move.
  * Won-side prefixes outrank draw prefixes (1.1 over 1.2); no match -> 0, the
  * caller keeps the original piece-economy behavior (1.3). */
-static Move pe_prefix_move(const Pos *p, int *won_out, const PePfx **line_out) {
+static Move pe_prefix_move(const Pos *p, int ply, int *won_out, const PePfx **line_out) {
     if (!piece_economy_enabled || !pe_pfx_on) return 0;
     uint64_t h = pos_hash(p);
     const PePfx *best = NULL;
     Move bm = 0;
-    for (int i = 0; i < pe_pfx_count; i++) {
-        const PePfx *e = &pe_pfx[i];
-        for (int k = 0; k < e->nh; k++)
-            if (e->h[k] == h) {          /* the first revisit of a position keeps the line's own order */
-                if (!best || pe_pfx_prefers(e, best)) { best = e; bm = e->next[k]; }
-                break;
-            }
-    }
+    if (pe_pfx_picked && pe_pfx_picked->nm >= ply + 2 && (bm = pe_pfx_next(pe_pfx_picked, h)))
+        best = pe_pfx_picked;
+    else
+        for (int i = 0; i < pe_pfx_count; i++) {
+            const PePfx *e = &pe_pfx[i];
+            Move m = pe_pfx_next(e, h);
+            if (m && (!best || pe_pfx_prefers(e, best))) { best = e; bm = m; }
+        }
     if (won_out) *won_out = best ? best->won : 0;
     if (line_out) *line_out = best;
     return best ? bm : 0;
@@ -2475,7 +2513,8 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
     if (piece_economy_enabled && pe_pfx_on) {
         int won = 0;
         const PePfx *line = NULL;
-        Move pm = pe_prefix_move(p, &won, &line);
+        pe_pfx_pick(p, gtrack);
+        Move pm = pe_prefix_move(p, gtrack ? track_ply(gtrack) : 0, &won, &line);
         if (pm) {
             int mate = 0;
             for (int i = 0; i < n; i++)
@@ -2602,7 +2641,7 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
         if (piece_economy_enabled && pe_pfx_on) {
             int won = 0;
             const PePfx *line = NULL;
-            Move pm = pe_prefix_move(p, &won, &line);
+            Move pm = pe_prefix_move(p, gtrack ? track_ply(gtrack) : 0, &won, &line);
             int bi = 0;                        /* what the original piece-economy behavior would play */
             for (int k = 1; k < n; k++) if (candidate_better(&cs[k], &cs[bi])) bi = k;
             if (pm == chosen && !pe_prefix_gate(p, cs, n, bi, pm, line, gtrack))
@@ -3039,6 +3078,9 @@ int main(int argc, char **argv) {
     const char *sd = getenv("CHESSY_SEED");
     int seedv = sd ? atoi(sd) : (!strcmp(mode, "selfplay") || !strcmp(mode, "duel") || !strcmp(mode, "arena") || !strcmp(mode, "train") || !strcmp(mode, "prefix") ? 1 : 0);
     if (seedv) { rnd_state = (unsigned)seedv; explore = 1; }
+    pe_random_on = !sd || seedv;
+    pe_rnd_state = seedv ? (uint64_t)seedv
+                         : (uint64_t)time(NULL) ^ ((uint64_t)getpid() << 32) ^ (uint64_t)clock();
     mem_load();
     if (getenv("CHESSY_BOOK_OFF")) book_on = 0;
     book_load();
