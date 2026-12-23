@@ -22,7 +22,11 @@ index. Candidate loss-derived prefixes are never used during live play.
 
 Every game Chessy did not win contributes a perhaps prefix whose length equals
 the length of the game it was recorded from — the whole line, not the fixed
-`--length` slice used for loss-derived stable candidates. A loss is recorded
+`--length` slice used for loss-derived stable candidates.  The engine follows
+a line only while its length still reaches the length of the new game plus
+the 2nd moment (2 plies): once the new game has played so many plies that the
+line cannot supply the move and the reply, the line is exhausted and the
+original piece-economy behavior takes over.  A loss is recorded
 for the side that won it (the opponent's winning line); a draw is recorded for
 both sides. A Chessy win is not recorded: a game we can already win has nothing
 to teach. Legacy untagged records are assumed to be losses, so their winner is

@@ -263,6 +263,40 @@ class ForestTests(unittest.TestCase):
             self.assertIn(f"bestmove {expected}", out)
             self.assertIn("piece-economy=prefix(perhaps-won", out)
 
+    def test_engine_drops_prefix_shorter_than_new_game_plus_2nd_moment(self):
+        # The 2nd-moment length rule: a prefix guides only while its length
+        # still reaches the length of the new game + 2 plies.  One ply before
+        # the recorded line ends the prefix cannot supply the move and the
+        # reply any more, so the original piece-economy behavior applies.
+        engine = Path(__file__).with_name("chessy")
+        games_file = Path(__file__).with_name("chessy.games")
+        if not engine.exists() or not games_file.exists():
+            self.skipTest("build chessy and keep chessy.games beside it")
+        parsed = forest.parse_game_line(games_file.read_text(encoding="utf-8").splitlines()[0])
+        self.assertIsNotNone(parsed)
+        moves = parsed[1]
+        self.assertGreater(len(moves), 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            perhaps = Path(tmp) / "prefixes.json"
+            perhaps.write_text(json.dumps({"prefixes": [
+                {"moves": moves, "result": "win", "side": "white", "observations": 1}]}),
+                encoding="utf-8")
+            env = os.environ.copy()
+            env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
+                        "CHESSY_PERHAPS": str(perhaps)})
+            # The game has played every recorded ply but the last one: the
+            # line has a single ply left, which is shorter than the length of
+            # the new game + the 2nd moment (2 plies), so the line is
+            # exhausted and the original piece-economy behavior applies.
+            played = " ".join(moves[:-1])
+            out = subprocess.run([str(engine), "--piece-economy"], env=env, check=True,
+                                 input=f"position startpos moves {played}\ngo\n",
+                                 capture_output=True, text=True).stdout
+            self.assertIn("bestmove", out)
+            # The bare piece-economy behavior may legitimately repeat the
+            # recorded move here; what must be absent is the prefix guidance.
+            self.assertNotIn("piece-economy=prefix", out)
+
     def test_learn_stable_and_candidate_prefixes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -1,0 +1,134 @@
+--- base/Chessy.CoEn/chessy.c	2026-12-23 00:40:22.000000000 +0000
++++ /home/z/my-project/work/Chessy.CoEn/chessy.c	2026-12-23 12:56:05.216787638 +0000
+@@ -2092,6 +2092,15 @@
+  * The learner stores every perhaps prefix with the length of the new game it
+  * was learned from (a whole-game line), so the guidance can span an entire
+  * game; absurdly longer lines are truncated at PE_PFX_MOVES, never fatal.
++ * Length rule of the forest/perhaps guidance: the length of the new prefix
++ * (the line it follows) reaches the length of the new game plus the 2nd
++ * moment - two plies beyond the ply the game has reached.  While the prefix
++ * is that long, it is weighed against the bare piece-economy behavior at
++ * every ply (the opponent's replies may differ from the recorded game: the
++ * positions are matched by hash, so the line is re-consulted wherever the
++ * game actually lands).  Once the prefix is exhausted - shorter than the
++ * length of the new game + the 2nd moment - the original piece-economy
++ * behavior takes over for the rest of the game.
+  * If a given prefix provides an illegal move - the line is dropped at load
+  * and the suggested move is re-checked for legality at every consultation -
+  * the engine switches to the original behavior of --piece-economy.
+@@ -2386,7 +2395,11 @@
+     return best ? bm : 0;
+ }
+ 
+-/* notes/prefix attack.md: the prefix move is played only while
++/* notes/prefix attack.md (with bleedy.prefix.md): the prefix move is played
++ * only while
++ *   0. the prefix still reaches the 2nd moment - its length is at least the
++ *      length of the new game + 2 plies; an exhausted prefix is dropped and
++ *      the original piece-economy behavior applies,
+  *   1. the next move is legal,
+  *   2. the king stays safe - no check after it, no mate in one as a reply,
+  *   3. its material loss is not worse than the move the original
+@@ -2396,6 +2409,11 @@
+  * NULL means follow the line; otherwise the string says why it is refused. */
+ static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
+                                   Move pm, const PePfx *line, const PieceTrack *gtrack) {
++    if (line && gtrack) {                                               /* gate 0: the 2nd-moment length rule */
++        int ply = track_ply(gtrack);
++        if (line->nm < ply + 2)
++            return "prefix exhausted (shorter than the length of the new game + the 2nd moment)";
++    }
+     int idx = -1;
+     for (int i = 0; i < n; i++) if (cs[i].m == pm) { idx = i; break; }
+     if (idx < 0) return "provides an illegal move";                     /* gate 1 */
+@@ -2408,9 +2426,9 @@
+         fatal_move_checker(&q, lm, cnt, p->side, &fi);
+         if (fi.kind == 3) return "walks into mate in one";              /* gate 2 */
+     }
+-    if (best >= 0 && cs[idx].ev.threat > cs[best].ev.threat)            /* gate 3 */
++    if (best >= 0 && idx >= 0 && cs[idx].ev.threat > cs[best].ev.threat)   /* gate 3 */
+         return "loses more material than the piece-economy move";
+-    if (line && gtrack) {                                               /* gate 4 */
++    if (line && gtrack && idx >= 0) {                                   /* gate 4 */
+         int ply = track_ply(gtrack);
+         int prev = pe_pfx_pace_at(line, ply), pev = moves_per_piece_for(p, gtrack, p->side);
+         if (prev > 0 && pev > 0) {
+--- base/Chessy.CoEn/forest.py	2026-12-23 00:40:22.000000000 +0000
++++ /home/z/my-project/work/Chessy.CoEn/forest.py	2026-12-23 12:56:17.010833998 +0000
+@@ -222,7 +222,7 @@
+ def write_perhaps(root, perhaps, prefix_length):
+     atomic_json(root / "perhaps" / "prefixes.json", {
+         "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": prefix_length,
+-        "length_rule": "length of a prefix == length of the game it was recorded from",
++        "length_rule": "length of a prefix == length of the new game it guides + the 2nd moment (2 plies); the engine follows a line only while it still reaches 2 plies beyond the ply the new game has played, then falls back to the original piece-economy behavior",
+         "description": "Every game Chessy did not win, stored as-is: a loss is the "
+                        "opponent's winning line, a draw is kept for both sides. "
+                        "No diagnosis, no quality ranking.",
+@@ -240,7 +240,8 @@
+     tmp_index = runtime_index.with_suffix(runtime_index.suffix + ".tmp")
+     with tmp_index.open("w", encoding="utf-8") as stream:
+         stream.write(f"# Chessy prefix runtime index v3; paradigm=tempo_pe_v1; length={length}"
+-                     " (perhaps rows keep the whole game: prefix length == game length);"
++                     " (perhaps rows keep the whole game: the engine follows a line only while its length "
++                     "reaches the length of the new game + the 2nd moment, 2 plies);"
+                      " priority=stable_won,stable_draw,perhaps_won,perhaps_draw\n")
+         for item in stable:
+             for outcome in item.get("validated_results", []):
+--- base/Chessy.CoEn/forest/README.md	2026-12-23 00:40:22.000000000 +0000
++++ /home/z/my-project/work/Chessy.CoEn/forest/README.md	2026-12-23 12:56:20.440847495 +0000
+@@ -22,7 +22,11 @@
+ 
+ Every game Chessy did not win contributes a perhaps prefix whose length equals
+ the length of the game it was recorded from — the whole line, not the fixed
+-`--length` slice used for loss-derived stable candidates. A loss is recorded
++`--length` slice used for loss-derived stable candidates.  The engine follows
++a line only while its length still reaches the length of the new game plus
++the 2nd moment (2 plies): once the new game has played so many plies that the
++line cannot supply the move and the reply, the line is exhausted and the
++original piece-economy behavior takes over.  A loss is recorded
+ for the side that won it (the opponent's winning line); a draw is recorded for
+ both sides. A Chessy win is not recorded: a game we can already win has nothing
+ to teach. Legacy untagged records are assumed to be losses, so their winner is
+--- base/Chessy.CoEn/test_forest.py	2026-12-23 00:40:22.000000000 +0000
++++ /home/z/my-project/work/Chessy.CoEn/test_forest.py	2026-12-23 12:57:12.332051792 +0000
+@@ -263,6 +263,40 @@
+             self.assertIn(f"bestmove {expected}", out)
+             self.assertIn("piece-economy=prefix(perhaps-won", out)
+ 
++    def test_engine_drops_prefix_shorter_than_new_game_plus_2nd_moment(self):
++        # The 2nd-moment length rule: a prefix guides only while its length
++        # still reaches the length of the new game + 2 plies.  One ply before
++        # the recorded line ends the prefix cannot supply the move and the
++        # reply any more, so the original piece-economy behavior applies.
++        engine = Path(__file__).with_name("chessy")
++        games_file = Path(__file__).with_name("chessy.games")
++        if not engine.exists() or not games_file.exists():
++            self.skipTest("build chessy and keep chessy.games beside it")
++        parsed = forest.parse_game_line(games_file.read_text(encoding="utf-8").splitlines()[0])
++        self.assertIsNotNone(parsed)
++        moves = parsed[1]
++        self.assertGreater(len(moves), 64)
++        with tempfile.TemporaryDirectory() as tmp:
++            perhaps = Path(tmp) / "prefixes.json"
++            perhaps.write_text(json.dumps({"prefixes": [
++                {"moves": moves, "result": "win", "side": "white", "observations": 1}]}),
++                encoding="utf-8")
++            env = os.environ.copy()
++            env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
++                        "CHESSY_PERHAPS": str(perhaps)})
++            # The game has played every recorded ply but the last one: the
++            # line has a single ply left, which is shorter than the length of
++            # the new game + the 2nd moment (2 plies), so the line is
++            # exhausted and the original piece-economy behavior applies.
++            played = " ".join(moves[:-1])
++            out = subprocess.run([str(engine), "--piece-economy"], env=env, check=True,
++                                 input=f"position startpos moves {played}\ngo\n",
++                                 capture_output=True, text=True).stdout
++            self.assertIn("bestmove", out)
++            # The bare piece-economy behavior may legitimately repeat the
++            # recorded move here; what must be absent is the prefix guidance.
++            self.assertNotIn("piece-economy=prefix", out)
++
+     def test_learn_stable_and_candidate_prefixes(self):
+         with tempfile.TemporaryDirectory() as tmp:
+             root = Path(tmp)

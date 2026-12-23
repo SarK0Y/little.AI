@@ -222,7 +222,7 @@ def perhaps_from_records(records):
 def write_perhaps(root, perhaps, prefix_length):
     atomic_json(root / "perhaps" / "prefixes.json", {
         "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": prefix_length,
-        "length_rule": "length of a prefix == length of the game it was recorded from",
+        "length_rule": "length of a prefix == length of the new game it guides + the 2nd moment (2 plies); the engine follows a line only while it still reaches 2 plies beyond the ply the new game has played, then falls back to the original piece-economy behavior",
         "description": "Every game Chessy did not win, stored as-is: a loss is the "
                        "opponent's winning line, a draw is kept for both sides. "
                        "No diagnosis, no quality ranking.",
@@ -240,7 +240,8 @@ def write_runtime_index(root, stable, perhaps, length):
     tmp_index = runtime_index.with_suffix(runtime_index.suffix + ".tmp")
     with tmp_index.open("w", encoding="utf-8") as stream:
         stream.write(f"# Chessy prefix runtime index v3; paradigm=tempo_pe_v1; length={length}"
-                     " (perhaps rows keep the whole game: prefix length == game length);"
+                     " (perhaps rows keep the whole game: the engine follows a line only while its length "
+                     "reaches the length of the new game + the 2nd moment, 2 plies);"
                      " priority=stable_won,stable_draw,perhaps_won,perhaps_draw\n")
         for item in stable:
             for outcome in item.get("validated_results", []):

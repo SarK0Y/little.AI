@@ -2092,6 +2092,15 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
  * The learner stores every perhaps prefix with the length of the new game it
  * was learned from (a whole-game line), so the guidance can span an entire
  * game; absurdly longer lines are truncated at PE_PFX_MOVES, never fatal.
+ * Length rule of the forest/perhaps guidance: the length of the new prefix
+ * (the line it follows) reaches the length of the new game plus the 2nd
+ * moment - two plies beyond the ply the game has reached.  While the prefix
+ * is that long, it is weighed against the bare piece-economy behavior at
+ * every ply (the opponent's replies may differ from the recorded game: the
+ * positions are matched by hash, so the line is re-consulted wherever the
+ * game actually lands).  Once the prefix is exhausted - shorter than the
+ * length of the new game + the 2nd moment - the original piece-economy
+ * behavior takes over for the rest of the game.
  * If a given prefix provides an illegal move - the line is dropped at load
  * and the suggested move is re-checked for legality at every consultation -
  * the engine switches to the original behavior of --piece-economy.
@@ -2386,7 +2395,11 @@ static Move pe_prefix_move(const Pos *p, int *won_out, const PePfx **line_out) {
     return best ? bm : 0;
 }
 
-/* notes/prefix attack.md: the prefix move is played only while
+/* notes/prefix attack.md (with bleedy.prefix.md): the prefix move is played
+ * only while
+ *   0. the prefix still reaches the 2nd moment - its length is at least the
+ *      length of the new game + 2 plies; an exhausted prefix is dropped and
+ *      the original piece-economy behavior applies,
  *   1. the next move is legal,
  *   2. the king stays safe - no check after it, no mate in one as a reply,
  *   3. its material loss is not worse than the move the original
@@ -2396,6 +2409,11 @@ static Move pe_prefix_move(const Pos *p, int *won_out, const PePfx **line_out) {
  * NULL means follow the line; otherwise the string says why it is refused. */
 static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
                                   Move pm, const PePfx *line, const PieceTrack *gtrack) {
+    if (line && gtrack) {                                               /* gate 0: the 2nd-moment length rule */
+        int ply = track_ply(gtrack);
+        if (line->nm < ply + 2)
+            return "prefix exhausted (shorter than the length of the new game + the 2nd moment)";
+    }
     int idx = -1;
     for (int i = 0; i < n; i++) if (cs[i].m == pm) { idx = i; break; }
     if (idx < 0) return "provides an illegal move";                     /* gate 1 */
@@ -2408,9 +2426,9 @@ static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
         fatal_move_checker(&q, lm, cnt, p->side, &fi);
         if (fi.kind == 3) return "walks into mate in one";              /* gate 2 */
     }
-    if (best >= 0 && cs[idx].ev.threat > cs[best].ev.threat)            /* gate 3 */
+    if (best >= 0 && idx >= 0 && cs[idx].ev.threat > cs[best].ev.threat)   /* gate 3 */
         return "loses more material than the piece-economy move";
-    if (line && gtrack) {                                               /* gate 4 */
+    if (line && gtrack && idx >= 0) {                                   /* gate 4 */
         int ply = track_ply(gtrack);
         int prev = pe_pfx_pace_at(line, ply), pev = moves_per_piece_for(p, gtrack, p->side);
         if (prev > 0 && pev > 0) {
