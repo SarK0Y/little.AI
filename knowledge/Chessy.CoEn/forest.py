@@ -15,6 +15,7 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 RESULTS = {"1-0": "white", "0-1": "black", "1/2": "draw", "1/2-1/2": "draw"}
 UCI = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
@@ -147,7 +148,7 @@ def premises(rows):
 def atomic_json(path: Path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
     os.replace(tmp, path)
 
 
@@ -263,30 +264,94 @@ def read_json(path, default):
         return default
 
 
+PGN_EXTRACT = Path(__file__).resolve().parent / "forest" / "pgn-extract-17-21" / "pgn-extract" / "pgn-extract"
+PGN_TAG = re.compile(r'\[(\w+)\s+"(.*)"\]\s*\Z')
+
+
+def records_from_pgn(paths, chessy_name="chessy"):
+    """Turn PGN files into game records with pgn-extract. Its -Wuci output
+    keeps every game's tags followed by the UCI moves and the result, and it
+    rejects illegal move text, so the lines need no further validation. A game
+    whose White or Black tag names Chessy is tagged like a .game record; other
+    games stay untagged legacy records. Unfinished games (*) carry no result
+    and are skipped."""
+    executable = os.environ.get("PGN_EXTRACT", PGN_EXTRACT)
+    if not Path(executable).is_file():
+        print(f"forest: pgn-extract not found at {executable}; build it or set PGN_EXTRACT",
+              file=sys.stderr)
+        return []
+    with TemporaryDirectory(prefix="forest-pgn-") as tmp:
+        output = Path(tmp) / "uci.pgn"
+        try:
+            proc = subprocess.run([str(executable), f"-o{output}", "-Wuci", *map(str, paths)],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                  text=True, errors="replace")
+        except OSError as exc:
+            print(f"forest: cannot run {executable}: {exc}", file=sys.stderr)
+            return []
+        lines = output.read_text(encoding="utf-8", errors="replace").splitlines()
+    if proc.returncode != 0:
+        print(f"forest: pgn-extract failed: {proc.stderr.strip()}", file=sys.stderr)
+        return []
+    wanted = chessy_name.strip().casefold()
+    tags, moves, records = {}, [], []
+    for line in lines + [""]:
+        match = PGN_TAG.match(line.strip())
+        if match:
+            tags[match[1]] = match[2]
+        elif line.strip():
+            # pgn-extract -Wuci emits uppercase promotion pieces; UCI and the
+            # C engine's move_to_str use lowercase.
+            moves.extend(token.lower() for token in line.split())
+        elif moves:
+            # Lines with a FEN setup cannot be replayed from the initial position.
+            if "FEN" not in tags and tags.get("SetUp") != "1" and moves[-1] in RESULTS:
+                colours = [colour for colour in ("White", "Black")
+                           if tags.get(colour, "").strip().casefold() == wanted]
+                records.append({"result": RESULTS[moves[-1]], "moves": moves[:-1],
+                                "chessy_color": colours[0].lower() if len(colours) == 1 else None,
+                                "source": f"{paths[0]}:{len(records) + 1}"})
+            tags, moves = {}, []
+    return records
+
+
 def add(args):
-    """Append one recorded game to the perhaps prefixes as-is and refresh the
+    """Append recorded games to the perhaps prefixes as-is and refresh the
     runtime index. This is the whole post-game step: no replay, no diagnosis,
     no ranking - the recorded line itself is what the engine follows."""
     root = Path(args.forest).resolve()
-    path = Path(args.game)
-    try:
-        first = path.read_text(encoding="utf-8", errors="replace").splitlines()[0]
-    except (OSError, IndexError):
-        print(f"forest: cannot read a game line from {path}", file=sys.stderr)
-        return 1
-    parsed = parse_game_line(first)
-    if not parsed:
-        print(f"forest: no usable game record in {path}", file=sys.stderr)
-        return 1
-    record = {"result": parsed[0], "moves": parsed[1], "chessy_color": parsed[2],
-              "source": str(path)}
-    record["id"] = game_identity(record)
-    entries = perhaps_from_records([record])
+    paths = [Path(path) for path in getattr(args, "games", None) or [args.game]]
+    records, status = [], 0
+    for path in paths:
+        if path.suffix.lower() == ".pgn":
+            found = records_from_pgn([path], getattr(args, "chessy_name", "chessy"))
+            if not found:
+                print(f"forest: no finished game in {path} survived pgn-extract", file=sys.stderr)
+                status = 1
+            records.extend(found)
+            continue
+        try:
+            first = path.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+        except (OSError, IndexError):
+            print(f"forest: cannot read a game line from {path}", file=sys.stderr)
+            status = 1
+            continue
+        parsed = parse_game_line(first)
+        if not parsed:
+            print(f"forest: no usable game record in {path}", file=sys.stderr)
+            status = 1
+            continue
+        records.append({"result": parsed[0], "moves": parsed[1], "chessy_color": parsed[2],
+                        "source": str(path)})
+    for record in records:
+        record["id"] = game_identity(record)
+    entries = perhaps_from_records(records)
     if not entries:
-        # A loss for the recorded side (or an aborted-looking record) carries
-        # no perhaps line; loss games are only ever input to `forest.py learn`.
-        print(f"forest: {path} is a Chessy win; perhaps keeps opponent wins and draws only")
-        return 0
+        # Only Chessy wins were recorded; loss games are only ever input to
+        # `forest.py learn`.
+        print(f"forest: {' '.join(map(str, paths))} is a Chessy win; "
+              "perhaps keeps opponent wins and draws only")
+        return status
     previous = read_json(root / "perhaps" / "prefixes.json", {})
     by_key = {(e["side"], e["result"], " ".join(e["moves"])): e
               for e in previous.get("prefixes", [])}
@@ -304,9 +369,9 @@ def add(args):
     write_perhaps(root, perhaps, prefix_length)
     stable = read_json(root / "prefixes" / "stable.json", {}).get("prefixes", [])
     runtime_index = write_runtime_index(root, stable, perhaps, prefix_length)
-    print(f"forest: added {added} perhaps prefix(es) from {path}; "
+    print(f"forest: added {added} perhaps prefix(es) from {' '.join(map(str, paths))}; "
           f"{len(perhaps)} kept; index {runtime_index}")
-    return 0
+    return status
 
 
 def learn(args):
@@ -552,8 +617,11 @@ def main():
     p.add_argument("--min-positive", type=int, default=1, help="matching win/draw validations required")
     p.add_argument("--reset", action="store_true", help="discard cached observations and rebuild from inputs")
     p.set_defaults(func=learn)
-    p = sub.add_parser("add", help="append one recorded game to the perhaps prefixes as-is")
-    p.add_argument("game", help=".game file written after a finished game")
+    p = sub.add_parser("add", help="append recorded games to the perhaps prefixes as-is")
+    p.add_argument("games", metavar="game", nargs="+",
+                   help=".game file written after a finished game, or a .pgn file (via pgn-extract)")
+    p.add_argument("--chessy-name", default="chessy",
+                   help="White/Black PGN tag that marks the side Chessy played (default: chessy)")
     p.set_defaults(func=add)
     p = sub.add_parser("show", help="show stable and candidate prefixes")
     p.add_argument("--limit", type=int, default=20, help="entries per category (default: 20)")

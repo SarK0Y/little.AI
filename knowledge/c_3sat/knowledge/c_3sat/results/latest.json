@@ -1,7 +1,3 @@
-{
-  "status": "UNSAT",
-  "message": "UNSAT",
-  "variables": 200,
-  "clauses": 397,
-  "contradictions": []
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:666de13dc46f043028e63f68a3cae188f9af1b08e92324f4b6c36a2bea9d4989
+size 108

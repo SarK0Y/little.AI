@@ -1,0 +1,148 @@
+diff -ru old/chess.c new/chess.c
+--- old/chess.c	2026-12-24 03:18:35.257928544 +0300
++++ new/chess.c	2026-12-24 02:49:19.546752666 +0300
+@@ -282,8 +282,23 @@
+ }
+ 
+ Move str_to_move(const Pos *p, const char *s) {
+-    Move l[256]; int n = gen_legal(p, l); char b[8];
+-    for (int i = 0; i < n; i++) { move_to_str(l[i], b); if (!strncmp(b, s, strlen(b)) && strlen(s) >= strlen(b)) return l[i]; }
++    if (s[0] < 'a' || s[0] > 'h' || s[1] < '1' || s[1] > '8' ||
++        s[2] < 'a' || s[2] > 'h' || s[3] < '1' || s[3] > '8') return 0;
++    int pr = 0;
++    if (s[4]) {
++        switch (s[4] | 32) {
++            case 'n': pr = 2; break; case 'b': pr = 3; break;
++            case 'r': pr = 4; break; case 'q': pr = 5; break;
++            default: return 0;
++        }
++        if (s[5]) return 0;
++    }
++    Move m = MV((s[1] - '1') * 8 + (s[0] - 'a'), (s[3] - '1') * 8 + (s[2] - 'a'), pr);
++    Move l[256]; int n = gen_pseudo(p, l);
++    for (int i = 0; i < n; i++) if (l[i] == m) {
++        Pos q = make_move(p, m);
++        return in_check(&q, p->side) ? 0 : m;
++    }
+     return 0;
+ }
+ 
+diff -ru old/chessy.c new/chessy.c
+--- old/chessy.c	2026-12-24 03:18:35.257928544 +0300
++++ new/chessy.c	2026-12-24 02:49:24.014691146 +0300
+@@ -685,7 +685,7 @@
+ /* Stable forest continuations, indexed by the exact position hash and move.
+  * Python only builds the compact TSV; live lookup and ranking stay in C. */
+ typedef struct { uint64_t h; Move m; uint16_t weight; uint8_t tier, used; } ForestE;
+-#define FOREST_SIZE (1u << 16)
++#define FOREST_SIZE (1u << 24)
+ static ForestE forest_tab[FOREST_SIZE];
+ static long forest_entries;
+ static int forest_on;
+@@ -2112,8 +2112,8 @@
+  * castling, en passant), so a branch is consulted again after transpositions.
+  * The prefix is a preference, not an obligation: an explicit EXACT_PREFIX
+  * continuation and a mate in hand still take precedence. */
+-#define PE_PFX_MAX 1024
+-#define PE_PFX_MOVES 320              /* whole-game lines; longest recording is 300 plies */
++#define PE_PFX_MAX 24576
++#define PE_PFX_MOVES 768              /* whole-game lines; longest recording is 721 plies */
+ typedef struct {
+     Move mv[PE_PFX_MOVES];              /* the stored line, from the initial position */
+     uint64_t h[PE_PFX_MOVES];           /* positions where the recorded side is to move */
+@@ -2363,7 +2363,7 @@
+     if (!f) return;                      /* an absent forest is a normal memoryless/fallback setup */
+     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return; }
+     long size = ftell(f);
+-    if (size <= 0 || size > 64L * 1024 * 1024) { fclose(f); return; }
++    if (size <= 0 || size > 256L * 1024 * 1024) { fclose(f); return; }
+     rewind(f);
+     char *buf = malloc((size_t)size + 1);
+     if (!buf) { fclose(f); return; }
+diff -ru old/forest/README.md new/forest/README.md
+--- old/forest/README.md	2026-12-24 03:18:35.393926649 +0300
++++ new/forest/README.md	2026-12-24 03:18:35.289928098 +0300
+@@ -120,3 +120,10 @@
+ Untagged games are legacy records (the winner's line is kept); unfinished games
+ (`*`) are skipped, as are games with a FEN setup (lines are replayed from the
+ initial position). Re-importing the same file only raises observation counts.
++
++The checked-in archive was formed from the 15,000 longest games of the Scid
++`Engines.db` engine-vs-engine database (425–721 plies, selected from the `.si4`
++index's ply counts): 14,998 finished startpos games produced 23,290 perhaps
++prefixes. With whole-game lines of that length, the engine's fixed capacities
++are `PE_PFX_MAX 24576` lines, `PE_PFX_MOVES 768` plies, `FOREST_SIZE 1<<24`
++runtime entries, and a 256 MB perhaps JSON cap; the JSON is written compactly.
+diff -ru old/forest.py new/forest.py
+--- old/forest.py	2026-12-24 03:18:35.257928544 +0300
++++ new/forest.py	2026-12-24 02:48:47.187198242 +0300
+@@ -148,7 +148,7 @@
+ def atomic_json(path: Path, data):
+     path.parent.mkdir(parents=True, exist_ok=True)
+     tmp = path.with_suffix(path.suffix + ".tmp")
+-    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
++    tmp.write_text(json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+     os.replace(tmp, path)
+ 
+ 
+@@ -300,9 +300,12 @@
+         if match:
+             tags[match[1]] = match[2]
+         elif line.strip():
+-            moves.extend(line.split())
++            # pgn-extract -Wuci emits uppercase promotion pieces; UCI and the
++            # C engine's move_to_str use lowercase.
++            moves.extend(token.lower() for token in line.split())
+         elif moves:
+-            if moves[-1] in RESULTS:
++            # Lines with a FEN setup cannot be replayed from the initial position.
++            if "FEN" not in tags and tags.get("SetUp") != "1" and moves[-1] in RESULTS:
+                 colours = [colour for colour in ("White", "Black")
+                            if tags.get(colour, "").strip().casefold() == wanted]
+                 records.append({"result": RESULTS[moves[-1]], "moves": moves[:-1],
+diff -ru old/Makefile new/Makefile
+--- old/Makefile	2026-12-24 03:18:35.393926649 +0300
++++ new/Makefile	2026-12-24 03:18:35.289928098 +0300
+@@ -29,12 +29,12 @@
+ 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy --depth 3 why | grep -q 'depth <= 3' && echo "--depth N sets search depth"
+ 	@CHESSY_MEM=none CHESSY_BOOK=none ./chessy --depth=2 why | grep -q 'depth <= 2' && echo "--depth=N sets search depth"
+ 	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none CHESSY_PERHAPS=none CHESSY_POLICY=bf CHESSY_SMALL=32 ./chessy --piece-economy --pe-repeat-cost 32 --depth 1 why | grep -q 'piece-economy: on (repeat cost 32 cp' && echo "piece-economy BF evaluator flag works"
+-	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none ./chessy --piece-economy bestmove | grep -qx g1f3 && echo "piece-economy opens on the perhaps-won prefix with minimal moves per piece"
++	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none ./chessy --piece-economy bestmove | grep -qx e2e4 && echo "piece-economy opens on the perhaps-won prefix with minimal moves per piece"
+ 	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none CHESSY_PERHAPS=none ./chessy --piece-economy bestmove | grep -qx d2d4 && echo "CHESSY_PERHAPS=none restores the original piece-economy behavior"
+ 	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none ./chessy --no-piece-economy bestmove | grep -qx d2d4 && echo "perhaps guidance requires --piece-economy"
+ 	@CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none ./chessy --piece-economy why | grep -q 'piece-economy prefix (forest/perhaps, won side, minimal moves per piece)' && echo "why shows the piece-economy prefix path"
+ 	@printf 'position startpos\ngo\n' | CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none ./chessy --piece-economy | grep -q 'piece-economy=prefix(perhaps-won, minimal moves per piece)' && echo "UCI reports the perhaps prefix source"
+-	@a=$$(printf 'position startpos moves e2e4\ngo\n' | CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none ./chessy --piece-economy | grep bestmove); b=$$(printf 'position startpos moves a2a3\ngo\n' | CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none CHESSY_PERHAPS=none ./chessy --piece-economy | grep bestmove); test "$$a" = "$$b" && echo "off-prefix positions fall back to the original piece-economy behavior"
++	@a=$$(printf 'position startpos moves a2a3\ngo\n' | CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none ./chessy --piece-economy | grep bestmove); b=$$(printf 'position startpos moves a2a3\ngo\n' | CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none CHESSY_PERHAPS=none ./chessy --piece-economy | grep bestmove); test "$$a" = "$$b" && echo "off-prefix positions fall back to the original piece-economy behavior"
+ 	@tmp=$$(mktemp /tmp/pe-perhaps.XXXX.json); printf '%s\n' '{"prefixes":[' '{"moves":["b1c3","e7e5","c3d5"],"result":"win","side":"white","observations":9000},' '{"moves":["g1f3","e7e5","e2e4"],"result":"win","side":"white","observations":10}' '{"moves":["a2a3","e7e5","a3a4"],"result":"draw","side":"white","observations":5000}]}' > $$tmp; test "$$(CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none CHESSY_PERHAPS=$$tmp ./chessy --piece-economy bestmove)" = g1f3 && echo "piece-economy prefers the least concentrated prefix regardless of observations"; rm -f $$tmp
+ 	@tmp=$$(mktemp /tmp/pe-perhaps.XXXX.json); printf '%s\n' '{"prefixes":[' '{"moves":["b1c3","e7e6"],"result":"win","side":"black","observations":9000},' '{"moves":["g1f3","d7d5","e2e4"],"result":"draw","side":"white","observations":10}]}' > $$tmp; test "$$(CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none CHESSY_PERHAPS=$$tmp ./chessy --piece-economy bestmove)" = g1f3 && echo "piece-economy falls back to draw prefixes without a won one"; rm -f $$tmp
+ 	@tmp=$$(mktemp /tmp/pe-perhaps.XXXX.json); printf '%s\n' '{"prefixes":[' '{"moves":["g1f3","d7d5","d2d4","g8f6","c1f4","c7c6"],"result":"win","side":"white","observations":1}]}' > $$tmp; test "$$(printf 'position startpos moves g1f3 d7d5 d2d4 g8f6\ngo\n' | CHESSY_MEM=none CHESSY_BOOK=none CHESSY_FOREST=none CHESSY_PERHAPS=$$tmp ./chessy --piece-economy | grep bestmove)" = "bestmove c1f4" && echo "whole-game-length perhaps prefixes keep guiding deep into the game"; rm -f $$tmp
+diff -ru old/test_forest.py new/test_forest.py
+--- old/test_forest.py	2026-12-24 03:18:35.257928544 +0300
++++ new/test_forest.py	2026-12-24 02:55:32.917475795 +0300
+@@ -254,7 +254,10 @@
+                            '[Event "c"]\n[Result "1/2-1/2"]\n\n'
+                            "1. Nf3 Nf6 2. g3 g6 1/2-1/2\n\n"
+                            '[Event "d"]\n[White "Chessy"]\n[Result "*"]\n\n'
+-                           "1. f3 e5 2. g4 *\n", encoding="utf-8")
++                           "1. f3 e5 2. g4 *\n\n"
++                           '[Event "e"]\n[SetUp "1"]\n'
++                           '[FEN "7k/P7/8/8/8/8/8/7K w - - 0 1"]\n'
++                           '[Result "1-0"]\n\n1. a8=Q 1-0\n', encoding="utf-8")
+             self.assertEqual(forest.records_from_pgn([pgn]), [
+                 {"result": "black", "moves": ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6",
+                                               "c1g5", "f8e7"],
+@@ -286,6 +289,12 @@
+     def test_pgn_promotion_moves_use_engine_uci_case(self):
+         with tempfile.TemporaryDirectory() as tmp:
+             path = Path(tmp) / "promo.pgn"
++            path.write_text('[Result "1-0"]\n\n'
++                            "1. a4 h5 2. a5 h4 3. a6 h3 4. axb7 hxg2 5. bxa8=Q gxh1=Q 1-0\n",
++                            encoding="utf-8")
++            got = forest.records_from_pgn([path])
++            self.assertIn("b7a8q", got[0]["moves"])
++            self.assertIn("g2h1q", got[0]["moves"])
+ 
+     def test_engine_follows_whole_game_perhaps_prefix_deep_into_the_game(self):
+         # The engine holds whole-game lines (longest recording: 149 plies),

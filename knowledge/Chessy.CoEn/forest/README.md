@@ -108,5 +108,22 @@ engine loads the absolute index path at startup, so a prefix added after a game 
 used by the next game, not retroactively by the engine process that just finished.
 
 ```sh
-python3 forest.py add ./games/game-id.game   # one finished game, as-is
+python3 forest.py add ./games/game-id.game          # one finished game, as-is
+python3 forest.py add ./games.pgn --chessy-name ChessyBot   # PGN games, via pgn-extract
 ```
+
+`.pgn` inputs go through `pgn-extract -Wuci` (built from `forest/pgn-extract-17-21/`,
+override with `PGN_EXTRACT=<path>`), which validates the move text and writes UCI
+moves. A game whose `White` or `Black` tag equals `--chessy-name` (default
+`chessy`, case-insensitive) is treated like a tagged `.game` record: a loss is
+kept as the opponent's win, a draw for both sides, a Chessy win is dropped.
+Untagged games are legacy records (the winner's line is kept); unfinished games
+(`*`) are skipped, as are games with a FEN setup (lines are replayed from the
+initial position). Re-importing the same file only raises observation counts.
+
+The checked-in archive was formed from the 15,000 longest games of the Scid
+`Engines.db` engine-vs-engine database (425–721 plies, selected from the `.si4`
+index's ply counts): 14,998 finished startpos games produced 23,290 perhaps
+prefixes. With whole-game lines of that length, the engine's fixed capacities
+are `PE_PFX_MAX 24576` lines, `PE_PFX_MOVES 768` plies, `FOREST_SIZE 1<<24`
+runtime entries, and a 256 MB perhaps JSON cap; the JSON is written compactly.

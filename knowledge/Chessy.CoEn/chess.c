@@ -282,8 +282,23 @@ void move_to_str(Move m, char *b) {
 }
 
 Move str_to_move(const Pos *p, const char *s) {
-    Move l[256]; int n = gen_legal(p, l); char b[8];
-    for (int i = 0; i < n; i++) { move_to_str(l[i], b); if (!strncmp(b, s, strlen(b)) && strlen(s) >= strlen(b)) return l[i]; }
+    if (s[0] < 'a' || s[0] > 'h' || s[1] < '1' || s[1] > '8' ||
+        s[2] < 'a' || s[2] > 'h' || s[3] < '1' || s[3] > '8') return 0;
+    int pr = 0;
+    if (s[4]) {
+        switch (s[4] | 32) {
+            case 'n': pr = 2; break; case 'b': pr = 3; break;
+            case 'r': pr = 4; break; case 'q': pr = 5; break;
+            default: return 0;
+        }
+        if (s[5]) return 0;
+    }
+    Move m = MV((s[1] - '1') * 8 + (s[0] - 'a'), (s[3] - '1') * 8 + (s[2] - 'a'), pr);
+    Move l[256]; int n = gen_pseudo(p, l);
+    for (int i = 0; i < n; i++) if (l[i] == m) {
+        Pos q = make_move(p, m);
+        return in_check(&q, p->side) ? 0 : m;
+    }
     return 0;
 }
 

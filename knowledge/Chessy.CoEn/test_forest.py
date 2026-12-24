@@ -237,6 +237,65 @@ class ForestTests(unittest.TestCase):
             self.assertIn("paradigm=tempo_pe_v1", runtime.splitlines()[0])
             self.assertIn("perhaps_won black 1 e2e4 e7e5 g1f3", runtime)
 
+    @unittest.skipUnless(os.environ.get("PGN_EXTRACT") or forest.PGN_EXTRACT.is_file(),
+                         "pgn-extract is not built")
+    def test_add_imports_pgn_games_via_pgn_extract(self):
+        # pgn-extract -Wuci turns a PGN into UCI moves plus the result; a game
+        # whose White/Black tag is Chessy's name is kept as a .game record
+        # would be (loss -> opponent's win, draw -> both sides, win -> nothing),
+        # an untagged game is a legacy record, and an unfinished one is skipped.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pgn = root / "games.pgn"
+            pgn.write_text('[Event "a"]\n[White "Chessy"]\n[Result "0-1"]\n\n'
+                           "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7 0-1\n\n"
+                           '[Event "b"]\n[White "Chessy"]\n[Result "1-0"]\n\n'
+                           "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0\n\n"
+                           '[Event "c"]\n[Result "1/2-1/2"]\n\n'
+                           "1. Nf3 Nf6 2. g3 g6 1/2-1/2\n\n"
+                           '[Event "d"]\n[White "Chessy"]\n[Result "*"]\n\n'
+                           "1. f3 e5 2. g4 *\n\n"
+                           '[Event "e"]\n[SetUp "1"]\n'
+                           '[FEN "7k/P7/8/8/8/8/8/7K w - - 0 1"]\n'
+                           '[Result "1-0"]\n\n1. a8=Q 1-0\n', encoding="utf-8")
+            self.assertEqual(forest.records_from_pgn([pgn]), [
+                {"result": "black", "moves": ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6",
+                                              "c1g5", "f8e7"],
+                 "chessy_color": "white", "source": f"{pgn}:1"},
+                {"result": "white", "moves": ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"],
+                 "chessy_color": "white", "source": f"{pgn}:2"},
+                {"result": "draw", "moves": ["g1f3", "g8f6", "g2g3", "g7g6"],
+                 "chessy_color": None, "source": f"{pgn}:3"}])
+            args = type("Args", (), {"forest": str(root / "forest"), "games": [str(pgn)],
+                                     "chessy_name": "chessy"})()
+            self.assertEqual(forest.add(args), 0)
+            data = json.loads((root / "forest/perhaps/prefixes.json").read_text())
+            self.assertEqual([(item["side"], item["result"], item["moves"][:2], item["observations"])
+                              for item in data["prefixes"]],
+                             [("black", "win", ["d2d4", "d7d5"], 1),
+                              ("black", "draw", ["g1f3", "g8f6"], 1),
+                              ("white", "draw", ["g1f3", "g8f6"], 1)])
+            # An illegal score is rejected by pgn-extract and adds nothing.
+            broken = root / "broken.pgn"
+            broken.write_text('[Event "x"]\n\n1. e4 e5 2. Ke3 Qh4+ 1-0\n', encoding="utf-8")
+            args = type("Args", (), {"forest": str(root / "forest"), "games": [str(broken)],
+                                     "chessy_name": "chessy"})()
+            self.assertEqual(forest.add(args), 1)
+            self.assertEqual(len(json.loads(
+                (root / "forest/perhaps/prefixes.json").read_text())["prefixes"]), 3)
+
+    @unittest.skipUnless(os.environ.get("PGN_EXTRACT") or forest.PGN_EXTRACT.is_file(),
+                         "pgn-extract is not built")
+    def test_pgn_promotion_moves_use_engine_uci_case(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "promo.pgn"
+            path.write_text('[Result "1-0"]\n\n'
+                            "1. a4 h5 2. a5 h4 3. a6 h3 4. axb7 hxg2 5. bxa8=Q gxh1=Q 1-0\n",
+                            encoding="utf-8")
+            got = forest.records_from_pgn([path])
+            self.assertIn("b7a8q", got[0]["moves"])
+            self.assertIn("g2h1q", got[0]["moves"])
+
     def test_engine_follows_whole_game_perhaps_prefix_deep_into_the_game(self):
         # The engine holds whole-game lines (longest recording: 149 plies),
         # so a perhaps prefix still guides far beyond any fixed prefix length.

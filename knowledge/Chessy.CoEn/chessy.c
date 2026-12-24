@@ -685,7 +685,7 @@ static long book_hits;
 /* Stable forest continuations, indexed by the exact position hash and move.
  * Python only builds the compact TSV; live lookup and ranking stay in C. */
 typedef struct { uint64_t h; Move m; uint16_t weight; uint8_t tier, used; } ForestE;
-#define FOREST_SIZE (1u << 16)
+#define FOREST_SIZE (1u << 24)
 static ForestE forest_tab[FOREST_SIZE];
 static long forest_entries;
 static int forest_on;
@@ -2112,8 +2112,8 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
  * castling, en passant), so a branch is consulted again after transpositions.
  * The prefix is a preference, not an obligation: an explicit EXACT_PREFIX
  * continuation and a mate in hand still take precedence. */
-#define PE_PFX_MAX 1024
-#define PE_PFX_MOVES 320              /* whole-game lines; longest recording is 300 plies */
+#define PE_PFX_MAX 24576
+#define PE_PFX_MOVES 768              /* whole-game lines; longest recording is 721 plies */
 typedef struct {
     Move mv[PE_PFX_MOVES];              /* the stored line, from the initial position */
     uint64_t h[PE_PFX_MOVES];           /* positions where the recorded side is to move */
@@ -2363,7 +2363,7 @@ static void pe_pfx_load(void) {
     if (!f) return;                      /* an absent forest is a normal memoryless/fallback setup */
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return; }
     long size = ftell(f);
-    if (size <= 0 || size > 64L * 1024 * 1024) { fclose(f); return; }
+    if (size <= 0 || size > 256L * 1024 * 1024) { fclose(f); return; }
     rewind(f);
     char *buf = malloc((size_t)size + 1);
     if (!buf) { fclose(f); return; }
