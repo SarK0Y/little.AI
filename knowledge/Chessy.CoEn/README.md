@@ -389,3 +389,15 @@ separate alternatives. The runtime index consults these `perhaps` variants after
 wins and stable draws. `forest.py learn` (`--length`, `--min-losses`, `--min-positive`)
 is now a manual step that still builds the loss-derived stable prefixes; `-forest-length`
 remains accepted by the bridge but no longer drives anything after a game.
+
+## Good positional pressure (`--good-positional-pressure`)
+
+An alternative to `--piece-economy` (the two exclude each other; the last flag wins). It uses the same `forest/perhaps` prefixes, safety gates, random initial pick, `--tolerance-ratio` and `CHESSY_SEED`. Off the prefix, brute force adds `100 * (PS_side - PS_rival)` centipawns, capped at ±150, to the material score at the end of each line. It affects the search only under the brute-force policies (`CHESSY_POLICY=bf` and friends).
+
+`PS = NAV / RR`, `RR = sum over choke points of DCP * AD`. These readings of the definition are choices of this implementation:
+
+- A vector is a shortest route (at most 4 moves) of one piece, king excluded, to the rival king's square on the frozen board. Rival pieces block it and may be captured on the way (not by pawns); own pieces can be passed through. `NAV` counts the shortest routes of every piece.
+- A choke point is a square a vector crosses or lands on with `DCP > 0`: 1 if the player's own piece is there, otherwise the number of rival pieces guarding it (pins ignored).
+- `AD` is the mean king-move distance of the player's queens and rooks to the rival king, or 7 without any. `RR` below 1 counts as 1.
+
+`why` prints `PS` and its parts for both sides.

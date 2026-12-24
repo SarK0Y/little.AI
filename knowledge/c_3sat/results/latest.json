@@ -1,3 +1,8 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:a440c6f50cc5b510a201f50ed1998f167f0a40a6629994387e323ba9334dea57
-size 424
+{
+  "status": "SAT",
+  "variables": 50,
+  "clauses": 79,
+  "steps": 0,
+  "restart": 0,
+  "assignment": [false, true, true, true, false, true, true, true, true, true, true, true, false, true, false, false, false, false, true, false, false, false, true, false, true, true, true, false, true, true, true, false, true, true, true, true, false, true, true, true, true, true, false, true, false, true, false, true, false, true]
+}

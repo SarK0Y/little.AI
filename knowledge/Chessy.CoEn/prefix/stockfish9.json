@@ -1,3 +1,20 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:e6a4edadf43b6f33eb9f3edcc2bfb9f06c431360c5d256895508d19ad5c5ff71
-size 205
+{
+  "black": [
+    "e2e4",
+    "d7d5",
+    "e4d5",
+    "h7h6",
+    "c2c4",
+    "a7a6",
+    "b1c3"
+  ],
+  "white": [
+    "d2d4",
+    "d7d5",
+    "h2h3",
+    "c8f5",
+    "e2e3",
+    "a7a6",
+    "g1f3"
+  ]
+}

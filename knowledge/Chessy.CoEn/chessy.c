@@ -36,6 +36,11 @@ static int depth_cli_set;
  * piece-economy opening guidance section just before the policies. */
 static int piece_economy_enabled;
 static int pe_repeat_cost = 32;
+/* --good-positional-pressure: the alternative to --piece-economy.  It shares the
+ * prefix guidance and its gates, and scores the search horizon by PS. */
+static int gpp_enabled;
+static int guided(void) { return piece_economy_enabled || gpp_enabled; }
+static const char *mode_name(void) { return gpp_enabled ? "good-positional-pressure" : "piece-economy"; }
 static int forest_pe_depth = 4;
 /* notes/prefix attack.md, gate 4: a prefix line is followed only while its
  * moves-per-piece at the ply stays within this ratio of the game's own pace. */
@@ -90,9 +95,17 @@ static int parse_atom_flags(int *argc, char **argv) {
         int enabled = 0, consumed = 0;
         if (!strcmp(arg, "--piece-economy")) {
             piece_economy_enabled = 1;
+            gpp_enabled = 0;                      /* alternative modes: the last one wins */
             continue;
         } else if (!strcmp(arg, "--no-piece-economy")) {
             piece_economy_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--good-positional-pressure")) {
+            gpp_enabled = 1;
+            piece_economy_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--no-good-positional-pressure")) {
+            gpp_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--pe-repeat-cost")) {
             if (++i >= *argc || !parse_depth_value(argv[i], &pe_repeat_cost)) {
@@ -1985,6 +1998,140 @@ static int piece_economy_eval(const Pos *p, const PieceTrack *t) {
     int repeat = (int)t->repeat_cost[side ^ 1] - (int)t->repeat_cost[side];
     return repeat + piece_tempo_position(p);
 }
+/* ---------- good positional pressure (gpp.md) ----------
+ * PS = NAV / RR, RR = sum over choke points of DCP * AD.
+ *   vector: a shortest move sequence of one piece (not the king) to the rival
+ *           king's square on the frozen board, at most GPP_MAXLEN moves.  Rival
+ *           pieces block and may be captured; own pieces can be passed through.
+ *   NAV:    number of such vectors, summed over the pieces.
+ *   CP:     a square a vector crosses or lands on.  DCP is 1 when the player's
+ *           own piece stands there, else the number of rival pieces guarding it.
+ *   AD:     mean king-move distance of the player's queens and rooks to the
+ *           rival king (7 without any).
+ * RR below 1 counts as 1. */
+#define GPP_MAXLEN 4
+#define GPP_SCALE 100      /* centipawns per 1.0 of PS difference */
+#define GPP_CAP 150        /* pressure never outweighs two pawns */
+typedef struct { int nav, ncp, dcp; double ad, ps; } Gpp;
+/* One step of the piece: fills `to` with the reachable squares and, for each,
+ * `via` with the squares crossed on the way. */
+static int gpp_steps(const Pos *p, int type, int side, int from, int origin, int king,
+                     int *to, uint64_t *via) {
+    static const int kn[8][2] = {{1,2},{2,1},{2,-1},{1,-2},{-1,-2},{-2,-1},{-2,1},{-1,2}};
+    static const int ray[8][2] = {{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}};
+    int f = from & 7, r = from >> 3, n = 0;
+    if (type == PAWN) {
+        int d = side == WHITE ? 1 : -1, y = r + d;
+        if (y < 0 || y > 7) return 0;
+        for (int df = -1; df <= 1; df += 2)                       /* only the last step captures */
+            if (f + df >= 0 && f + df < 8 && y * 8 + f + df == king) { to[n] = king; via[n++] = 0; }
+        int one = y * 8 + f, two = one + 8 * d;
+        if (one != king && (!p->sq[one] || (p->sq[one] >> 3) == side)) {
+            to[n] = one; via[n++] = 0;
+            if (r == (side == WHITE ? 1 : 6) && two != king && (!p->sq[two] || (p->sq[two] >> 3) == side)) {
+                to[n] = two; via[n++] = 1ULL << one;
+            }
+        }
+        return n;
+    }
+    if (type == KNIGHT) {
+        for (int i = 0; i < 8; i++) {
+            int x = f + kn[i][0], y = r + kn[i][1];
+            if (x >= 0 && x < 8 && y >= 0 && y < 8) { to[n] = y * 8 + x; via[n++] = 0; }
+        }
+        return n;
+    }
+    for (int i = type == BISHOP ? 4 : 0; i < (type == ROOK ? 4 : 8); i++) {
+        uint64_t crossed = 0;
+        for (int x = f + ray[i][0], y = r + ray[i][1]; x >= 0 && x < 8 && y >= 0 && y < 8;
+             x += ray[i][0], y += ray[i][1]) {
+            int sq = y * 8 + x;
+            to[n] = sq; via[n++] = crossed;
+            if (sq != origin && p->sq[sq] && (p->sq[sq] >> 3) != side) break;
+            crossed |= 1ULL << sq;
+        }
+    }
+    return n;
+}
+/* Does the piece on `from` guard `sq`? */
+static int gpp_guards(const Pos *p, int from, int sq) {
+    int type = PTYPE(p->sq[from]), df = (sq & 7) - (from & 7), dr = (sq >> 3) - (from >> 3);
+    int af = abs(df), ar = abs(dr);
+    if (type == PAWN) return af == 1 && dr == ((p->sq[from] >> 3) == WHITE ? 1 : -1);
+    if (type == KNIGHT) return af * ar == 2;
+    if (type == KING) return af <= 1 && ar <= 1;
+    int diag = af == ar, line = !af || !ar;
+    if (!(type == BISHOP ? diag : type == ROOK ? line : diag || line)) return 0;
+    int step = ((dr > 0) - (dr < 0)) * 8 + (df > 0) - (df < 0);
+    for (int x = from + step; x != sq; x += step) if (p->sq[x]) return 0;
+    return 1;
+}
+static Gpp gpp_measure(const Pos *p, int side) {
+    Gpp g = {0, 0, 0, 7.0, 0.0};
+    int king = -1, heavy = 0, dist_sum = 0;
+    for (int sq = 0; sq < 64; sq++)
+        if (p->sq[sq] == (uint8_t)(KING | ((side ^ 1) << 3))) king = sq;
+    if (king < 0) return g;
+    uint64_t cps = 0;
+    for (int origin = 0; origin < 64; origin++) {
+        if (!p->sq[origin] || (p->sq[origin] >> 3) != side) continue;
+        int type = PTYPE(p->sq[origin]);
+        if (type == KING) continue;
+        if (type == ROOK || type == QUEEN) {
+            int df = abs((origin & 7) - (king & 7)), dr = abs((origin >> 3) - (king >> 3));
+            dist_sum += df > dr ? df : dr; heavy++;
+        }
+        /* breadth first, counting shortest paths */
+        int dist[64], paths[64] = {0}, queue[64], head = 0, tail = 0, to[64];
+        uint64_t via[64];
+        for (int i = 0; i < 64; i++) dist[i] = -1;
+        dist[origin] = 0; paths[origin] = 1; queue[tail++] = origin;
+        while (head < tail) {
+            int u = queue[head++];
+            if (dist[king] >= 0 && dist[u] >= dist[king]) break;
+            if (dist[u] >= GPP_MAXLEN || u == king) continue;
+            int n = gpp_steps(p, type, side, u, origin, king, to, via);
+            for (int i = 0; i < n; i++) {
+                int v = to[i];
+                if (dist[v] < 0) { dist[v] = dist[u] + 1; queue[tail++] = v; }
+                if (dist[v] == dist[u] + 1) paths[v] += paths[u];
+            }
+        }
+        if (dist[king] < 0) continue;
+        g.nav += paths[king];
+        /* walk the shortest paths back from the king, collecting their squares */
+        uint64_t on = 1ULL << king;
+        for (int k = tail - 1; k >= 0; k--) {
+            int u = queue[k];
+            if (dist[u] >= dist[king]) continue;
+            int n = gpp_steps(p, type, side, u, origin, king, to, via);
+            for (int i = 0; i < n; i++)
+                if (dist[to[i]] == dist[u] + 1 && (on >> to[i] & 1)) {
+                    on |= 1ULL << u;
+                    cps |= via[i] | 1ULL << to[i];
+                }
+        }
+        cps &= ~(1ULL << king);
+    }
+    for (int sq = 0; sq < 64; sq++) {
+        if (!(cps >> sq & 1)) continue;
+        int dcp = 0;
+        if (p->sq[sq] && (p->sq[sq] >> 3) == side) dcp = 1;
+        else {
+            for (int a = 0; a < 64; a++)
+                if (a != sq && p->sq[a] && (p->sq[a] >> 3) != side && gpp_guards(p, a, sq)) dcp++;
+        }
+        if (dcp) { g.ncp++; g.dcp += dcp; }
+    }
+    if (heavy) g.ad = (double)dist_sum / heavy;
+    double rr = g.dcp * g.ad;
+    g.ps = g.nav / (rr < 1.0 ? 1.0 : rr);
+    return g;
+}
+static int gpp_eval(const Pos *p) {
+    double v = GPP_SCALE * (gpp_measure(p, p->side).ps - gpp_measure(p, p->side ^ 1).ps);
+    return v > GPP_CAP ? GPP_CAP : v < -GPP_CAP ? -GPP_CAP : (int)v;
+}
 static int is_capture(const Pos *p, Move m) {
     return p->sq[MTO(m)] || (PTYPE(p->sq[MFROM(m)]) == PAWN && (MFROM(m) & 7) != (MTO(m) & 7));
 }
@@ -2025,10 +2172,11 @@ static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const 
         /* Tempo is an additive horizon term.  Obtain an unbounded tactical
          * score first; adding a positional term to a fail-soft alpha/beta
          * bound would otherwise corrupt the bound and inflate scores. */
-        int v = piece_economy_enabled && track
+        int v = gpp_enabled || (piece_economy_enabled && track)
               ? qsearch(p, -32000, 32000, 4)
               : qsearch(p, alpha, beta, 4);
         if (piece_economy_enabled && track) v += piece_economy_eval(p, track);
+        if (gpp_enabled) v += gpp_eval(p);
         return v;
     }
     order_moves(p, l, n);
@@ -2058,6 +2206,12 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
     nodes = 0; bf_calls++;
     if (trace && piece_economy_enabled)
         printf("    piece-economy: on (repeat cost %d cp; checking tempo + mobility)\n", pe_repeat_cost);
+    if (trace && gpp_enabled)
+        for (int c = 0; c < 2; c++) {
+            Gpp g = gpp_measure(p, c ? p->side ^ 1 : p->side);
+            printf("    good-positional-pressure: %s PS=%.3f (NAV=%d NCP=%d sum DCP=%d AD=%.2f)\n",
+                   (c ? p->side ^ 1 : p->side) == WHITE ? "white" : "black", g.ps, g.nav, g.ncp, g.dcp, g.ad);
+        }
     for (int d = 1; d <= max_depth; d++) {
         int alpha = -32000, bi = -1, ok = 1; char line[640]; line[0] = 0;
         for (int i = 0; i < nc; i++) {
@@ -2355,7 +2509,7 @@ static int pe_pfx_parse(char *buf) {     /* top-level object: locate the "prefix
  * it only means the original piece-economy behavior applies (1.3). */
 static void pe_pfx_load(void) {
     pe_pfx_count = pe_pfx_on = 0;
-    if (!piece_economy_enabled) return;
+    if (!guided()) return;
     const char *path = getenv("CHESSY_PERHAPS");
     if (!path) path = "forest/perhaps/prefixes.json";
     if (!*path || !strcmp(path, "none")) return;
@@ -2416,7 +2570,7 @@ static void pe_pfx_pick(const Pos *p, const PieceTrack *gtrack) {
  * Won-side prefixes outrank draw prefixes (1.1 over 1.2); no match -> 0, the
  * caller keeps the original piece-economy behavior (1.3). */
 static Move pe_prefix_move(const Pos *p, int ply, int *won_out, const PePfx **line_out) {
-    if (!piece_economy_enabled || !pe_pfx_on) return 0;
+    if (!guided() || !pe_pfx_on) return 0;
     uint64_t h = pos_hash(p);
     const PePfx *best = NULL;
     Move bm = 0;
@@ -2465,7 +2619,8 @@ static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
         if (fi.kind == 3) return "walks into mate in one";              /* gate 2 */
     }
     if (best >= 0 && idx >= 0 && cs[idx].ev.threat > cs[best].ev.threat)   /* gate 3 */
-        return "loses more material than the piece-economy move";
+        return gpp_enabled ? "loses more material than the good-positional-pressure move"
+                           : "loses more material than the piece-economy move";
     if (line && gtrack && idx >= 0) {                                   /* gate 4 */
         int ply = track_ply(gtrack);
         int prev = pe_pfx_pace_at(line, ply), pev = moves_per_piece_for(p, gtrack, p->side);
@@ -2510,7 +2665,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
      * side first, draws as the fallback.  Without a matching prefix (or with
      * --no-piece-economy / CHESSY_PERHAPS=none) the original piece-economy
      * behavior below applies unchanged. */
-    if (piece_economy_enabled && pe_pfx_on) {
+    if (guided() && pe_pfx_on) {
         int won = 0;
         const PePfx *line = NULL;
         pe_pfx_pick(p, gtrack);
@@ -2522,13 +2677,13 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
             const char *reject = pe_prefix_gate(p, cs, n, best, pm, line, gtrack);
             if (!reject && !mate) {         /* a mate in hand still outranks the book line */
                 if (trace) { char b[8]; move_to_str(pm, b);
-                    printf("  path: piece-economy prefix (forest/perhaps, %s side, minimal moves per piece): %s\n",
-                           won ? "won" : "draw", b); }
+                    printf("  path: %s prefix (forest/perhaps, %s side, minimal moves per piece): %s\n",
+                           mode_name(), won ? "won" : "draw", b); }
                 return pm;
             }
             if (trace && reject)
-                printf("  path: piece-economy prefix (forest/perhaps) %s: "
-                       "switching to the original piece-economy behavior\n", reject);
+                printf("  path: %s prefix (forest/perhaps) %s: "
+                       "switching to the original %s behavior\n", mode_name(), reject, mode_name());
         }
     }
     if (cs[best].instinct_rank == R_PREFIX) {
@@ -2638,15 +2793,15 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
                cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net);
         if (cs[i].forest_tier) printf(" forest=%s confidence=%u",
                                       forest_tier_name(cs[i].forest_tier), cs[i].forest_weight);
-        if (piece_economy_enabled && pe_pfx_on) {
+        if (guided() && pe_pfx_on) {
             int won = 0;
             const PePfx *line = NULL;
             Move pm = pe_prefix_move(p, gtrack ? track_ply(gtrack) : 0, &won, &line);
             int bi = 0;                        /* what the original piece-economy behavior would play */
             for (int k = 1; k < n; k++) if (candidate_better(&cs[k], &cs[bi])) bi = k;
             if (pm == chosen && !pe_prefix_gate(p, cs, n, bi, pm, line, gtrack))
-                printf(" piece-economy=prefix(perhaps-%s, minimal moves per piece)",
-                       won ? "won" : "draw");
+                printf(" %s=prefix(perhaps-%s, minimal moves per piece)",
+                       mode_name(), won ? "won" : "draw");
         }
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         if (cs[i].ev.h2_mate) printf(" mate_threat=%d", cs[i].ev.h2_ply);
@@ -3219,7 +3374,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }

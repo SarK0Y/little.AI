@@ -1,3 +1,189 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:59beafc25d6be5d9914e7fb1b1729aa2283f337da96c2e24b0c00fb0380a635c
-size 4945
+{
+  "format": 2,
+  "paradigm": "tempo_pe_v1",
+  "prefix_length": 1,
+  "prefixes": [
+    {
+      "length": 1,
+      "loss_games": [
+        "games/Yo0P9fji.game:1"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "b2b3"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 1,
+      "loss_games": [
+        "games/E8twwGTo.game:1",
+        "games/FWHw5f9z.game:1",
+        "games/QZGQQJA2.game:1",
+        "games/k9wgp96B.game:1",
+        "games/pKweWQnl.game:1"
+      ],
+      "loss_support": 5,
+      "moves": [
+        "c2c4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 1,
+      "loss_games": [
+        "games/17vaLePL.game:1",
+        "games/4nhGJp6v.game:1",
+        "games/6QXnp66A.game:1",
+        "games/7BUjZ4JZ.game:1",
+        "games/7HZyyeBk.game:1",
+        "games/7bkB5BcI.game:1",
+        "games/AWonasAO.game:1",
+        "games/CoNuYJ7o.game:1",
+        "games/Ctwiy8zX.game:1",
+        "games/FJdVzgbC.game:1",
+        "games/FrKoinnb.game:1",
+        "games/GKbFrX7r.game:1",
+        "games/GdsGClOY.game:1",
+        "games/HAoNCV9n.game:1",
+        "games/LW1ww2tk.game:1",
+        "games/MyErc8o7.game:1",
+        "games/OhvRLO98.game:1",
+        "games/PG8pNtXb.game:1",
+        "games/VU2xcHnC.game:1",
+        "games/YJnLVtMT.game:1",
+        "games/cQ6Mau3y.game:1",
+        "games/h1lpIv5n.game:1",
+        "games/hI50Rz3p.game:1",
+        "games/hIcZ5Ori.game:1",
+        "games/hpbBFfLy.game:1",
+        "games/q9WrvUoU.game:1",
+        "games/r2ayA7zG.game:1",
+        "games/xjQv5uJP.game:1",
+        "games/zGiQdF70.game:1"
+      ],
+      "loss_support": 29,
+      "moves": [
+        "e2e4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 1,
+      "loss_games": [
+        "games/2hCBmhTB.game:1"
+      ],
+      "loss_support": 1,
+      "moves": [
+        "g2g3"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "black",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 1,
+      "loss_games": [
+        "games/18LOhw6J.game:1",
+        "games/1DPV0vhO.game:1",
+        "games/2Gl5BGCE.game:1",
+        "games/2bybECpQ.game:1",
+        "games/2fiiLZNR.game:1",
+        "games/38VkUfSg.game:1",
+        "games/3f16xXds.game:1",
+        "games/64eSRgrF.game:1",
+        "games/79tnpyy1.game:1",
+        "games/8G4LgHfr.game:1",
+        "games/BdrFxRMp.game:1",
+        "games/Bz7ae27K.game:1",
+        "games/DIICMqQ9.game:1",
+        "games/DnBexVSJ.game:1",
+        "games/E1KODERq.game:1",
+        "games/F9YXiiPf.game:1",
+        "games/F9aXqrRY.game:1",
+        "games/Frdi0QVh.game:1",
+        "games/GAHJ6Hs2.game:1",
+        "games/IdiTpmuW.game:1",
+        "games/MFKxbMRq.game:1",
+        "games/NkxnTVeA.game:1",
+        "games/QxUpUrQG.game:1",
+        "games/R8Rn76Eo.game:1",
+        "games/SLFRtYay.game:1",
+        "games/THMGmMFb.game:1",
+        "games/TSNkptAl.game:1",
+        "games/TmUvnInC.game:1",
+        "games/UgLQLEMl.game:1",
+        "games/UpuNy9UF.game:1",
+        "games/UsCNQm1h.game:1",
+        "games/XmXsihcZ.game:1",
+        "games/YAepoCNQ.game:1",
+        "games/YD5dPiPd.game:1",
+        "games/Z4UjhrlZ.game:1",
+        "games/aNd1Vzod.game:1",
+        "games/axGp35fE.game:1",
+        "games/bfBvE33D.game:1",
+        "games/c70ngczc.game:1",
+        "games/cFtTsGiH.game:1",
+        "games/euWAck2S.game:1",
+        "games/f4CiJ5AV.game:1",
+        "games/flUUDCIZ.game:1",
+        "games/gG6DxrCs.game:1",
+        "games/hVZYSirP.game:1",
+        "games/jPqqiu55.game:1",
+        "games/jd8UhcDC.game:1",
+        "games/mxwVW9Ij.game:1",
+        "games/p6OvzOJX.game:1",
+        "games/sj4ffYty.game:1",
+        "games/teRq8FyR.game:1",
+        "games/vUa3S94J.game:1",
+        "games/vuELvRLL.game:1",
+        "games/zWmu8ppT.game:1",
+        "games/zXRMyx8O.game:1"
+      ],
+      "loss_support": 55,
+      "moves": [
+        "d2d4"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    },
+    {
+      "length": 1,
+      "loss_games": [
+        "games/2T0Mupox.game:1",
+        "games/6XcTzXiF.game:1",
+        "games/LCZ2r5JM.game:1",
+        "games/UDrITtUn.game:1",
+        "games/lyE5HuEv.game:1",
+        "games/nMx5HhLP.game:1",
+        "games/zHw9yDyC.game:1"
+      ],
+      "loss_support": 7,
+      "moves": [
+        "e2e3"
+      ],
+      "positive_games": [],
+      "positive_validation": 0,
+      "side": "white",
+      "status": "candidate",
+      "validated_results": []
+    }
+  ]
+}
