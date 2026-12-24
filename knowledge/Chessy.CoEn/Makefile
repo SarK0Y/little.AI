@@ -1,5 +1,6 @@
 CC ?= gcc
 CFLAGS ?= -O2 -Wall -Wextra
+LDFLAGS ?= -pthread          # chessy.c threads its search and archive loaders
 ATOM_INSTINCTS := $(wildcard kaa/instincts/atoms/*.md)
 
 # Keep legacy unit/perft expectations isolated from the checked-in learned
@@ -9,15 +10,15 @@ export CHESSY_FOREST = none
 all: chessy perft
 
 chessy: FORCE chess.c coen.c chessy.c chess.h coen.h kaa/seed.rules kaa/instincts/00-exact-prefix.md kaa/instincts/01-prefix.md kaa/instincts/02-pkt.md kaa/instincts/03-ap.md kaa/instincts/04-ic.md $(ATOM_INSTINCTS) kaa/05-good_potential.md
-	$(CC) $(CFLAGS) -o $@ chess.c coen.c chessy.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ chess.c coen.c chessy.c
 
 perft: chess.c perft_main.c chess.h
-	$(CC) $(CFLAGS) -o $@ chess.c perft_main.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ chess.c perft_main.c
 
 test: all
-	$(CC) $(CFLAGS) -o test_instinct_ply chess.c coen.c test_instinct_ply.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o test_instinct_ply chess.c coen.c test_instinct_ply.c
 	./test_instinct_ply
-	$(CC) $(CFLAGS) -o test_assault chess.c test_assault.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o test_assault chess.c test_assault.c
 	./test_assault
 	python3 -m unittest -v test_lichess_bot.py
 	python3 -m unittest -v test_forest.py
