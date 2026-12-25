@@ -405,3 +405,7 @@ An alternative to `--piece-economy` (the two exclude each other; the last flag w
 ## Max legal moves (`--max-legal-moves`)
 
 A third alternative to `--piece-economy` (last flag wins), sharing its prefixes and gates. Positions the policy brute-forces add 2 cp per legal move of your side at the end of each line, on top of material, using `--threads` workers. Otherwise the move is picked directly: mate; then avoid mate in one and stalemate; then best immediate gain minus loss; then most legal moves on your next turn (assuming the rival changed nothing), counted on the same workers.
+
+## Sub-prefix switch
+
+With any guided mode (`--piece-economy`, `--good-positional-pressure`, `--max-legal-moves`, `--q-mobility`) a move is chosen in three steps: (1) the prefix move for this exact position; (2) if there is none or a gate refuses it, the next move of a same-side line from the moment its own pieces stood as yours do now (rival pieces and move number are ignored), won lines before draws, subject to the same gates (the 2nd-moment length rule does not apply; `--tolerance-ratio` compares the pace at the game's current ply); (3) the mode's own behaviour. A mate in hand still comes first.

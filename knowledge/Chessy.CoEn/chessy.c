@@ -45,9 +45,10 @@ static int gpp_enabled;
 /* --max-legal-moves (mlm.md): the third alternative.  Among equally safe moves,
  * keep the most legal moves for our own next turn. */
 static int mlm_enabled;
-static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled; }
+static int qm_enabled;                /* --q-mobility: ratio of safe moves at the horizon */
+static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled; }
 static const char *mode_name(void) {
-    return mlm_enabled ? "max-legal-moves" : gpp_enabled ? "good-positional-pressure" : "piece-economy";
+    return qm_enabled ? "q-mobility" : mlm_enabled ? "max-legal-moves" : gpp_enabled ? "good-positional-pressure" : "piece-economy";
 }
 static int forest_pe_depth = 4;
 /* notes/prefix attack.md, gate 4: a prefix line is followed only while its
@@ -103,24 +104,28 @@ static int parse_atom_flags(int *argc, char **argv) {
         int enabled = 0, consumed = 0;
         if (!strcmp(arg, "--piece-economy")) {
             piece_economy_enabled = 1;
-            gpp_enabled = mlm_enabled = 0;        /* alternative modes: the last one wins */
+            gpp_enabled = mlm_enabled = qm_enabled = 0; /* alternative modes: the last one wins */
             continue;
         } else if (!strcmp(arg, "--no-piece-economy")) {
             piece_economy_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--good-positional-pressure")) {
             gpp_enabled = 1;
-            piece_economy_enabled = mlm_enabled = 0;
+            piece_economy_enabled = mlm_enabled = qm_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--no-good-positional-pressure")) {
             gpp_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--max-legal-moves")) {
             mlm_enabled = 1;
-            piece_economy_enabled = gpp_enabled = 0;
+            piece_economy_enabled = gpp_enabled = qm_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--no-max-legal-moves")) {
             mlm_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--q-mobility")) {
+            qm_enabled = 1;
+            piece_economy_enabled = gpp_enabled = mlm_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--threads")) {
             if (++i >= *argc || !parse_depth_value(argv[i], &threads) || threads < 1) {
@@ -2244,6 +2249,34 @@ static int gpp_guards(const Pos *p, int from, int sq) {
     for (int x = from + step; x != sq; x += step) if (p->sq[x]) return 0;
     return 1;
 }
+/* Q = (SM_us + 1) / (SM_them + 1), SM = legal moves that do not lose material in
+ * one exchange on the target (pins of the recapturing pieces are ignored). */
+static int qm_safe_moves(const Pos *p, int side) {
+    static const int val[7] = {0, 100, 300, 300, 500, 900, 10000};   /* by piece type */
+    Pos t = *p;
+    if (t.side != side) { t.side = (uint8_t)side; t.ep = -1; }
+    Move l[256]; int n = gen_legal(&t, l), count = 0;
+    for (int i = 0; i < n; i++) {
+        int to = MTO(l[i]);
+        if (PTYPE(t.sq[to]) == KING) continue;
+        int got = t.sq[to] ? val[PTYPE(t.sq[to])] : 0;
+        Pos a = make_move(&t, l[i]);
+        int mine = val[PTYPE(a.sq[to])], cheapest = 0, defended = 0;
+        for (int f = 0; f < 64; f++) {
+            if (f == to || !a.sq[f] || !gpp_guards(&a, f, to)) continue;
+            if ((a.sq[f] >> 3) == side) defended = 1;
+            else if (!cheapest || val[PTYPE(a.sq[f])] < cheapest) cheapest = val[PTYPE(a.sq[f])];
+        }
+        int loss = !cheapest ? 0 : !defended ? mine : mine > cheapest ? mine - cheapest : 0;
+        count += got >= loss;
+    }
+    return count;
+}
+static int qm_eval(const Pos *p) {
+    int a = qm_safe_moves(p, p->side), b = qm_safe_moves(p, p->side ^ 1);
+    int v = 200 * (a - b) / (a + b + 2);                 /* about 100 * ln Q */
+    return v > 150 ? 150 : v < -150 ? -150 : v;
+}
 static Gpp gpp_measure(const Pos *p, int side) {
     Gpp g = {0, 0, 0, 7.0, 0.0};
     int king = -1, heavy = 0, dist_sum = 0;
@@ -2336,6 +2369,47 @@ static int mlm_mobility(const Pos *p, int side) {
         if (PTYPE(q.sq[MTO(l[i])]) != KING) count++;       /* after a check: no king capture */
     return count;
 }
+/* Quiet-move ordering: two killers per ply and a from/to history, shared by the
+ * search threads.  They change only the order, so scores stay the same. */
+#define ORDER_PLIES 128
+static _Atomic(Move) killers[ORDER_PLIES][2];
+static atomic_int history[2][64][64];
+static void order_reset(void) {
+    for (int i = 0; i < ORDER_PLIES; i++) { atomic_store(&killers[i][0], 0); atomic_store(&killers[i][1], 0); }
+    for (int c = 0; c < 2; c++)
+        for (int f = 0; f < 64; f++)
+            for (int t = 0; t < 64; t++) atomic_store(&history[c][f][t], 0);
+}
+static void order_search_moves(const Pos *p, Move *l, int n, int ply) {
+    int key[256];
+    Move k0 = 0, k1 = 0;
+    if (ply < ORDER_PLIES) {
+        k0 = atomic_load_explicit(&killers[ply][0], memory_order_relaxed);
+        k1 = atomic_load_explicit(&killers[ply][1], memory_order_relaxed);
+    }
+    for (int i = 0; i < n; i++) {
+        int tactical = move_order_key(p, l[i]);
+        key[i] = tactical ? 2000000 + tactical : l[i] == k0 ? 1900000 : l[i] == k1 ? 1800000
+               : atomic_load_explicit(&history[p->side][MFROM(l[i])][MTO(l[i])], memory_order_relaxed);
+    }
+    for (int i = 0; i < n; i++) {
+        int b = i; for (int j = i + 1; j < n; j++) if (key[j] > key[b]) b = j;
+        int tk = key[i]; key[i] = key[b]; key[b] = tk; Move tm = l[i]; l[i] = l[b]; l[b] = tm;
+    }
+}
+static void order_cutoff(const Pos *p, Move m, int depth, int ply) {
+    if (is_capture(p, m) || MPROMO(m)) return;
+    if (ply < ORDER_PLIES) {
+        Move k0 = atomic_load_explicit(&killers[ply][0], memory_order_relaxed);
+        if (k0 != m) {
+            atomic_store_explicit(&killers[ply][1], k0, memory_order_relaxed);
+            atomic_store_explicit(&killers[ply][0], m, memory_order_relaxed);
+        }
+    }
+    atomic_int *h = &history[p->side][MFROM(m)][MTO(m)];
+    if (atomic_load_explicit(h, memory_order_relaxed) < 1000000)
+        atomic_fetch_add_explicit(h, depth * depth, memory_order_relaxed);
+}
 static int qsearch(const Pos *p, int alpha, int beta, int qd) {
     int stand = static_eval(p);
     if (stand >= beta) return stand;
@@ -2358,18 +2432,16 @@ static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const 
     if (!n) return in_check(p, p->side) ? -30000 + ply : 0;
     if (p->half >= 100) return 0;
     if (depth <= 0) {
-        /* Tempo is an additive horizon term.  Obtain an unbounded tactical
-         * score first; adding a positional term to a fail-soft alpha/beta
-         * bound would otherwise corrupt the bound and inflate scores. */
-        int v = gpp_enabled || mlm_enabled || (piece_economy_enabled && track)
-              ? qsearch(p, -32000, 32000, 4)
-              : qsearch(p, alpha, beta, 4);
-        if (piece_economy_enabled && track) v += piece_economy_eval(p, track);
-        if (gpp_enabled) v += gpp_eval(p);
-        if (mlm_enabled) v += (p->side == mlm_side ? MLM_CP : -MLM_CP) * mlm_mobility(p, mlm_side);
-        return v;
+        /* The mode's horizon term does not depend on the captures searched, so
+         * the window is shifted by it: scores stay exact and qsearch can prune. */
+        int term = 0;
+        if (piece_economy_enabled && track) term += piece_economy_eval(p, track);
+        if (gpp_enabled) term += gpp_eval(p);
+        if (qm_enabled) term += qm_eval(p);
+        if (mlm_enabled) term += (p->side == mlm_side ? MLM_CP : -MLM_CP) * mlm_mobility(p, mlm_side);
+        return qsearch(p, alpha - term, beta - term, 4) + term;
     }
-    order_moves(p, l, n);
+    order_search_moves(p, l, n, ply);
     int best = -32000;
     for (int i = 0; i < n; i++) {
         Pos c = make_move(p, l[i]);
@@ -2383,6 +2455,7 @@ static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const 
         int v = -negamax(&c, depth - 1, -beta, -alpha, ply + 1, next_track);
         if (v > best) best = v;
         if (best > alpha) alpha = best;
+        if (alpha >= beta) order_cutoff(p, l[i], depth, ply);
         if (alpha >= beta || nodes > node_limit || atomic_load_explicit(&nodes, memory_order_relaxed) > node_limit) break;
     }
     return best;
@@ -2469,6 +2542,7 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
     Move best = cand[0], order[256]; memcpy(order, cand, sizeof(Move) * (size_t)nc);
     PieceTrack root_track; piece_track_init(p, &root_track);
     atomic_store(&nodes, 0); bf_calls++;
+    order_reset();
     mlm_side = p->side;
     if (trace && mlm_enabled)
         printf("    max-legal-moves: on (%d cp per own legal move at the horizon)\n", MLM_CP);
@@ -2545,7 +2619,8 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
 #define PE_PFX_MOVES 768              /* whole-game lines; longest recording is 721 plies */
 typedef struct {
     Move mv[PE_PFX_MOVES];              /* the stored line, from the initial position */
-    uint64_t h[PE_PFX_MOVES];           /* positions where the recorded side is to move */
+    uint64_t h[PE_PFX_MOVES / 2];       /* positions where the recorded side is to move */
+    uint64_t form[PE_PFX_MOVES / 2];    /* the recorded side's own pieces there (sub-prefix key) */
     Move next[PE_PFX_MOVES];             /* the recorded side's move there */
     long observations;
     int nm, nh, side, won;              /* won: 1 = result "win", 0 = "draw" */
@@ -2586,6 +2661,19 @@ static int track_ply(const PieceTrack *t) {
     return n;
 }
 
+/* Where `side`'s pieces stand, and nothing else: no rival pieces, move number
+ * or clocks, so the same formation matches however and whenever it arose. */
+static uint64_t formation_key(const Pos *p, int side) {
+    uint64_t key = 0;
+    for (int sq = 0; sq < 64; sq++) {
+        if (!p->sq[sq] || PCOL(p->sq[sq]) != side) continue;
+        uint64_t z = (uint64_t)(sq * 16 + p->sq[sq] + 1) * 0x9e3779b97f4a7c15ULL;
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        key ^= z ^ (z >> 31);
+    }
+    return key;
+}
+
 /* Replay the line from the initial position, index every own move and score
  * the line's move concentration.  An illegal line is simply not a usable
  * guide; it is dropped, never fatal - which means the original piece-economy
@@ -2599,8 +2687,9 @@ static int pe_pfx_build(char mv[][8], int nm, int side, int won, long obs, PePfx
         Move m = str_to_move(&pos, mv[i]);
         if (!m) return 0;
         if (pos.side == side) {
-            if (e->nh < PE_PFX_MOVES) {
+            if (e->nh < PE_PFX_MOVES / 2) {
                 e->h[e->nh] = pos_hash(&pos);
+                e->form[e->nh] = formation_key(&pos, side);
                 e->next[e->nh] = m;
                 e->nh++;
             }
@@ -2928,8 +3017,8 @@ static Move pe_prefix_move(const Pos *p, int ply, int *won_out, const PePfx **li
  *      pace the game itself has kept so far.
  * NULL means follow the line; otherwise the string says why it is refused. */
 static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
-                                  Move pm, const PePfx *line, const PieceTrack *gtrack) {
-    if (line && gtrack) {                                               /* gate 0: the 2nd-moment length rule */
+                                  Move pm, const PePfx *line, const PieceTrack *gtrack, int sub) {
+    if (line && gtrack && !sub) {      /* a sub-prefix has its own continuation */                                               /* gate 0: the 2nd-moment length rule */
         int ply = track_ply(gtrack);
         if (line->nm < ply + 2)
             return "prefix exhausted (shorter than the length of the new game + the 2nd moment)";
@@ -2961,6 +3050,38 @@ static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
     }
     return NULL;
 }
+/* Step 2, the sub-prefix switch: no line move is usable here, so take the next
+ * move of any same-side line at the moment its own pieces stood as ours do now.
+ * Won lines first, then draws, in the usual order; the first move that passes
+ * the gates is taken. */
+static Move pe_subprefix_move(const Pos *p, const Cand *cs, int n, int best,
+                              const PieceTrack *gtrack, int *won_out) {
+    uint64_t key = formation_key(p, p->side);
+    const PePfx *line[256];
+    int cnt = n < 256 ? n : 256;
+    for (int i = 0; i < cnt; i++) line[i] = NULL;
+    for (int j = 0; j < pe_pfx_count; j++) {
+        const PePfx *e = &pe_pfx[j];
+        if (e->side != p->side) continue;
+        for (int k = 0; k < e->nh; k++) {
+            if (e->form[k] != key) continue;
+            for (int i = 0; i < cnt; i++)
+                if (cs[i].m == e->next[k] && (!line[i] || pe_pfx_prefers(e, line[i]))) line[i] = e;
+        }
+    }
+    for (;;) {
+        int b = -1;
+        for (int i = 0; i < cnt; i++)
+            if (line[i] && (b < 0 || pe_pfx_prefers(line[i], line[b]))) b = i;
+        if (b < 0) return 0;
+        if (!pe_prefix_gate(p, cs, n, best, cs[b].m, line[b], gtrack, 1)) {
+            if (won_out) *won_out = line[b]->won;
+            return cs[b].m;
+        }
+        line[b] = NULL;
+    }
+}
+
 /* ---------- policies: the workable set narrows with every move ---------- */
 enum { P_BASE, P_RNG, P_BF, P_RNGBF, P_VIOLENT, P_KILL, N_POL };
 static const char *POLNAME[N_POL] = {"base", "rng", "bf", "rngbf", "violent", "kill"};
@@ -3039,21 +3160,29 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
         const PePfx *line = NULL;
         pe_pfx_pick(p, gtrack);
         Move pm = pe_prefix_move(p, gtrack ? track_ply(gtrack) : 0, &won, &line);
+        int mate = 0;                   /* a mate in hand still outranks the book line */
+        for (int i = 0; i < n; i++)
+            if (atom_enabled[A_MATE] && cs[i].ev.obs[A_MATE]) mate = 1;
         if (pm) {
-            int mate = 0;
-            for (int i = 0; i < n; i++)
-                if (atom_enabled[A_MATE] && cs[i].ev.obs[A_MATE]) mate = 1;
-            const char *reject = pe_prefix_gate(p, cs, n, best, pm, line, gtrack);
-            if (!reject && !mate) {         /* a mate in hand still outranks the book line */
+            const char *reject = pe_prefix_gate(p, cs, n, best, pm, line, gtrack, 0);
+            if (!reject && !mate) {
                 if (trace) { char b[8]; move_to_str(pm, b);
                     printf("  path: %s prefix (forest/perhaps, %s side, minimal moves per piece): %s\n",
                            mode_name(), won ? "won" : "draw", b); }
                 return pm;
             }
             if (trace && reject)
-                printf("  path: %s prefix (forest/perhaps) %s: "
-                       "switching to the original %s behavior\n", mode_name(), reject, mode_name());
+                printf("  path: %s prefix (forest/perhaps) %s\n", mode_name(), reject);
         }
+        Move sm = mate ? 0 : pe_subprefix_move(p, cs, n, best, gtrack, &won);
+        if (sm) {
+            if (trace) { char b[8]; move_to_str(sm, b);
+                printf("  path: %s sub-prefix (forest/perhaps, %s side): %s, same formation as in a line\n",
+                       mode_name(), won ? "won" : "draw", b); }
+            return sm;
+        }
+        if (trace && pm)
+            printf("  path: no usable sub-prefix: switching to the original %s behavior\n", mode_name());
     }
     if (cs[best].instinct_rank == R_PREFIX) {
         BookE *e = book_slot(pos_hash(p), 0);
@@ -3174,9 +3303,11 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
             Move pm = pe_prefix_move(p, gtrack ? track_ply(gtrack) : 0, &won, &line);
             int bi = 0;                        /* what the original piece-economy behavior would play */
             for (int k = 1; k < n; k++) if (candidate_better(&cs[k], &cs[bi])) bi = k;
-            if (pm == chosen && !pe_prefix_gate(p, cs, n, bi, pm, line, gtrack))
+            if (pm == chosen && !pe_prefix_gate(p, cs, n, bi, pm, line, gtrack, 0))
                 printf(" %s=prefix(perhaps-%s, minimal moves per piece)",
                        mode_name(), won ? "won" : "draw");
+            else if (pe_subprefix_move(p, cs, n, bi, gtrack, &won) == chosen)
+                printf(" %s=sub-prefix(perhaps-%s)", mode_name(), won ? "won" : "draw");
         }
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         if (cs[i].ev.h2_mate) printf(" mate_threat=%d", cs[i].ev.h2_ply);
@@ -3755,7 +3886,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_FOREST_CACHE=<file> (binary cache of CHESSY_FOREST) CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }
