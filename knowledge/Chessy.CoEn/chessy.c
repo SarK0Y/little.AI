@@ -42,8 +42,13 @@ static int pe_repeat_cost = 32;
 /* --good-positional-pressure: the alternative to --piece-economy.  It shares the
  * prefix guidance and its gates, and scores the search horizon by PS. */
 static int gpp_enabled;
-static int guided(void) { return piece_economy_enabled || gpp_enabled; }
-static const char *mode_name(void) { return gpp_enabled ? "good-positional-pressure" : "piece-economy"; }
+/* --max-legal-moves (mlm.md): the third alternative.  Among equally safe moves,
+ * keep the most legal moves for our own next turn. */
+static int mlm_enabled;
+static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled; }
+static const char *mode_name(void) {
+    return mlm_enabled ? "max-legal-moves" : gpp_enabled ? "good-positional-pressure" : "piece-economy";
+}
 static int forest_pe_depth = 4;
 /* notes/prefix attack.md, gate 4: a prefix line is followed only while its
  * moves-per-piece at the ply stays within this ratio of the game's own pace. */
@@ -98,17 +103,24 @@ static int parse_atom_flags(int *argc, char **argv) {
         int enabled = 0, consumed = 0;
         if (!strcmp(arg, "--piece-economy")) {
             piece_economy_enabled = 1;
-            gpp_enabled = 0;                      /* alternative modes: the last one wins */
+            gpp_enabled = mlm_enabled = 0;        /* alternative modes: the last one wins */
             continue;
         } else if (!strcmp(arg, "--no-piece-economy")) {
             piece_economy_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--good-positional-pressure")) {
             gpp_enabled = 1;
-            piece_economy_enabled = 0;
+            piece_economy_enabled = mlm_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--no-good-positional-pressure")) {
             gpp_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--max-legal-moves")) {
+            mlm_enabled = 1;
+            piece_economy_enabled = gpp_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--no-max-legal-moves")) {
+            mlm_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--threads")) {
             if (++i >= *argc || !parse_depth_value(argv[i], &threads) || threads < 1) {
@@ -2313,6 +2325,17 @@ static void order_moves(const Pos *p, Move *l, int n) {
         int tk = key[i]; key[i] = key[b]; key[b] = tk; Move tm = l[i]; l[i] = l[b]; l[b] = tm;
     }
 }
+#define MLM_CP 2              /* centipawns per legal move at the search horizon */
+static int mlm_side;          /* side to move at the root; set before workers start */
+/* Legal moves `side` would have if it were its turn in p. */
+static int mlm_mobility(const Pos *p, int side) {
+    Pos q = *p;
+    if (q.side != side) { q.side = (uint8_t)side; q.ep = -1; }
+    Move l[256]; int n = gen_legal(&q, l), count = 0;
+    for (int i = 0; i < n; i++)
+        if (PTYPE(q.sq[MTO(l[i])]) != KING) count++;       /* after a check: no king capture */
+    return count;
+}
 static int qsearch(const Pos *p, int alpha, int beta, int qd) {
     int stand = static_eval(p);
     if (stand >= beta) return stand;
@@ -2338,11 +2361,12 @@ static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const 
         /* Tempo is an additive horizon term.  Obtain an unbounded tactical
          * score first; adding a positional term to a fail-soft alpha/beta
          * bound would otherwise corrupt the bound and inflate scores. */
-        int v = gpp_enabled || (piece_economy_enabled && track)
+        int v = gpp_enabled || mlm_enabled || (piece_economy_enabled && track)
               ? qsearch(p, -32000, 32000, 4)
               : qsearch(p, alpha, beta, 4);
         if (piece_economy_enabled && track) v += piece_economy_eval(p, track);
         if (gpp_enabled) v += gpp_eval(p);
+        if (mlm_enabled) v += (p->side == mlm_side ? MLM_CP : -MLM_CP) * mlm_mobility(p, mlm_side);
         return v;
     }
     order_moves(p, l, n);
@@ -2363,57 +2387,77 @@ static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const 
     }
     return best;
 }
-/* ---------- multithreading: the root moves of a depth are dealt out round-robin ----------
- * Each worker searches its slice with a full window, so per-move scores are exact
- * and the best move (ties keep the CoEn order of `cand`) is the same as sequential. */
+/* ---------- multithreading: young brothers wait ----------
+ * The first root move of a depth is searched alone to get a bound; the others
+ * are handed out one at a time and share the best score found so far.  Each is
+ * searched against (best - 1), so an equal score still comes back exact and the
+ * earlier move in `order` wins the tie, as in the sequential search. */
 typedef struct {
-    int first, step, nc, d;
+    int nc, d;
     const Pos *p;
-    Move *order;
+    const Move *order;
     const PieceTrack *root_track;
-    int *score;
-} RootWorker;
+    atomic_int next;
+    pthread_mutex_t lock;
+    int alpha, bi;                       /* guarded by lock */
+    int score[256];
+    char bound[256];                     /* score is only an upper bound */
+} RootShare;
+
+static void root_search(RootShare *s, int i) {
+    pthread_mutex_lock(&s->lock);
+    int lo = s->alpha > -32000 ? s->alpha - 1 : -32000;
+    pthread_mutex_unlock(&s->lock);
+    Pos c = make_move(s->p, s->order[i]);
+    PieceTrack child_track = *s->root_track;
+    if (piece_economy_enabled) piece_track_move(s->p, s->order[i], &child_track);
+    int v = -negamax(&c, s->d - 1, -32000, -lo, 1, piece_economy_enabled ? &child_track : NULL);
+    if (atomic_load_explicit(&nodes, memory_order_relaxed) > node_limit) return;   /* cut short: not a score */
+    pthread_mutex_lock(&s->lock);
+    s->score[i] = v;
+    s->bound[i] = lo > -32000 && v <= lo;
+    if (!s->bound[i] && (v > s->alpha || (v == s->alpha && i < s->bi))) { s->alpha = v; s->bi = i; }
+    pthread_mutex_unlock(&s->lock);
+}
 
 static void *root_worker(void *arg) {
-    RootWorker *w = arg;
-    for (int i = w->first; i < w->nc; i += w->step) {
-        if (atomic_load_explicit(&nodes, memory_order_relaxed) > node_limit) break;
-        Pos c = make_move(w->p, w->order[i]);
-        PieceTrack child_track = *w->root_track;
-        if (piece_economy_enabled) piece_track_move(w->p, w->order[i], &child_track);
-        w->score[i] = -negamax(&c, w->d - 1, -32000, 32000, 1,
-                               piece_economy_enabled ? &child_track : NULL);
-    }
+    RootShare *s = arg;
+    int i;
+    while (atomic_load_explicit(&nodes, memory_order_relaxed) <= node_limit &&
+           (i = atomic_fetch_add(&s->next, 1)) < s->nc)
+        root_search(s, i);
     return NULL;
 }
 
 static long brute_force_par(const Pos *p, int nc, const PieceTrack *root_track,
                             Move *order, Move *best) {
-    pthread_t tid[64]; RootWorker w[64];
-    int nt = threads < 64 ? threads : 64, ok = 1, bi = -1, alpha = -32000;
-    char line[640]; line[0] = 0;
-    int score[256];
+    pthread_t tid[64];
+    int nt = threads < 64 ? threads : 64;
+    RootShare s = { .nc = nc, .p = p, .order = order, .root_track = root_track,
+                    .lock = PTHREAD_MUTEX_INITIALIZER };
     for (int d = 1; d <= max_depth; d++) {
-        for (int i = 0; i < nc; i++) score[i] = -32001;              /* unsearched moves never win */
-        for (int t = 0; t < nt; t++) {
-            w[t] = (RootWorker){ t, nt, nc, d, p, order, root_track, score };
-            if (pthread_create(&tid[t], NULL, root_worker, &w[t]) != 0) root_worker(&w[t]); /* degrade to sequential */
-        }
-        for (int t = 0; t < nt; t++) pthread_join(tid[t], NULL);
-        ok = atomic_load(&nodes) <= node_limit;
-        for (int i = 0; i < nc && ok; i++) {
-            if (trace) { char ms[8]; move_to_str(order[i], ms); size_t L = strlen(line); if (L < 560) snprintf(line + L, sizeof line - L, " %s:%d", ms, score[i]); }
-            if (score[i] > alpha) { alpha = score[i]; bi = i; }
-        }
+        s.d = d; s.alpha = -32000; s.bi = nc;
+        atomic_store(&s.next, 1);
+        root_search(&s, 0);
+        int started = 0;
+        for (int t = 0; t < nt && t < nc - 1; t++)
+            if (pthread_create(&tid[started], NULL, root_worker, &s) == 0) started++;
+        if (!started) root_worker(&s);                               /* degrade to sequential */
+        for (int t = 0; t < started; t++) pthread_join(tid[t], NULL);
+        int ok = atomic_load(&nodes) <= node_limit;
         if (trace) {
+            char line[640]; line[0] = 0;
+            for (int i = 0; i < nc && ok; i++) {
+                char ms[8]; move_to_str(order[i], ms); size_t L = strlen(line);
+                if (L < 560) snprintf(line + L, sizeof line - L, " %s:%s%d", ms, s.bound[i] ? "<=" : "", s.score[i]);
+            }
             if (!ok) printf("    depth %d: node budget (%ld) exhausted, keeping the result of depth %d\n", d, node_limit, d - 1);
             else printf("    depth %d:%s   [%ld nodes, %d threads]\n", d, line, atomic_load(&nodes), nt);
         }
-        if (!ok || bi < 0) break;
-        Move t = order[bi]; for (int i = bi; i > 0; i--) order[i] = order[i - 1]; order[0] = t;   /* best first */
+        if (!ok || s.bi >= nc) break;
+        Move t = order[s.bi]; for (int i = s.bi; i > 0; i--) order[i] = order[i - 1]; order[0] = t;   /* best first */
         *best = t;
-        if (alpha > 29000) break;                                    /* mate found */
-        bi = -1; alpha = -32000; line[0] = 0;
+        if (s.alpha > 29000) break;                                  /* mate found */
     }
     return atomic_load(&nodes);
 }
@@ -2425,6 +2469,9 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
     Move best = cand[0], order[256]; memcpy(order, cand, sizeof(Move) * (size_t)nc);
     PieceTrack root_track; piece_track_init(p, &root_track);
     atomic_store(&nodes, 0); bf_calls++;
+    mlm_side = p->side;
+    if (trace && mlm_enabled)
+        printf("    max-legal-moves: on (%d cp per own legal move at the horizon)\n", MLM_CP);
     if (trace && piece_economy_enabled)
         printf("    piece-economy: on (repeat cost %d cp; checking tempo + mobility)\n", pe_repeat_cost);
     if (trace && gpp_enabled)
@@ -2900,7 +2947,8 @@ static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
         if (fi.kind == 3) return "walks into mate in one";              /* gate 2 */
     }
     if (best >= 0 && idx >= 0 && cs[idx].ev.threat > cs[best].ev.threat)   /* gate 3 */
-        return gpp_enabled ? "loses more material than the good-positional-pressure move"
+        return mlm_enabled ? "loses more material than the max-legal-moves move"
+             : gpp_enabled ? "loses more material than the good-positional-pressure move"
                            : "loses more material than the piece-economy move";
     if (line && gtrack && idx >= 0) {                                   /* gate 4 */
         int ply = track_ply(gtrack);
@@ -2924,6 +2972,46 @@ static unsigned rnd_state = 12345;
 static unsigned rnd(void) { rnd_state = rnd_state * 1103515245u + 12345u; return (rnd_state >> 16) & 0x7fff; }
 static long mem_moves, mem_active;                              /* arena diagnostics: moves where memory had an opinion */
 static int explore;                                              /* CHESSY_SEED != 0: vary among near-equal moves */
+
+/* Root rule for the positions the policy does not search: a mate first; never
+ * walk into mate in one or stalemate if avoidable; then the best immediate
+ * material (gain - loss); then the most own legal moves; then the usual order. */
+typedef struct { int first, step, n; const Pos *p; int *safe, *mob; const Cand *cs; } MlmWorker;
+static void *mlm_worker(void *arg) {
+    MlmWorker *w = arg;
+    for (int i = w->first; i < w->n; i += w->step) {
+        Pos q = make_move(w->p, w->cs[i].m);
+        Move lm[256]; int cnt = gen_legal(&q, lm);
+        if (!cnt) w->safe[i] = in_check(&q, q.side) ? 2 : 0;
+        else {
+            Fatal fi;
+            fatal_move_checker(&q, lm, cnt, w->p->side, &fi);
+            w->safe[i] = fi.kind == 3 ? 0 : 1;
+        }
+        w->mob[i] = mlm_mobility(&q, w->p->side);
+    }
+    return NULL;
+}
+static int mlm_pick(const Pos *p, const Cand *cs, int n) {
+    pthread_t tid[64]; MlmWorker w[64];
+    int safe[256], mob[256], started[64], nt = threads < 64 ? threads : 64;
+    for (int t = 0; t < nt; t++) {
+        w[t] = (MlmWorker){ t, nt, n, p, safe, mob, cs };
+        started[t] = nt > 1 && pthread_create(&tid[t], NULL, mlm_worker, &w[t]) == 0;
+        if (!started[t]) mlm_worker(&w[t]);
+    }
+    for (int t = 0; t < nt; t++) if (started[t]) pthread_join(tid[t], NULL);
+    int b = 0;
+    for (int i = 1; i < n; i++) {
+        int d = safe[i] - safe[b];
+        if (!d) d = (cs[i].ev.gain - cs[i].ev.threat) - (cs[b].ev.gain - cs[b].ev.threat);
+        if (!d) d = mob[i] - mob[b];
+        if (d > 0 || (!d && candidate_better(&cs[i], &cs[b]))) b = i;
+    }
+    if (trace) { char ms[8]; move_to_str(cs[b].m, ms);
+        printf("  path: max-legal-moves: %s (%d own legal moves next turn)\n", ms, mob[b]); }
+    return b;
+}
 
 static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack) {
     Cand cs[256]; Ctx ctx;
@@ -3019,6 +3107,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
             }
             return brute_force(p, cand, nw);
         }
+        if (mlm_enabled) return cs[mlm_pick(p, cs, n)].m;
         if (pol == P_RNG || pol == P_RNGBF) return cs[W[rnd() % (unsigned)nw]].m;
         if (pol == P_VIOLENT || pol == P_KILL) {                                         /* kill rate: capture, check, narrow */
             Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; int nullmob = gen_legal(&q, tl);
@@ -3032,6 +3121,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
         }
 
     }
+    if (mlm_enabled) return cs[mlm_pick(p, cs, n)].m;
     if (mem_on) {
         int act = 0;
         for (int i = 0; i < n; i++) if (cs[i].ev.obs[A_MEMGOOD] || cs[i].ev.obs[A_MEMBAD]) act = 1;
@@ -3074,6 +3164,10 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
                cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net);
         if (cs[i].forest_tier) printf(" forest=%s confidence=%u",
                                       forest_tier_name(cs[i].forest_tier), cs[i].forest_weight);
+        if (mlm_enabled) {
+            Pos q = make_move(p, chosen);
+            printf(" own_next_moves=%d", mlm_mobility(&q, p->side));
+        }
         if (guided() && pe_pfx_on) {
             int won = 0;
             const PePfx *line = NULL;
@@ -3661,7 +3755,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_FOREST_CACHE=<file> (binary cache of CHESSY_FOREST) CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }

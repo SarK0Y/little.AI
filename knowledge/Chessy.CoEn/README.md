@@ -401,3 +401,7 @@ An alternative to `--piece-economy` (the two exclude each other; the last flag w
 - `AD` is the mean king-move distance of the player's queens and rooks to the rival king, or 7 without any. `RR` below 1 counts as 1.
 
 `why` prints `PS` and its parts for both sides.
+
+## Max legal moves (`--max-legal-moves`)
+
+A third alternative to `--piece-economy` (last flag wins), sharing its prefixes and gates. Positions the policy brute-forces add 2 cp per legal move of your side at the end of each line, on top of material, using `--threads` workers. Otherwise the move is picked directly: mate; then avoid mate in one and stalemate; then best immediate gain minus loss; then most legal moves on your next turn (assuming the rival changed nothing), counted on the same workers.
