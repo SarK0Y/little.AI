@@ -2446,6 +2446,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int qd) {
     }
     return alpha;
 }
+static int fa_leaf;                  /* on while the FA stage searches: mates at the horizon */
 static int fa_reduce;                /* on while the FA stage searches with those paths */
 static uint64_t fa_mask;             /* every square the listed paths depend on */
 static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const PieceTrack *track) {
@@ -2453,6 +2454,12 @@ static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const 
     Move l[256]; int n = gen_legal(p, l);
     if (!n) return in_check(p, p->side) ? -30000 + ply : 0;
     if (p->half >= 100) return 0;
+    if (depth <= 0 && fa_leaf)          /* a checking move that mates is not a capture */
+        for (int i = 0; i < n; i++) {
+            Pos c = make_move(p, l[i]);
+            Move out[256];
+            if (in_check(&c, c.side) && !gen_legal(&c, out)) return 30000 - ply - 1;
+        }
     if (depth <= 0) {
         /* The mode's horizon term does not depend on the captures searched, so
          * the window is shifted by it: scores stay exact and qsearch can prune. */
@@ -3126,6 +3133,7 @@ static Move pe_subprefix_move(const Pos *p, const Cand *cs, int n, int best,
 #define FA_NONE 99
 #define FA_MAX 3           /* slower than this is not a fast attack */
 #define FA_DEPTH 3         /* safety: material search depth */
+#define FA_ESCAPE 150      /* how far below best a move may be to avoid a winning path */
 #define FA_MARGIN 50       /* and how far below its best score a move may be */
 typedef struct { int tempi; uint64_t guards, pawns; uint8_t kill[64]; } FaOne;
 typedef struct { int t; char code[24]; char who[16]; } Fa;
@@ -3239,6 +3247,7 @@ typedef struct {
 typedef struct {                         /* the geometry of a route, and what it costs */
     uint8_t from, to, type, zone, moves;
     uint64_t trail, via;                 /* squares on the way, and on the final ray */
+    uint8_t len, step[8];                /* the squares moved to, in order */
     int t; uint64_t need, guards, pawns, pushable; char text[24];
 } FaRoute;
 typedef struct { int n, nr, side; uint8_t sq[64]; FaPath p[FA_PATHS_MAX]; FaRoute r[7 * 64]; } FaList;
@@ -3294,8 +3303,8 @@ static void fa_routes(const Pos *p, int from, int king, FaList *f) {
         for (int i = 0; i < n; i++) {
             int z = to[i];
             if (abs((z & 7) - (king & 7)) > 1 || abs((z >> 3) - (king >> 3)) > 1) continue;
-            FaRoute a = {(uint8_t)from, (uint8_t)u, (uint8_t)type, (uint8_t)z, (uint8_t)moves[u],
-                         trail[u], via[i], 0, 0, 0, 0, 0, ""};
+            FaRoute a = { .from = (uint8_t)from, .to = (uint8_t)u, .type = (uint8_t)type, .zone = (uint8_t)z,
+                          .moves = (uint8_t)moves[u], .trail = trail[u], .via = via[i] };
             fa_tally(p, &a);
             int cost = a.t + __builtin_popcountll(a.guards) + __builtin_popcountll(a.pawns);
             if (cost < bcost) { best = a; bcost = cost; }
@@ -3305,6 +3314,8 @@ static void fa_routes(const Pos *p, int from, int king, FaList *f) {
             int chain[8], len = 0;                      /* printable: Qd8-h4 */
             for (int x = u; x >= 0 && len < 8; x = parent[x]) chain[len++] = x;
             int at = snprintf(best.text, sizeof best.text, "%c", letter[type]);
+            best.len = 0;
+            for (int k = len - 2; k >= 0; k--) best.step[best.len++] = (uint8_t)chain[k];
             while (len-- && at < (int)sizeof best.text - 4)
                 at += snprintf(best.text + at, sizeof best.text - (size_t)at, "%c%d%s",
                                'a' + (chain[len] & 7), (chain[len] >> 3) + 1, len ? "-" : "");
@@ -3387,6 +3398,84 @@ static void fa_list(const Pos *p, int side, int want, FaList *f, const FaList *b
         }
 }
 
+/* ---------- playing a path out ----------
+ * The attacker may only continue the path (or stop); the defender may reply
+ * anything.  The result says whether the path is real: it wins (2), it holds
+ * without losing material (1), or one reply kills it (0). */
+#define FA_PLAY 8            /* paths verified per side */
+#define FA_PLAY_MOVES 2      /* attacker moves followed */
+static int fa_play(const Pos *p, const FaRoute *const r[2], int moves, int ply, int alpha, int beta) {
+    Move l[256]; int n = gen_legal(p, l);          /* attacker to move */
+    if (!n) return in_check(p, p->side) ? -30000 + ply : 0;
+    int best = qsearch(p, -32000, 32000, 4);       /* it may also stop here */
+    if (!moves || best >= beta) return best;
+    for (int k = 0; k < 2 && r[k]; k++) {
+        if (k && r[1] == r[0]) break;
+        int at = -1;                               /* where this piece stands on its path */
+        for (int j = r[k]->len - 1; j >= 0 && at < 0; j--)
+            if (p->sq[r[k]->step[j]] && PCOL(p->sq[r[k]->step[j]]) == p->side &&
+                PTYPE(p->sq[r[k]->step[j]]) == r[k]->type) at = j;
+        int from = at < 0 ? r[k]->from : r[k]->step[at];
+        for (int i = 0; i < n; i++) {
+            if (MFROM(l[i]) != from) continue;
+            int to = MTO(l[i]), next = at + 1 < r[k]->len && to == r[k]->step[at + 1];
+            Pos c = make_move(p, l[i]);
+            int strikes = at + 1 >= r[k]->len && in_check(&c, c.side);      /* at the end: check */
+            if (!next && !strikes) continue;
+            Move d[256]; int dn = gen_legal(&c, d);
+            int worst = dn ? 32000 : in_check(&c, c.side) ? 30000 - ply : 0;
+            for (int j = 0; j < dn && worst > alpha && worst > best; j++) {
+                Pos after = make_move(&c, d[j]);
+                int v = fa_play(&after, r, moves - 1, ply + 2, alpha, worst);
+                if (v < worst) worst = v;
+            }
+            if (worst > best) best = worst;
+            if (best >= beta) return best;
+        }
+    }
+    return best;
+}
+
+/* Verify the first paths of a list by playing them out: winning ones come
+ * first whatever their T, dead ones are dropped. */
+static int fa_verify(const Pos *p, int side, FaList *f) {      /* returns the winning paths */
+    Pos t = *p;
+    if (t.side != side) {                          /* as if it were the attacker's turn */
+        if (in_check(&t, t.side)) return 0;
+        t.side = (uint8_t)side; t.ep = -1;
+    }
+    int quiet = qsearch(&t, -32000, 32000, 4);
+    FaPath wins[FA_PATHS_MAX], holds[FA_PATHS_MAX];
+    int nw = 0, nh = 0, check = f->n < FA_PLAY ? f->n : FA_PLAY;
+    for (int k = 0; k < check; k++) {
+        const FaRoute *r[2] = { &f->r[f->p[k].a], &f->r[f->p[k].b] };
+        int v = fa_play(&t, r, FA_PLAY_MOVES, 0, -32000, 32000);
+        int now = 0;                                   /* material as it stands */
+        for (int sq = 0; sq < 64; sq++)
+            if (t.sq[sq] && PTYPE(t.sq[sq]) != KING)
+                now += (PCOL(t.sq[sq]) == side ? 1 : -1) * (PTYPE(t.sq[sq]) == PAWN ? 100 : PTYPE(t.sq[sq]) == QUEEN ? 900
+                       : PTYPE(t.sq[sq]) == ROOK ? 500 : 300);
+        if (v >= now + 100) { wins[nw++] = f->p[k]; continue; }
+        /* it holds if a piece is already in place, or can take its first step
+         * without losing material */
+        int ok = !r[0]->len || !r[1]->len;
+        Move l[256]; int n = gen_legal(&t, l);
+        for (int i = 0; i < n && !ok; i++)
+            for (int q = 0; q < 2 && !ok; q++)
+                if (MFROM(l[i]) == r[q]->from && MTO(l[i]) == r[q]->step[0]) {
+                    Pos c = make_move(&t, l[i]);
+                    ok = -qsearch(&c, -32000, 32000, 4) >= quiet - 50;
+                }
+        if (ok) holds[nh++] = f->p[k];
+    }
+    int out = 0;
+    for (int k = 0; k < nw; k++) f->p[out++] = wins[k];
+    for (int k = 0; k < nh; k++) f->p[out++] = holds[k];
+    for (int k = check; k < f->n; k++) f->p[out++] = f->p[k];
+    f->n = out;
+    return nw;
+}
+
 /* How much attack a list holds: faster and higher-placed paths weigh most. */
 static double fa_weight(const FaList *f) {
     double v = 0;
@@ -3430,36 +3519,63 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
                 printf("\n");
             }
     }
+    if (fa_paths) {
+        fa_verify(p, us, &ours_l);
+        fa_verify(p, us ^ 1, &theirs_l);
+        if (trace_on && theirs_l.n)
+            printf("    their first path after playing them out: %s\n", theirs_l.r[theirs_l.p[0].a].text);
+    }
     int score[256], best = -32000;
     long keep = node_limit;
     node_limit = LONG_MAX;
     atomic_store(&nodes, 0);
     mlm_side = us;
+    fa_leaf = 1;
     fa_reduce = fa_paths > 0;                 /* a ply deeper, paid for by the reductions */
     for (int i = 0; i < n; i++) {
         Pos c = make_move(p, cs[i].m);
         score[i] = -negamax(&c, FA_DEPTH - 1 + fa_reduce, -32000, 32000, 1, NULL);
         if (score[i] > best) best = score[i];
     }
-    node_limit = keep;
-    atomic_store(&nodes, 0);
     fa_reduce = 0;
     int bi = -1, bm = 0, bt = 0;
     double gain = 0, was_ours = 0, was_theirs = 0;
+    int lost[256] = {0};               /* leaves the rival a winning path */
     if (fa_paths) {
         was_ours = fa_weight(&ours_l);
         was_theirs = fa_weight(&theirs_l);
         static FaList a, b;
         for (int i = 0; i < n; i++) {
-            if (score[i] < best - FA_MARGIN) continue;
+            if (score[i] < best - FA_ESCAPE) { lost[i] = 1; continue; }
             Pos c = make_move(p, cs[i].m);
             fa_list(&c, us, fa_paths, &a, &ours_l);
             fa_list(&c, us ^ 1, fa_paths, &b, &theirs_l);
+            fa_verify(&c, us, &a);
+            lost[i] = fa_verify(&c, us ^ 1, &b) > 0;
+            if (lost[i] || score[i] < best - FA_MARGIN) continue;
             double up = fa_weight(&a) - was_ours, down = was_theirs - fa_weight(&b);
             double g = race ? up + down / 2 : down + up / 2;       /* the slower side defends */
             if (g > gain + 1e-9 || (bi >= 0 && g > gain - 1e-9 && score[i] > score[bi])) { bi = i; gain = g; }
         }
     }
+    if (fa_paths && bi >= 0) {
+        /* the lists' choice must survive one ply more than the move the search likes best */
+        int top = bi;
+        for (int i = 0; i < n; i++) if (!lost[i] && score[i] > score[top]) top = i;
+        if (top != bi) {
+            Pos x = make_move(p, cs[top].m), y = make_move(p, cs[bi].m);
+            int deeper = FA_DEPTH + 1;                    /* child depth: 5 plies in all */
+            int sx = -negamax(&x, deeper, -32000, 32000, 1, NULL);
+            int sy = -negamax(&y, deeper, -32000, 32000, 1, NULL);
+            if (sy < sx - FA_MARGIN) {
+                if (trace_on) printf("    the paths' choice fails one ply deeper: taking the search's move\n");
+                bi = top; gain = 0;
+            }
+        }
+    }
+    fa_leaf = 0;
+    node_limit = keep;
+    atomic_store(&nodes, 0);
     for (int i = 0; i < n; i++) {
         if (fa_paths || !fast || score[i] < best - FA_MARGIN) continue;
         Pos c = make_move(p, cs[i].m);
@@ -3476,7 +3592,9 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
                  mine.t, bm, theirs.t, bt);
     else {
         if (!fallback) return 0;
-        for (int i = 0; i < n; i++) if (bi < 0 || score[i] > score[bi]) bi = i;
+        for (int i = 0; i < n; i++) if (!lost[i] && (bi < 0 || score[i] > score[bi])) bi = i;
+        if (bi < 0)                        /* every move leaves one: lose least */
+            for (int i = 0; i < n; i++) if (bi < 0 || score[i] > score[bi]) bi = i;
         snprintf(fa_note, sizeof fa_note, "search score=%d", score[bi]);
     }
     fa_last = cs[bi].m;
@@ -3535,7 +3653,7 @@ static int mlm_pick(const Pos *p, const Cand *cs, int n) {
     return b;
 }
 
-static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack) {
+static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack) {
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     if (!n) return 0;
@@ -3674,6 +3792,32 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
             if (cs[i].instinct_rank == cs[best].instinct_rank && cs[i].key >= cs[best].key - 2) pool[k++] = i;
         best = pool[rnd() % k];
     }
+    return cs[best].m;
+}
+
+static int allows_mate_in_one(const Pos *p, Move m) {
+    Pos q = make_move(p, m);
+    Move reply[256]; int n = gen_legal(&q, reply);
+    for (int i = 0; i < n; i++) {
+        Pos r = make_move(&q, reply[i]);
+        Move out[256];
+        if (in_check(&r, r.side) && !gen_legal(&r, out)) return 1;
+    }
+    return 0;
+}
+
+/* Last guard, whichever stage picked the move: never walk into mate in one when
+ * another move avoids it.  The replacement is the best-ranked safe move. */
+static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack) {
+    Move m = choose_move(p, hist, nh, co, gtrack);
+    if (!m || !allows_mate_in_one(p, m)) return m;
+    Cand cs[256]; Ctx ctx;
+    int n = evaluate_moves(p, hist, nh, co, cs, &ctx), best = -1;
+    for (int i = 0; i < n; i++)
+        if (!allows_mate_in_one(p, cs[i].m) && (best < 0 || candidate_better(&cs[i], &cs[best]))) best = i;
+    if (best < 0) return m;
+    if (trace) { char a[8], b[8]; move_to_str(m, a); move_to_str(cs[best].m, b);
+        printf("  path: mate-in-one guard: %s replaces %s\n", b, a); }
     return cs[best].m;
 }
 
