@@ -409,3 +409,9 @@ A third alternative to `--piece-economy` (last flag wins), sharing its prefixes 
 ## Sub-prefix switch
 
 With any guided mode (`--piece-economy`, `--good-positional-pressure`, `--max-legal-moves`, `--q-mobility`) a move is chosen in three steps: (1) the prefix move for this exact position; (2) if there is none or a gate refuses it, the next move of a same-side line from the moment its own pieces stood as yours do now (rival pieces and move number are ignored), won lines before draws, subject to the same gates (the 2nd-moment length rule does not apply; `--tolerance-ratio` compares the pace at the game's current ply); (3) the mode's own behaviour. A mate in hand still comes first.
+
+## Racy assaults (`ra.md`)
+
+Move order of decisions: prefix (exact line, forest) → sub-prefix (`--no-sub-prefix` turns it off) → fast attack (on by default, `--no-fa`) → the engine's policy and any metric flag (`--piece-economy` etc., off by default).
+
+For each side, `T` is the tempo count of its quickest allowed attack on the king zone: a queen, a rook, or two of N, B, R, Q. It is one per move of each attacker, one per own piece or pawn to move aside, one per rival guardian (push `0` if worth more than the attacker, else kill `1`; listed nearest to their king first) and one per rival pawn (choke point). Only `T <= 3` counts as fast. With `T_us <= T_them` the engine picks a move that lowers `T_us`, otherwise one that raises `T_them`, among moves within 50 cp of the best in a depth-3 material search. If no such move gains time, the decision passes on. `why` prints both attacks.

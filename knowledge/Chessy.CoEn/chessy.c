@@ -45,10 +45,13 @@ static int gpp_enabled;
 /* --max-legal-moves (mlm.md): the third alternative.  Among equally safe moves,
  * keep the most legal moves for our own next turn. */
 static int mlm_enabled;
+static int fa_enabled = 1;           /* racy assaults; --no-fa */
+static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
 static int qm_enabled;                /* --q-mobility: ratio of safe moves at the horizon */
-static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled; }
+static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled; }
 static const char *mode_name(void) {
-    return qm_enabled ? "q-mobility" : mlm_enabled ? "max-legal-moves" : gpp_enabled ? "good-positional-pressure" : "piece-economy";
+    return qm_enabled ? "q-mobility" : mlm_enabled ? "max-legal-moves" : gpp_enabled ? "good-positional-pressure"
+         : piece_economy_enabled ? "piece-economy" : "racy-assaults";
 }
 static int forest_pe_depth = 4;
 /* notes/prefix attack.md, gate 4: a prefix line is followed only while its
@@ -126,6 +129,12 @@ static int parse_atom_flags(int *argc, char **argv) {
         } else if (!strcmp(arg, "--q-mobility")) {
             qm_enabled = 1;
             piece_economy_enabled = gpp_enabled = mlm_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--no-fa") || !strcmp(arg, "--fa")) {
+            fa_enabled = arg[2] == 'f';
+            continue;
+        } else if (!strcmp(arg, "--no-sub-prefix")) {
+            sub_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--threads")) {
             if (++i >= *argc || !parse_depth_value(argv[i], &threads) || threads < 1) {
@@ -3082,6 +3091,165 @@ static Move pe_subprefix_move(const Pos *p, const Cand *cs, int n, int best,
     }
 }
 
+/* ---------- racy assaults (ra.md): who reaches the rival king first ----------
+ * A fast attack (FA) is carried by a queen, a rook, or any two of bishop,
+ * knight, rook, queen.  Each attacker takes its cheapest route to a square
+ * from which it hits the king zone (king and neighbours): one tempo per move,
+ * plus one per own piece or pawn to move out of the way.  Rival pieces in the
+ * way or around those squares are
+ * guardians (rank 2^-d, d = distance to their king), each needing one
+ * operation: push (0) if it is worth more than the attacker, else kill (1).
+ * Rival pawns guarding them are choke points, one tempo each.  Guardians and
+ * pawns shared by two attackers are paid once.  The speed T of a side is the
+ * cheapest allowed attacker set; smaller is faster. */
+#define FA_NONE 99
+#define FA_MAX 3           /* slower than this is not a fast attack */
+#define FA_DEPTH 3         /* safety: material search depth */
+#define FA_MARGIN 50       /* and how far below its best score a move may be */
+typedef struct { int tempi; uint64_t guards, pawns; uint8_t kill[64]; } FaOne;
+typedef struct { int t; char code[24]; char who[16]; } Fa;
+
+static void fa_piece(const Pos *p, int from, int king, FaOne *out) {
+    static const int worth[7] = {0, 1, 3, 3, 5, 9, 100};
+    int side = PCOL(p->sq[from]), type = PTYPE(p->sq[from]);
+    int dist[64], to[64], done[64] = {0};
+    uint64_t via[64];
+    out->tempi = FA_NONE; out->guards = out->pawns = 0; memset(out->kill, 0, sizeof out->kill);
+    Pos empty = *p;                              /* "as if no choke points": only pawns cost */
+    for (int i = 0; i < 64; i++) if (empty.sq[i] && PTYPE(empty.sq[i]) != PAWN) empty.sq[i] = 0;
+    for (int i = 0; i < 64; i++) dist[i] = FA_NONE;
+    dist[from] = 0;
+    for (;;) {
+        int u = -1;
+        for (int i = 0; i < 64; i++) if (!done[i] && dist[i] <= FA_MAX && (u < 0 || dist[i] < dist[u])) u = i;
+        if (u < 0) break;
+        done[u] = 1;
+        /* does the piece on u hit the king zone, and what stands around it? */
+        for (int z = 0; z < 64; z++) {
+            int df = abs((z & 7) - (king & 7)), dr = abs((z >> 3) - (king >> 3));
+            if (df > 1 || dr > 1 || z == u) continue;
+            int n = gpp_steps(&empty, type, side, u, from, king, to, via), hit = -1;
+            for (int i = 0; i < n && hit < 0; i++) if (to[i] == z) hit = i;
+            if (hit < 0) continue;
+            FaOne a = {dist[u], 0, 0, {0}};
+            for (int s = 0; s < 64; s++) {       /* clear the way */
+                if (!(via[hit] >> s & 1) || !p->sq[s] || s == from) continue;
+                if (PCOL(p->sq[s]) == side) a.tempi++;
+                else if (PTYPE(p->sq[s]) == PAWN) a.pawns |= 1ULL << s;
+                else if (PTYPE(p->sq[s]) != KING) {
+                    a.guards |= 1ULL << s;
+                    a.kill[s] = worth[PTYPE(p->sq[s])] <= worth[type];
+                }
+            }
+            for (int g = 0; g < 64; g++) {
+                if (!p->sq[g] || PCOL(p->sq[g]) == side || PTYPE(p->sq[g]) == KING) continue;
+                if (!(g == u || gpp_guards(p, g, u) || gpp_guards(p, g, z))) continue;
+                if (PTYPE(p->sq[g]) == PAWN) a.pawns |= 1ULL << g;
+                else {
+                    a.guards |= 1ULL << g;
+                    a.kill[g] = worth[PTYPE(p->sq[g])] <= worth[type];
+                }
+            }
+            int cost = a.tempi + __builtin_popcountll(a.guards) + __builtin_popcountll(a.pawns);
+            int was = out->tempi >= FA_NONE ? FA_NONE
+                    : out->tempi + __builtin_popcountll(out->guards) + __builtin_popcountll(out->pawns);
+            if (cost < was) *out = a;
+        }
+        int n = gpp_steps(&empty, type, side, u, from, king, to, via);
+        for (int i = 0; i < n; i++) {
+            int v = to[i], cost = dist[u] + 1;
+            if (v != from && p->sq[v] && PCOL(p->sq[v]) == side) continue;       /* own piece in the way */
+            for (int s = 0; s < 64; s++) if ((via[i] >> s & 1) && p->sq[s] && s != from) cost++;
+            if (p->sq[v] && v != from) cost++;
+            if (cost < dist[v]) dist[v] = cost;
+        }
+    }
+}
+
+static Fa fa_measure(const Pos *p, int side) {
+    Fa f = {FA_NONE, "", ""};
+    int king = -1, id[16], n = 0;
+    FaOne one[16];
+    for (int sq = 0; sq < 64; sq++)
+        if (p->sq[sq] == (uint8_t)(KING | ((side ^ 1) << 3))) king = sq;
+    if (king < 0) return f;
+    for (int sq = 0; sq < 64 && n < 16; sq++) {
+        if (!p->sq[sq] || PCOL(p->sq[sq]) != side) continue;
+        int type = PTYPE(p->sq[sq]);
+        if (type == PAWN || type == KING) continue;
+        fa_piece(p, sq, king, &one[n]);
+        id[n++] = sq;
+    }
+    int bi = -1, bj = -1;
+    for (int i = 0; i < n; i++)
+        for (int j = i; j < n; j++) {
+            if (one[i].tempi >= FA_NONE || one[j].tempi >= FA_NONE) continue;
+            int type = PTYPE(p->sq[id[i]]);
+            if (i == j && type != QUEEN && type != ROOK) continue;     /* a lone minor is not sustainable */
+            int t = one[i].tempi + (i == j ? 0 : one[j].tempi)
+                  + __builtin_popcountll(one[i].guards | one[j].guards)
+                  + __builtin_popcountll(one[i].pawns | one[j].pawns);
+            if (t < f.t) { f.t = t; bi = i; bj = j; }
+        }
+    if (bi < 0) return f;
+    static const char letter[] = " PNBRQK";
+    snprintf(f.who, sizeof f.who, bi == bj ? "%c" : "%c+%c", letter[PTYPE(p->sq[id[bi]])], letter[PTYPE(p->sq[id[bj]])]);
+    uint64_t g = one[bi].guards | one[bj].guards;
+    int len = 0;
+    for (int d = 1; d <= 7; d++)                        /* highest rank (nearest their king) first */
+        for (int sq = 0; sq < 64 && len < 23; sq++) {
+            if (!(g >> sq & 1)) continue;
+            int df = abs((sq & 7) - (king & 7)), dr = abs((sq >> 3) - (king >> 3));
+            if ((df > dr ? df : dr) != d) continue;
+            f.code[len++] = (one[bi].kill[sq] || one[bj].kill[sq]) ? '1' : '0';
+        }
+    f.code[len] = 0;
+    return f;
+}
+
+static Move fa_last;                   /* the last FA decision, for the info line */
+static char fa_note[96];
+
+/* Step 3.  Among the moves a shallow material search accepts: outrun (make our
+ * attack faster) when ours is not slower, otherwise delay or block theirs. */
+static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on) {
+    int us = p->side;
+    fa_last = 0;
+    Fa mine = fa_measure(p, us), theirs = fa_measure(p, us ^ 1);
+    if (trace_on)
+        printf("    racy-assaults: ours T=%d %s code=%s, theirs T=%d %s code=%s\n",
+               mine.t, mine.who, mine.code, theirs.t, theirs.who, theirs.code);
+    if (mine.t > FA_MAX && theirs.t > FA_MAX) return 0;
+    int race = mine.t <= theirs.t;
+    int score[256], best = -32000;
+    long keep = node_limit;
+    node_limit = LONG_MAX;
+    atomic_store(&nodes, 0);
+    mlm_side = us;
+    for (int i = 0; i < n; i++) {
+        Pos c = make_move(p, cs[i].m);
+        score[i] = -negamax(&c, FA_DEPTH - 1, -32000, 32000, 1, NULL);
+        if (score[i] > best) best = score[i];
+    }
+    node_limit = keep;
+    atomic_store(&nodes, 0);
+    int bi = -1, bm = 0, bt = 0;
+    for (int i = 0; i < n; i++) {
+        if (score[i] < best - FA_MARGIN) continue;
+        Pos c = make_move(p, cs[i].m);
+        int m = fa_measure(&c, us).t, t = fa_measure(&c, us ^ 1).t;
+        if (race ? m >= mine.t : t <= theirs.t) continue;        /* must gain time */
+        int lead = race ? (bi < 0 || m < bm || (m == bm && t > bt))
+                        : (bi < 0 || t > bt || (t == bt && m < bm));
+        if (lead || (m == bm && t == bt && score[i] > score[bi])) { bi = i; bm = m; bt = t; }
+    }
+    if (bi < 0) return 0;
+    fa_last = cs[bi].m;
+    snprintf(fa_note, sizeof fa_note, "%s ours=%d->%d theirs=%d->%d", race ? "race" : "defend",
+             mine.t, bm, theirs.t, bt);
+    return fa_last;
+}
+
 /* ---------- policies: the workable set narrows with every move ---------- */
 enum { P_BASE, P_RNG, P_BF, P_RNGBF, P_VIOLENT, P_KILL, N_POL };
 static const char *POLNAME[N_POL] = {"base", "rng", "bf", "rngbf", "violent", "kill"};
@@ -3174,7 +3342,7 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
             if (trace && reject)
                 printf("  path: %s prefix (forest/perhaps) %s\n", mode_name(), reject);
         }
-        Move sm = mate ? 0 : pe_subprefix_move(p, cs, n, best, gtrack, &won);
+        Move sm = mate || !sub_enabled ? 0 : pe_subprefix_move(p, cs, n, best, gtrack, &won);
         if (sm) {
             if (trace) { char b[8]; move_to_str(sm, b);
                 printf("  path: %s sub-prefix (forest/perhaps, %s side): %s, same formation as in a line\n",
@@ -3194,6 +3362,14 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
         if (mem_on) { mem_moves++; mem_active++; }
         book_hits++;
         return cs[best].m;
+    }
+    if (fa_enabled && !cs[best].forest_weight) {      /* forest lines are prefixes: they come first */
+        Move am = fa_move(p, cs, n, trace);
+        if (am) {
+            if (trace) { char b[8]; move_to_str(am, b);
+                printf("  path: racy assault: %s (%s)\n", b, fa_note); }
+            return am;
+        }
     }
     if (trace && cs[best].tier == 3) printf("  path: a STRONG move exists (mate or free material): the best of them is played\n");
     else if (trace && !cs[best].forest_weight) {
@@ -3306,9 +3482,10 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
             if (pm == chosen && !pe_prefix_gate(p, cs, n, bi, pm, line, gtrack, 0))
                 printf(" %s=prefix(perhaps-%s, minimal moves per piece)",
                        mode_name(), won ? "won" : "draw");
-            else if (pe_subprefix_move(p, cs, n, bi, gtrack, &won) == chosen)
+            else if (sub_enabled && pe_subprefix_move(p, cs, n, bi, gtrack, &won) == chosen)
                 printf(" %s=sub-prefix(perhaps-%s)", mode_name(), won ? "won" : "draw");
         }
+        if (fa_enabled && fa_last == chosen) printf(" fa=%s", fa_note);
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         if (cs[i].ev.h2_mate) printf(" mate_threat=%d", cs[i].ev.h2_ply);
         printf("\n");
@@ -3886,7 +4063,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-fa | --no-sub-prefix | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_FOREST_CACHE=<file> (binary cache of CHESSY_FOREST) CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }
