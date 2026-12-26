@@ -45,6 +45,7 @@ static int gpp_enabled;
 /* --max-legal-moves (mlm.md): the third alternative.  Among equally safe moves,
  * keep the most legal moves for our own next turn. */
 static int mlm_enabled;
+static int fa_paths;                 /* --fa-paths N: keep the N fastest FA paths per side; 0 = off */
 static int fa_enabled = 1;           /* racy assaults; --no-fa */
 static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
 static int fa_search;                /* --fa-search: search when the race gains nothing */
@@ -133,6 +134,12 @@ static int parse_atom_flags(int *argc, char **argv) {
             continue;
         } else if (!strcmp(arg, "--no-fa") || !strcmp(arg, "--fa")) {
             fa_enabled = arg[2] == 'f';
+            continue;
+        } else if (!strcmp(arg, "--fa-paths")) {
+            if (i + 1 >= *argc) { fprintf(stderr, "--fa-paths needs a number\n"); return 0; }
+            fa_paths = atoi(argv[++i]);
+            if (fa_paths < 0) fa_paths = 0;
+            if (fa_paths > 64) fa_paths = 64;
             continue;
         } else if (!strcmp(arg, "--fa-search")) {
             fa_search = 1;
@@ -2439,6 +2446,8 @@ static int qsearch(const Pos *p, int alpha, int beta, int qd) {
     }
     return alpha;
 }
+static int fa_reduce;                /* on while the FA stage searches with those paths */
+static uint64_t fa_mask;             /* every square the listed paths depend on */
 static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const PieceTrack *track) {
     atomic_fetch_add_explicit(&nodes, 1, memory_order_relaxed);
     Move l[256]; int n = gen_legal(p, l);
@@ -2465,7 +2474,15 @@ static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const 
             piece_track_move(p, l[i], &child_track);
             next_track = &child_track;
         }
-        int v = -negamax(&c, depth - 1, -beta, -alpha, ply + 1, next_track);
+        int v;
+        /* A quiet move that touches no listed path is looked at one ply less
+         * deeply first, and in full only if it then looks better than alpha. */
+        if (fa_reduce && i && depth >= 3 && !((fa_mask >> MFROM(l[i]) | fa_mask >> MTO(l[i])) & 1)
+            && !is_capture(p, l[i]) && !MPROMO(l[i]) && !in_check(&c, c.side) && !in_check(p, p->side)) {
+            v = -negamax(&c, depth - 2, -alpha - 1, -alpha, ply + 1, next_track);
+            if (v > alpha) v = -negamax(&c, depth - 1, -beta, -alpha, ply + 1, next_track);
+        } else
+            v = -negamax(&c, depth - 1, -beta, -alpha, ply + 1, next_track);
         if (v > best) best = v;
         if (best > alpha) alpha = best;
         if (alpha >= beta) order_cutoff(p, l[i], depth, ply);
@@ -3211,6 +3228,177 @@ static Fa fa_measure(const Pos *p, int side) {
     return f;
 }
 
+/* ---------- the N fastest FA paths of each side (--fa-paths N) ---------- */
+#define FA_PATHS_MAX 64
+#define FA_PATH_T 5          /* slower paths are not listed */
+typedef struct {
+    int t, rank, pushes;                 /* tempi, guardians' rank sum (x128), pushes */
+    uint64_t need, guards, pawns;        /* route squares and what stands around them */
+    uint16_t a, b;                       /* indexes into the route table */
+} FaPath;
+typedef struct {                         /* the geometry of a route, and what it costs */
+    uint8_t from, to, type, zone, moves;
+    uint64_t trail, via;                 /* squares on the way, and on the final ray */
+    int t; uint64_t need, guards, pawns, pushable; char text[24];
+} FaRoute;
+typedef struct { int n, nr, side; uint8_t sq[64]; FaPath p[FA_PATHS_MAX]; FaRoute r[7 * 64]; } FaList;
+
+/* What a known route costs on this board: tempi, guardians and choke points. */
+static void fa_tally(const Pos *p, FaRoute *a) {
+    static const int worth[7] = {0, 1, 3, 3, 5, 9, 100};
+    int side = PCOL(p->sq[a->from]), u = a->to, z = a->zone;
+    a->t = a->moves;
+    a->guards = a->pawns = a->pushable = 0;
+    for (uint64_t m = a->trail; m; m &= m - 1) {          /* occupied squares on the way */
+        int sq = __builtin_ctzll(m);
+        if (p->sq[sq] && sq != a->from) a->t++;
+    }
+    for (uint64_t m = a->via; m; m &= m - 1) {            /* clear the final ray */
+        int sq = __builtin_ctzll(m);
+        if (!p->sq[sq] || sq == a->from) continue;
+        if (PCOL(p->sq[sq]) == side) a->t++;
+        else if (PTYPE(p->sq[sq]) == PAWN) a->pawns |= 1ULL << sq;
+        else if (PTYPE(p->sq[sq]) != KING) a->guards |= 1ULL << sq;
+    }
+    for (int g = 0; g < 64; g++) {
+        if (!p->sq[g] || PCOL(p->sq[g]) == side || PTYPE(p->sq[g]) == KING) continue;
+        if (!(g == u || gpp_guards(p, g, u) || gpp_guards(p, g, z))) continue;
+        if (PTYPE(p->sq[g]) == PAWN) a->pawns |= 1ULL << g;
+        else a->guards |= 1ULL << g;
+    }
+    for (uint64_t m = a->guards; m; m &= m - 1) {
+        int sq = __builtin_ctzll(m);
+        if (worth[PTYPE(p->sq[sq])] > worth[a->type]) a->pushable |= 1ULL << sq;
+    }
+    a->need = a->trail | a->via | 1ULL << u;
+}
+
+/* Every launch square of the piece on `from`, each with its cheapest route. */
+static void fa_routes(const Pos *p, int from, int king, FaList *f) {
+    static const char letter[] = " PNBRQK";
+    int side = PCOL(p->sq[from]), type = PTYPE(p->sq[from]);
+    int dist[64], to[64], done[64] = {0}, parent[64], moves[64] = {0};
+    uint64_t via[64], trail[64] = {0};
+    Pos empty = *p;
+    for (int i = 0; i < 64; i++) if (empty.sq[i] && PTYPE(empty.sq[i]) != PAWN) empty.sq[i] = 0;
+    for (int i = 0; i < 64; i++) { dist[i] = FA_NONE; parent[i] = -1; }
+    dist[from] = 0;
+    for (;;) {
+        int u = -1;
+        for (int i = 0; i < 64; i++) if (!done[i] && dist[i] <= FA_PATH_T && (u < 0 || dist[i] < dist[u])) u = i;
+        if (u < 0) break;
+        done[u] = 1;
+        int n = gpp_steps(&empty, type, side, u, from, king, to, via);
+        FaRoute best = {0};
+        int bcost = FA_NONE;
+        for (int i = 0; i < n; i++) {
+            int z = to[i];
+            if (abs((z & 7) - (king & 7)) > 1 || abs((z >> 3) - (king >> 3)) > 1) continue;
+            FaRoute a = {(uint8_t)from, (uint8_t)u, (uint8_t)type, (uint8_t)z, (uint8_t)moves[u],
+                         trail[u], via[i], 0, 0, 0, 0, 0, ""};
+            fa_tally(p, &a);
+            int cost = a.t + __builtin_popcountll(a.guards) + __builtin_popcountll(a.pawns);
+            if (cost < bcost) { best = a; bcost = cost; }
+        }
+        /* kept even when too slow to list: a pawn move may make it fast enough */
+        if (bcost < FA_NONE && f->nr < 7 * 64) {
+            int chain[8], len = 0;                      /* printable: Qd8-h4 */
+            for (int x = u; x >= 0 && len < 8; x = parent[x]) chain[len++] = x;
+            int at = snprintf(best.text, sizeof best.text, "%c", letter[type]);
+            while (len-- && at < (int)sizeof best.text - 4)
+                at += snprintf(best.text + at, sizeof best.text - (size_t)at, "%c%d%s",
+                               'a' + (chain[len] & 7), (chain[len] >> 3) + 1, len ? "-" : "");
+            f->r[f->nr++] = best;
+        }
+        for (int i = 0; i < n; i++) {
+            int v = to[i], cost = dist[u] + 1;
+            if (v != from && p->sq[v] && PCOL(p->sq[v]) == side) continue;
+            for (uint64_t m = via[i]; m; m &= m - 1) {
+                int sq = __builtin_ctzll(m);
+                if (p->sq[sq] && sq != from) cost++;
+            }
+            if (p->sq[v] && v != from) cost++;
+            if (cost < dist[v]) { dist[v] = cost; parent[v] = u; moves[v] = moves[u] + 1; trail[v] = trail[u] | via[i] | 1ULL << v; }
+        }
+    }
+}
+
+static int fa_before(const FaPath *x, const FaPath *y) {
+    if (x->t != y->t) return x->t < y->t;
+    if (x->rank != y->rank) return x->rank < y->rank;
+    if (x->pushes != y->pushes) return x->pushes > y->pushes;
+    return x->a != y->a ? x->a < y->a : x->b < y->b;
+}
+
+/* Only pawns (of either colour) differ between the two boards. */
+static int fa_pawns_only(const uint8_t *was, const uint8_t *now) {
+    for (int sq = 0; sq < 64; sq++)
+        if (was[sq] != now[sq] && ((was[sq] && PTYPE(was[sq]) != PAWN) || (now[sq] && PTYPE(now[sq]) != PAWN)))
+            return 0;
+    return 1;
+}
+
+/* With `base` from a position where only pawns have moved since, its routes are
+ * re-costed (choke points, blockers, guardians) without searching for new ones.
+ * Any change to a piece or king: everything is calculated again. */
+static void fa_list(const Pos *p, int side, int want, FaList *f, const FaList *base) {
+    int reuse = base && base->side == side && fa_pawns_only(base->sq, p->sq);
+    f->n = f->nr = 0;
+    f->side = side;
+    memcpy(f->sq, p->sq, 64);
+    int king = -1;
+    for (int sq = 0; sq < 64; sq++)
+        if (p->sq[sq] == (uint8_t)(KING | ((side ^ 1) << 3))) king = sq;
+    if (king < 0) return;
+    if (reuse) {
+        f->nr = base->nr;
+        for (int i = 0; i < f->nr; i++) { f->r[i] = base->r[i]; fa_tally(p, &f->r[i]); }
+    } else
+        for (int sq = 0; sq < 64; sq++)
+            if (p->sq[sq] && PCOL(p->sq[sq]) == side && PTYPE(p->sq[sq]) != PAWN && PTYPE(p->sq[sq]) != KING)
+                fa_routes(p, sq, king, f);
+    int alone[64];                      /* a queen or rook that already does it by itself */
+    for (int i = 0; i < 64; i++) alone[i] = FA_NONE;
+    for (int i = 0; i < f->nr; i++) {
+        const FaRoute *r = &f->r[i];
+        int t = r->t + __builtin_popcountll(r->guards) + __builtin_popcountll(r->pawns);
+        if ((r->type == QUEEN || r->type == ROOK) && t < alone[r->from]) alone[r->from] = t;
+    }
+    for (int i = 0; i < f->nr; i++)
+        for (int j = i; j < f->nr; j++) {
+            const FaRoute *x = &f->r[i], *y = &f->r[j];
+            if (i == j) { if (x->type != QUEEN && x->type != ROOK) continue; }
+            else if (x->from == y->from || x->to == y->to) continue;
+            FaPath c = {(i == j ? x->t : x->t + y->t), 0, 0, x->need | y->need,
+                        x->guards | y->guards, x->pawns | y->pawns, 0, 0};
+            c.t += __builtin_popcountll(c.guards) + __builtin_popcountll(c.pawns);
+            if (c.t > FA_PATH_T || (i != j && (alone[x->from] <= c.t || alone[y->from] <= c.t))) continue;
+            for (uint64_t m = c.guards; m; m &= m - 1) {
+                int sq = __builtin_ctzll(m);
+                int df = abs((sq & 7) - (king & 7)), dr = abs((sq >> 3) - (king >> 3));
+                c.rank += 128 >> (df > dr ? df : dr);
+                c.pushes += ((x->pushable | y->pushable) >> sq) & 1;
+            }
+            c.a = (uint16_t)i; c.b = (uint16_t)j;
+            if (f->n == want && !fa_before(&c, &f->p[want - 1])) continue;
+            int k = f->n < want ? f->n++ : want - 1;
+            while (k > 0 && fa_before(&c, &f->p[k - 1])) { f->p[k] = f->p[k - 1]; k--; }
+            f->p[k] = c;
+        }
+}
+
+/* How much attack a list holds: faster and higher-placed paths weigh most. */
+static double fa_weight(const FaList *f) {
+    double v = 0;
+    for (int k = 0; k < f->n; k++) v += (double)(FA_PATH_T + 1 - f->p[k].t) / (k + 1);
+    return v;
+}
+static uint64_t fa_squares(const FaList *f) {
+    uint64_t m = 0;
+    for (int k = 0; k < f->n; k++) m |= f->p[k].need | f->p[k].guards | f->p[k].pawns;
+    return m;
+}
+
 static Move fa_last;                   /* the last FA decision, for the info line */
 static char fa_note[96];
 
@@ -3226,21 +3414,54 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
     int fast = mine.t <= FA_MAX || theirs.t <= FA_MAX;
     if (!fast && !fallback) return 0;
     int race = mine.t <= theirs.t;
+    static FaList ours_l, theirs_l;
+    if (fa_paths) {
+        fa_list(p, us, fa_paths, &ours_l, NULL);
+        fa_list(p, us ^ 1, fa_paths, &theirs_l, NULL);
+        fa_mask = fa_squares(&ours_l) | fa_squares(&theirs_l);
+        fast = ours_l.n || theirs_l.n;
+        if (trace_on)
+            for (int c = 0; c < 2; c++) {
+                const FaList *f = c ? &theirs_l : &ours_l;
+                printf("    %s paths: %d listed", c ? "their" : "our", f->n);
+                for (int k = 0; k < f->n && k < 3; k++)
+                    printf("; %s%s%s T=%d", f->r[f->p[k].a].text, f->p[k].a == f->p[k].b ? "" : " + ",
+                           f->p[k].a == f->p[k].b ? "" : f->r[f->p[k].b].text, f->p[k].t);
+                printf("\n");
+            }
+    }
     int score[256], best = -32000;
     long keep = node_limit;
     node_limit = LONG_MAX;
     atomic_store(&nodes, 0);
     mlm_side = us;
+    fa_reduce = fa_paths > 0;                 /* a ply deeper, paid for by the reductions */
     for (int i = 0; i < n; i++) {
         Pos c = make_move(p, cs[i].m);
-        score[i] = -negamax(&c, FA_DEPTH - 1, -32000, 32000, 1, NULL);
+        score[i] = -negamax(&c, FA_DEPTH - 1 + fa_reduce, -32000, 32000, 1, NULL);
         if (score[i] > best) best = score[i];
     }
     node_limit = keep;
     atomic_store(&nodes, 0);
+    fa_reduce = 0;
     int bi = -1, bm = 0, bt = 0;
+    double gain = 0, was_ours = 0, was_theirs = 0;
+    if (fa_paths) {
+        was_ours = fa_weight(&ours_l);
+        was_theirs = fa_weight(&theirs_l);
+        static FaList a, b;
+        for (int i = 0; i < n; i++) {
+            if (score[i] < best - FA_MARGIN) continue;
+            Pos c = make_move(p, cs[i].m);
+            fa_list(&c, us, fa_paths, &a, &ours_l);
+            fa_list(&c, us ^ 1, fa_paths, &b, &theirs_l);
+            double up = fa_weight(&a) - was_ours, down = was_theirs - fa_weight(&b);
+            double g = race ? up + down / 2 : down + up / 2;       /* the slower side defends */
+            if (g > gain + 1e-9 || (bi >= 0 && g > gain - 1e-9 && score[i] > score[bi])) { bi = i; gain = g; }
+        }
+    }
     for (int i = 0; i < n; i++) {
-        if (!fast || score[i] < best - FA_MARGIN) continue;
+        if (fa_paths || !fast || score[i] < best - FA_MARGIN) continue;
         Pos c = make_move(p, cs[i].m);
         int m = fa_measure(&c, us).t, t = fa_measure(&c, us ^ 1).t;
         if (race ? m >= mine.t : t <= theirs.t) continue;        /* must gain time */
@@ -3248,7 +3469,9 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
                         : (bi < 0 || t > bt || (t == bt && m < bm));
         if (lead || (m == bm && t == bt && score[i] > score[bi])) { bi = i; bm = m; bt = t; }
     }
-    if (bi >= 0)
+    if (bi >= 0 && fa_paths)
+        snprintf(fa_note, sizeof fa_note, "%s paths gain=%.2f", race ? "race" : "defend", gain);
+    else if (bi >= 0)
         snprintf(fa_note, sizeof fa_note, "%s ours=%d->%d theirs=%d->%d", race ? "race" : "defend",
                  mine.t, bm, theirs.t, bt);
     else {
@@ -4076,7 +4299,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-fa | --no-sub-prefix | --fa-search | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-fa | --no-sub-prefix | --fa-search | --fa-paths N | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_FOREST_CACHE=<file> (binary cache of CHESSY_FOREST) CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }
