@@ -48,6 +48,7 @@ static int mlm_enabled;
 static int fa_paths;                 /* --fa-paths N: keep the N fastest FA paths per side; 0 = off */
 static int fa_enabled = 1;           /* racy assaults; --no-fa */
 static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
+static int fusion_enabled = 1;       /* fusion step; --no-fusion */
 static int fa_search;                /* --fa-search: search when the race gains nothing */
 static int qm_enabled;                /* --q-mobility: ratio of safe moves at the horizon */
 static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled; }
@@ -146,6 +147,9 @@ static int parse_atom_flags(int *argc, char **argv) {
             continue;
         } else if (!strcmp(arg, "--no-sub-prefix")) {
             sub_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--no-fusion")) {
+            fusion_enabled = 0;
             continue;
         } else if (!strcmp(arg, "--threads")) {
             if (++i >= *argc || !parse_depth_value(argv[i], &threads) || threads < 1) {
@@ -2651,7 +2655,12 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
  * Positions are matched by Chessy's full position hash (side to move,
  * castling, en passant), so a branch is consulted again after transpositions.
  * The prefix is a preference, not an obligation: an explicit EXACT_PREFIX
- * continuation and a mate in hand still take precedence. */
+ * continuation and a mate in hand still take precedence.  Two looser steps
+ * sit between the exact prefix and the fallback: the sub-prefix switch (a
+ * same-side line at a moment its own pieces stood as ours do now; --no-sub-prefix)
+ * and fusion (a same-side line whose stored position differs from ours by 1-3
+ * moves; --no-fusion); both take the line's next move there, subject to the
+ * same gates. */
 #define PE_PFX_MAX 24576
 #define PE_PFX_MOVES 768              /* whole-game lines; longest recording is 721 plies */
 typedef struct {
@@ -3113,6 +3122,122 @@ static Move pe_subprefix_move(const Pos *p, const Cand *cs, int n, int best,
         if (b < 0) return 0;
         if (!pe_prefix_gate(p, cs, n, best, cs[b].m, line[b], gtrack, 1)) {
             if (won_out) *won_out = line[b]->won;
+            return cs[b].m;
+        }
+        line[b] = NULL;
+    }
+}
+
+/* ---------- fusion: a line whose position stands 1-3 moves from ours ----------
+ * Step 3 of the guidance: neither an exact prefix (step 1) nor a same-formation
+ * sub-prefix (step 2) covers this position, so look for any stored own-move
+ * position of a same-side line that differs from the given position by 1-3
+ * moves.  One move relocates a single piece: it touches the from-square and the
+ * to-square (a capture overwrites its target, en passant touches three squares,
+ * castling four), so "1-3 moves" is measured as a board difference of at most
+ * PE_FUSION_MAX squares - two per move - and at least one square, so an exact
+ * hash match (step 1's own case) is never re-reported as fusion.  The move
+ * taken is the line's own move at that nearby position; the usual preference
+ * order applies (won side first, then the closer position, then the line order
+ * of pe_pfx_prefers), and every candidate still passes the prefix gates
+ * (legality, king safety, material, pace).  --no-fusion turns the step off. */
+#define PE_FUSION_MAX 6                 /* differing squares: about three single moves */
+
+/* Fusion snapshots: the packed board (4 bits a square, 32 bytes a position) of
+ * every own-move position of every line, replayed once on the first fusion
+ * consultation.  The line table is immutable after pe_pfx_load, so the cache
+ * stays valid for the whole process. */
+static uint8_t *pe_snap;                 /* packed boards, line after line */
+static int *pe_snap_off, *pe_snap_n;     /* per line: first position index, position count */
+static int pe_snap_built;
+
+static int pe_fusion_snap_build(void) {
+    if (pe_snap_built) return pe_snap != NULL;
+    pe_snap_built = 1;
+    long total = 0;
+    for (int j = 0; j < pe_pfx_count; j++) total += pe_pfx[j].nh;
+    if (total <= 0 || total > INT_MAX / 32) return 0;
+    pe_snap = malloc((size_t)total * 32);
+    pe_snap_off = malloc(sizeof(int) * ((size_t)pe_pfx_count + 1));
+    pe_snap_n = malloc(sizeof(int) * (size_t)pe_pfx_count);
+    if (!pe_snap || !pe_snap_off || !pe_snap_n) {
+        free(pe_snap); free(pe_snap_off); free(pe_snap_n);
+        pe_snap = NULL; pe_snap_off = NULL; pe_snap_n = NULL;
+        return 0;
+    }
+    int at = 0;
+    for (int j = 0; j < pe_pfx_count; j++) {
+        const PePfx *e = &pe_pfx[j];
+        pe_snap_off[j] = at;
+        pe_snap_n[j] = 0;
+        Pos pos; pos_from_fen(&pos, START_FEN);
+        /* the same walk pe_pfx_build made; a line stored beyond PE_PFX_MOVES
+         * simply contributes fewer snapshots than its own h[] entries */
+        for (int i = 0; i < e->nm && pe_snap_n[j] < e->nh; i++) {
+            if (pos.side == e->side) {
+                uint8_t *dst = pe_snap + (size_t)at * 32;
+                memset(dst, 0, 32);
+                for (int s = 0; s < 64; s++)
+                    dst[s >> 1] |= (uint8_t)((pos.sq[s] & 15) << ((s & 1) << 2));
+                at++; pe_snap_n[j]++;
+            }
+            pos = make_move(&pos, e->mv[i]);
+        }
+    }
+    pe_snap_off[pe_pfx_count] = at;
+    return 1;
+}
+
+/* Squares on which the packed stored board and the given position differ. */
+static int pe_snap_diff(const uint8_t *snap, const Pos *p) {
+    int d = 0;
+    for (int s = 0; s < 64; s++) {
+        uint8_t pc = (snap[s >> 1] >> ((s & 1) << 2)) & 15;
+        if (pc != p->sq[s]) d++;
+    }
+    return d;
+}
+
+/* Is candidate a (line a, da squares away) a better fusion guide than b?  Won
+ * lines first (as in 1.1), then the closer position, then the usual order. */
+static int pe_fusion_prefers(const PePfx *a, int da, const PePfx *b, int db) {
+    if (a->won != b->won) return a->won;
+    if (da != db) return da < db;
+    return pe_pfx_prefers(a, b);
+}
+
+/* Step 3, fusion: the next own move of any same-side line whose stored position
+ * differs from the given position by 1-3 moves.  The best candidate that passes
+ * the gates is taken; all refused -> 0, the caller keeps the fallback behavior.
+ * dist_out, when not NULL, receives the winning board distance in squares. */
+static Move pe_fusion_move(const Pos *p, const Cand *cs, int n, int best,
+                           const PieceTrack *gtrack, int *won_out, int *dist_out) {
+    if (!pe_fusion_snap_build()) return 0;
+    const PePfx *line[256];
+    int dist[256];
+    int cnt = n < 256 ? n : 256;
+    for (int i = 0; i < cnt; i++) { line[i] = NULL; dist[i] = 0; }
+    for (int j = 0; j < pe_pfx_count; j++) {
+        const PePfx *e = &pe_pfx[j];
+        if (e->side != p->side) continue;
+        for (int k = 0; k < pe_snap_n[j]; k++) {
+            int d = pe_snap_diff(pe_snap + (size_t)(pe_snap_off[j] + k) * 32, p);
+            if (d < 1 || d > PE_FUSION_MAX) continue;
+            for (int i = 0; i < cnt; i++)
+                if (cs[i].m == e->next[k] &&
+                    (!line[i] || pe_fusion_prefers(e, d, line[i], dist[i]))) {
+                    line[i] = e; dist[i] = d;
+                }
+        }
+    }
+    for (;;) {
+        int b = -1;
+        for (int i = 0; i < cnt; i++)
+            if (line[i] && (b < 0 || pe_fusion_prefers(line[i], dist[i], line[b], dist[b]))) b = i;
+        if (b < 0) return 0;
+        if (!pe_prefix_gate(p, cs, n, best, cs[b].m, line[b], gtrack, 1)) {
+            if (won_out) *won_out = line[b]->won;
+            if (dist_out) *dist_out = dist[b];
             return cs[b].m;
         }
         line[b] = NULL;
@@ -3700,8 +3825,17 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
                        mode_name(), won ? "won" : "draw", b); }
             return sm;
         }
+        int fdist = 0;
+        Move fm = mate || !fusion_enabled ? 0 : pe_fusion_move(p, cs, n, best, gtrack, &won, &fdist);
+        if (fm) {
+            if (trace) { char b[8]; move_to_str(fm, b);
+                printf("  path: %s fusion (forest/perhaps, %s side): %s, a line's position about %d move%s from here\n",
+                       mode_name(), won ? "won" : "draw", b,
+                       (fdist + 1) / 2, (fdist + 1) / 2 == 1 ? "" : "s"); }
+            return fm;
+        }
         if (trace && pm)
-            printf("  path: no usable sub-prefix: switching to the original %s behavior\n", mode_name());
+            printf("  path: no usable sub-prefix or fusion: switching to the original %s behavior\n", mode_name());
     }
     if (cs[best].instinct_rank == R_PREFIX) {
         BookE *e = book_slot(pos_hash(p), 0);
@@ -3864,6 +3998,8 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
                        mode_name(), won ? "won" : "draw");
             else if (sub_enabled && pe_subprefix_move(p, cs, n, bi, gtrack, &won) == chosen)
                 printf(" %s=sub-prefix(perhaps-%s)", mode_name(), won ? "won" : "draw");
+            else if (fusion_enabled && pe_fusion_move(p, cs, n, bi, gtrack, &won, NULL) == chosen)
+                printf(" %s=fusion(perhaps-%s, position within 1-3 moves)", mode_name(), won ? "won" : "draw");
         }
         if (fa_enabled && fa_last == chosen) printf(" fa=%s", fa_note);
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
