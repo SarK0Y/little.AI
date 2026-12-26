@@ -47,6 +47,7 @@ static int gpp_enabled;
 static int mlm_enabled;
 static int fa_enabled = 1;           /* racy assaults; --no-fa */
 static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
+static int fa_search;                /* --fa-search: search when the race gains nothing */
 static int qm_enabled;                /* --q-mobility: ratio of safe moves at the horizon */
 static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled; }
 static const char *mode_name(void) {
@@ -132,6 +133,9 @@ static int parse_atom_flags(int *argc, char **argv) {
             continue;
         } else if (!strcmp(arg, "--no-fa") || !strcmp(arg, "--fa")) {
             fa_enabled = arg[2] == 'f';
+            continue;
+        } else if (!strcmp(arg, "--fa-search")) {
+            fa_search = 1;
             continue;
         } else if (!strcmp(arg, "--no-sub-prefix")) {
             sub_enabled = 0;
@@ -3212,14 +3216,15 @@ static char fa_note[96];
 
 /* Step 3.  Among the moves a shallow material search accepts: outrun (make our
  * attack faster) when ours is not slower, otherwise delay or block theirs. */
-static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on) {
+static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallback) {
     int us = p->side;
     fa_last = 0;
     Fa mine = fa_measure(p, us), theirs = fa_measure(p, us ^ 1);
     if (trace_on)
         printf("    racy-assaults: ours T=%d %s code=%s, theirs T=%d %s code=%s\n",
                mine.t, mine.who, mine.code, theirs.t, theirs.who, theirs.code);
-    if (mine.t > FA_MAX && theirs.t > FA_MAX) return 0;
+    int fast = mine.t <= FA_MAX || theirs.t <= FA_MAX;
+    if (!fast && !fallback) return 0;
     int race = mine.t <= theirs.t;
     int score[256], best = -32000;
     long keep = node_limit;
@@ -3235,7 +3240,7 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on) {
     atomic_store(&nodes, 0);
     int bi = -1, bm = 0, bt = 0;
     for (int i = 0; i < n; i++) {
-        if (score[i] < best - FA_MARGIN) continue;
+        if (!fast || score[i] < best - FA_MARGIN) continue;
         Pos c = make_move(p, cs[i].m);
         int m = fa_measure(&c, us).t, t = fa_measure(&c, us ^ 1).t;
         if (race ? m >= mine.t : t <= theirs.t) continue;        /* must gain time */
@@ -3243,10 +3248,15 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on) {
                         : (bi < 0 || t > bt || (t == bt && m < bm));
         if (lead || (m == bm && t == bt && score[i] > score[bi])) { bi = i; bm = m; bt = t; }
     }
-    if (bi < 0) return 0;
+    if (bi >= 0)
+        snprintf(fa_note, sizeof fa_note, "%s ours=%d->%d theirs=%d->%d", race ? "race" : "defend",
+                 mine.t, bm, theirs.t, bt);
+    else {
+        if (!fallback) return 0;
+        for (int i = 0; i < n; i++) if (bi < 0 || score[i] > score[bi]) bi = i;
+        snprintf(fa_note, sizeof fa_note, "search score=%d", score[bi]);
+    }
     fa_last = cs[bi].m;
-    snprintf(fa_note, sizeof fa_note, "%s ours=%d->%d theirs=%d->%d", race ? "race" : "defend",
-             mine.t, bm, theirs.t, bt);
     return fa_last;
 }
 
@@ -3364,7 +3374,10 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
         return cs[best].m;
     }
     if (fa_enabled && !cs[best].forest_weight) {      /* forest lines are prefixes: they come first */
-        Move am = fa_move(p, cs, n, trace);
+        /* explicit metric flags or CHESSY_POLICY keep their say */
+        int fallback = fa_search && cur_policy == P_BASE &&
+                       !(piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled);
+        Move am = fa_move(p, cs, n, trace, fallback);
         if (am) {
             if (trace) { char b[8]; move_to_str(am, b);
                 printf("  path: racy assault: %s (%s)\n", b, fa_note); }
@@ -4063,7 +4076,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-fa | --no-sub-prefix | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-fa | --no-sub-prefix | --fa-search | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_FOREST_CACHE=<file> (binary cache of CHESSY_FOREST) CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }
