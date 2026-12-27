@@ -465,6 +465,28 @@ class ForestTests(unittest.TestCase):
         self.assertIn("voters=pe(w1)+mlm(w1)", out)
         self.assertNotIn("(w0)", out)
 
+    def test_voters_and_mirror_rule_with_threads(self):
+        # --threads: parallel ballots and mirror-rule replay elect the same move
+        # and keep the same weights as the single-threaded path.
+        engine = Path(__file__).with_name("chessy")
+        if not engine.exists():
+            self.skipTest("build chessy first")
+        env = os.environ.copy()
+        env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
+                    "CHESSY_PERHAPS": "none", "CHESSY_BOOK_OFF": "1"})
+        for flags, pos, expect in [
+            (["--voters"], "position startpos", "voters=pe(w1)+fa(w1)"),
+            (["--voters", "--mirror-rule"], "position startpos", "voters=pe(w1)+fa(w1)"),
+            (["--voters", "--mirror-rule"], "position startpos moves e2e4", "voters=pe(w0)+mlm(w1)"),
+        ]:
+            lines = []
+            for nt in ("1", "4"):
+                out = subprocess.run([str(engine), "--threads", nt, *flags], env=env, check=True,
+                                     input=pos + "\ngo\nquit\n", capture_output=True, text=True).stdout
+                self.assertIn(expect, out)
+                lines.append([l for l in out.splitlines() if l.startswith("bestmove")])
+            self.assertEqual(lines[0], lines[1])
+
     def test_mirror_rule_without_hits_keeps_equal_weights(self):
         # Until the first hit every voter weighs one: after an opening move no
         # voter predicted (a2a3) nobody is ranked an expert yet.

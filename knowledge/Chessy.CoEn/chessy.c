@@ -30,27 +30,48 @@ static const char *MODNAMES[N_MOD] = {"CORE", "DRAW_AVOID", "DRAW_SEEK", "OPENIN
 
 static int atom_enabled[N_ATOMS];
 static int max_depth = 6;
-static int threads = 1;        /* --threads N / $CHESSY_THREADS: workers for search, candidate observation and the archives */
+static int threads = 1;        /* --threads N / $CHESSY_THREADS: workers for search, candidate observation, the archives, voters and the mirror rule */
 static int depth_cli_set;
+/* Mode flags and search bookkeeping live in a thread-local state: existing
+ * search workers inherit the main state, while each voter/mirror worker gets
+ * its own copy so concurrent ballots cannot override another metric's mode or
+ * node budget.  A ballot's own root_worker sub-threads share its copy. */
+typedef struct {
+    int pe, gpp, mlm, qm;
+    int mlm_side, fa_leaf, fa_reduce;
+    uint64_t fa_mask;
+    atomic_long nodes;
+    long node_limit, calls, dia_nodes;
+    Move fa_last;
+    char fa_note[96];
+} SearchState;
+static SearchState main_ss = { .node_limit = 6000 };
+static _Thread_local SearchState *ss = &main_ss;
+#define piece_economy_enabled (ss->pe)
+#define gpp_enabled           (ss->gpp)
+#define mlm_enabled           (ss->mlm)
+#define qm_enabled            (ss->qm)
+#define mlm_side              (ss->mlm_side)
+#define fa_leaf               (ss->fa_leaf)
+#define fa_reduce             (ss->fa_reduce)
+#define fa_mask               (ss->fa_mask)
+#define nodes                 (ss->nodes)
+#define node_limit            (ss->node_limit)
+#define bf_calls              (ss->calls)
+#define bf_nodes              (ss->dia_nodes)
+#define fa_last               (ss->fa_last)
+#define fa_note               (ss->fa_note)
 /* Optional BF evaluator: penalize repeated piece moves and reward forcing
  * initiative at the search horizon. Costs are centipawns.  With --piece-economy
  * the engine additionally opens games on the forest/perhaps prefix with the
  * fewest moves per piece (won side first, draws as fallback); see the
  * piece-economy opening guidance section just before the policies. */
-static int piece_economy_enabled;
 static int pe_repeat_cost = 32;
-/* --good-positional-pressure: the alternative to --piece-economy.  It shares the
- * prefix guidance and its gates, and scores the search horizon by PS. */
-static int gpp_enabled;
-/* --max-legal-moves (mlm.md): the third alternative.  Among equally safe moves,
- * keep the most legal moves for our own next turn. */
-static int mlm_enabled;
 static int fa_paths;                 /* --fa-paths N: keep the N fastest FA paths per side; 0 = off */
 static int fa_enabled = 1;           /* racy assaults; --no-fa */
 static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
 static int fusion_enabled = 1;       /* fusion step; --no-fusion */
 static int fa_search;                /* --fa-search: search when the race gains nothing */
-static int qm_enabled;                /* --q-mobility: ratio of safe moves at the horizon */
 static int voters_enabled;            /* --voters: the metrics vote for the next move */
 static int mirror_rule;               /* --mirror-rule: weight the votes by opponent-prediction hits */
 static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled || voters_enabled; }
@@ -432,7 +453,7 @@ static int atom_instinct_matches(int atom, const int observations[N_INPUT], int 
 }
 
 static const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
-static int trace;                      /* ./chessy why: print the decision path */
+static int trace;                      /* ./chessy why: print the decision path; off while voter workers run */
 static int fatal_cur = 0, fatal_env = 0;   /* fatal_move_checker on/off ($CHESSY_FATAL) */
 static int threat_cur = 0, threat_env = 0;  /* mate_threat_checker on/off ($CHESSY_THREAT) */
 static int ap_cur = 10, ap_env = 10;          /* AP/PKT instincts are active by default */
@@ -1477,9 +1498,9 @@ static void rank_enemy_heavies(const Pos *p, int us, int rank[64]);   /* defined
  * 29000 proves a forced mate within the horizon.  Off by default;
  * CHESSY_THREAT=1 switches it on. ---------- */
 #define THREAT_DEPTH 4
-static long h2_nodes;                                          /* nodes spent in the restricted search */
+static _Atomic(long) h2_nodes;                                 /* nodes spent in the restricted search */
 static int h2_search(const Pos *p, int depth, int attacker, int *trk, int ntrk, int ply, int alpha, int beta) {
-    h2_nodes++;
+    atomic_fetch_add_explicit(&h2_nodes, 1, memory_order_relaxed);
     Move l[256]; int n = gen_legal(p, l);
     if (!n) return in_check(p, p->side) ? -(30000 - ply) : 0;  /* side to move is mated / stalemated */
     if (p->half >= 100 || depth <= 0) return 0;                /* horizon: no mate proven */
@@ -2139,10 +2160,9 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
 }
 
 /* ---------- brute force over a narrowed set ---------- */
-/* One shared node counter for every thread (--threads): the budget stops
- * the whole search, not each worker. */
-static atomic_long nodes;
-static long node_limit = 6000;
+/* One shared node counter for every thread of a search (--threads): the budget
+ * stops the whole search, not each worker.  Voter ballots each get their own
+ * SearchState so their budgets stay independent. */
 
 static int static_eval(const Pos *p) { return material(p, p->side) - material(p, p->side ^ 1); }
 
@@ -2400,7 +2420,6 @@ static void order_moves(const Pos *p, Move *l, int n) {
     }
 }
 #define MLM_CP 2              /* centipawns per legal move at the search horizon */
-static int mlm_side;          /* side to move at the root; set before workers start */
 /* Legal moves `side` would have if it were its turn in p. */
 static int mlm_mobility(const Pos *p, int side) {
     Pos q = *p;
@@ -2467,9 +2486,6 @@ static int qsearch(const Pos *p, int alpha, int beta, int qd) {
     }
     return alpha;
 }
-static int fa_leaf;                  /* on while the FA stage searches: mates at the horizon */
-static int fa_reduce;                /* on while the FA stage searches with those paths */
-static uint64_t fa_mask;             /* every square the listed paths depend on */
 static int negamax(const Pos *p, int depth, int alpha, int beta, int ply, const PieceTrack *track) {
     atomic_fetch_add_explicit(&nodes, 1, memory_order_relaxed);
     Move l[256]; int n = gen_legal(p, l);
@@ -2533,6 +2549,7 @@ typedef struct {
     int alpha, bi;                       /* guarded by lock */
     int score[256];
     char bound[256];                     /* score is only an upper bound */
+    SearchState *st;                     /* the ballot's own search state */
 } RootShare;
 
 static void root_search(RootShare *s, int i) {
@@ -2553,6 +2570,7 @@ static void root_search(RootShare *s, int i) {
 
 static void *root_worker(void *arg) {
     RootShare *s = arg;
+    ss = s->st;
     int i;
     while (atomic_load_explicit(&nodes, memory_order_relaxed) <= node_limit &&
            (i = atomic_fetch_add(&s->next, 1)) < s->nc)
@@ -2565,7 +2583,7 @@ static long brute_force_par(const Pos *p, int nc, const PieceTrack *root_track,
     pthread_t tid[64];
     int nt = threads < 64 ? threads : 64;
     RootShare s = { .nc = nc, .p = p, .order = order, .root_track = root_track,
-                    .lock = PTHREAD_MUTEX_INITIALIZER };
+                    .st = ss, .lock = PTHREAD_MUTEX_INITIALIZER };
     for (int d = 1; d <= max_depth; d++) {
         s.d = d; s.alpha = -32000; s.bi = nc;
         atomic_store(&s.next, 1);
@@ -2595,7 +2613,6 @@ static long brute_force_par(const Pos *p, int nc, const PieceTrack *root_track,
 
 /* iterative deepening over the given root moves (the narrowed set); replies are full width.
  * Only completed depths count; ties keep the CoEn order of `cand`. */
-static long bf_calls, bf_nodes;
 static Move brute_force(const Pos *p, const Move *cand, int nc) {
     Move best = cand[0], order[256]; memcpy(order, cand, sizeof(Move) * (size_t)nc);
     PieceTrack root_track; piece_track_init(p, &root_track);
@@ -3630,9 +3647,6 @@ static uint64_t fa_squares(const FaList *f) {
     return m;
 }
 
-static Move fa_last;                   /* the last FA decision, for the info line */
-static char fa_note[96];
-
 /* Step 3.  Among the moves a shallow material search accepts: outrun (make our
  * attack faster) when ours is not slower, otherwise delay or block theirs. */
 static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallback) {
@@ -3645,7 +3659,7 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
     int fast = mine.t <= FA_MAX || theirs.t <= FA_MAX;
     if (!fast && !fallback) return 0;
     int race = mine.t <= theirs.t;
-    static FaList ours_l, theirs_l;
+    static _Thread_local FaList ours_l, theirs_l;
     if (fa_paths) {
         fa_list(p, us, fa_paths, &ours_l, NULL);
         fa_list(p, us ^ 1, fa_paths, &theirs_l, NULL);
@@ -3686,7 +3700,7 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
     if (fa_paths) {
         was_ours = fa_weight(&ours_l);
         was_theirs = fa_weight(&theirs_l);
-        static FaList a, b;
+        static _Thread_local FaList a, b;
         for (int i = 0; i < n; i++) {
             if (score[i] < best - FA_ESCAPE) { lost[i] = 1; continue; }
             Pos c = make_move(p, cs[i].m);
@@ -3832,11 +3846,11 @@ static int voter_workable(const Cand *cs, int n, Move *out) {
 /* One voter's move for whoever is to move in p - the metrics evaluate the
  * side to move, so the same ballot serves our move and, one ply later, the
  * mirrored prediction of the opponent's reply.  0 = abstention.  The mode
- * flags and trace are saved and restored: a voter's search must not change
- * the mode's own settings or print another path. */
+ * flags are saved and restored on this thread's search state: a voter's search
+ * must not change another voter's mode; callers keep trace off while ballots
+ * run so no voter prints a path. */
 static Move voter_ballot(int v, const Pos *p, const Cand *cs, int n) {
     Move m = 0;
-    int keep_trace = trace; trace = 0;
     if (v == V_PE || v == V_QM) {
         int keep_pe = piece_economy_enabled, keep_gpp = gpp_enabled,
             keep_mlm = mlm_enabled, keep_qm = qm_enabled;
@@ -3858,8 +3872,52 @@ static Move voter_ballot(int v, const Pos *p, const Cand *cs, int n) {
                 (cs[i].ev.ic_delta == cs[bi].ev.ic_delta && candidate_better(&cs[i], &cs[bi]))) bi = i;
         m = cs[bi].m;
     }
-    trace = keep_trace;
     return m;
+}
+
+/* The five ballots on up to --threads workers: each worker gets its own copy
+ * of the search state (mode flags, node budget), so the searching voters run
+ * concurrently without overwriting one another's settings. */
+typedef struct {
+    const Pos *p;
+    const Cand *cs;
+    int n;
+    atomic_int next;
+    SearchState st[64];
+    Move ballot[N_VOTERS];
+} BallotShare;
+typedef struct { BallotShare *b; int t; } BallotWorker;
+
+static void *ballot_worker(void *arg) {
+    BallotWorker *w = arg;
+    BallotShare *b = w->b;
+    ss = &b->st[w->t];
+    int v;
+    while ((v = atomic_fetch_add(&b->next, 1)) < N_VOTERS)
+        b->ballot[v] = voter_ballot(v, b->p, b->cs, b->n);
+    return NULL;
+}
+
+static void voters_ballots_par(const Pos *p, const Cand *cs, int n, Move *ballot) {
+    int nt = threads < N_VOTERS ? threads : N_VOTERS;
+    if (nt > 64) nt = 64;
+    int keep_trace = trace; trace = 0;
+    if (nt <= 1) {
+        for (int v = 0; v < N_VOTERS; v++) ballot[v] = voter_ballot(v, p, cs, n);
+    } else {
+        BallotShare b = { .p = p, .cs = cs, .n = n };
+        pthread_t tid[64]; BallotWorker w[64]; int started[64];
+        for (int t = 0; t < nt; t++) {
+            b.st[t] = *ss;
+            w[t] = (BallotWorker){ &b, t };
+            started[t] = pthread_create(&tid[t], NULL, ballot_worker, &w[t]) == 0;
+            if (!started[t]) ballot_worker(&w[t]);
+        }
+        for (int t = 0; t < nt; t++) if (started[t]) pthread_join(tid[t], NULL);
+        for (int v = 0; v < N_VOTERS; v++) ballot[v] = b.ballot[v];
+        for (int t = 0; t < nt; t++) { ss->calls += b.st[t].calls; ss->dia_nodes += b.st[t].dia_nodes; }
+    }
+    trace = keep_trace;
 }
 
 /* Mirror-rule bookkeeping: the plies of the running game each side has
@@ -3875,6 +3933,39 @@ static void voters_mirror_reset(void) {
         mv_scored[s] = 0; mv_line[s] = 0;
         for (int v = 0; v < N_VOTERS; v++) mv_hits[s][v] = 0;
     }
+}
+
+/* Replay the opponent's unscored turns on up to --threads workers: the turns
+ * are independent, each worker keeps its own Co copy and search state, and the
+ * hits are merged in voter order after the join. */
+typedef struct {
+    const Pos *root;
+    const Move *gmv;
+    const uint64_t *hist;
+    Co co;
+    int gnm, our_side, from, first, step;
+    SearchState st;
+    int hits[N_VOTERS];
+} MirrorWorker;
+
+static void mirror_replay(MirrorWorker *w) {
+    for (int i = w->from + w->first; i < w->gnm; i += w->step) {
+        if ((w->root->side ^ (i & 1)) == w->our_side) continue;     /* our own move */
+        Pos pos = *w->root;
+        for (int k = 0; k < i; k++) pos = make_move(&pos, w->gmv[k]);
+        Cand cs[256]; Ctx ctx;
+        int n = evaluate_moves(&pos, w->hist, i, &w->co, cs, &ctx);
+        if (!n) continue;
+        for (int v = 0; v < N_VOTERS; v++)
+            if (voter_ballot(v, &pos, cs, n) == w->gmv[i]) w->hits[v]++;
+    }
+}
+
+static void *mirror_worker(void *arg) {
+    MirrorWorker *w = arg;
+    ss = &w->st;
+    mirror_replay(w);
+    return NULL;
 }
 
 /* Replay the opponent's unscored turns of this game: every voter names its
@@ -3894,17 +3985,33 @@ static void voters_mirror_update(const Pos *root, const Move *gmv, int gnm,
     }
     if (fresh) voters_mirror_reset();
     mv_seen_any = 1; mv_root_hash = rh;
-    if (mv_scored[our_side] >= gnm) return;
-    for (int i = mv_scored[our_side]; i < gnm; i++) {
-        if ((root->side ^ (i & 1)) == our_side) continue;     /* our own move */
-        Pos pos = *root;
-        for (int k = 0; k < i; k++) pos = make_move(&pos, gmv[k]);
-        Cand cs[256]; Ctx ctx;
-        int n = evaluate_moves(&pos, hist, i, co, cs, &ctx);
-        if (!n) continue;
-        for (int v = 0; v < N_VOTERS; v++)
-            if (voter_ballot(v, &pos, cs, n) == gmv[i]) mv_hits[our_side][v]++;
+    int from = mv_scored[our_side];
+    if (from >= gnm) return;
+    int nt = threads < gnm - from ? threads : gnm - from;
+    if (nt > 64) nt = 64;
+    int keep_trace = trace; trace = 0;
+    if (nt <= 1) {
+        MirrorWorker w = { .root = root, .gmv = gmv, .hist = hist, .co = *co,
+                           .gnm = gnm, .our_side = our_side, .from = from, .step = 1 };
+        mirror_replay(&w);
+        for (int v = 0; v < N_VOTERS; v++) mv_hits[our_side][v] += w.hits[v];
+    } else {
+        pthread_t tid[64]; MirrorWorker w[64]; int started[64];
+        for (int t = 0; t < nt; t++) {
+            w[t] = (MirrorWorker){ .root = root, .gmv = gmv, .hist = hist, .co = *co,
+                                   .gnm = gnm, .our_side = our_side, .from = from,
+                                   .first = t, .step = nt };
+            w[t].st = *ss;
+            started[t] = pthread_create(&tid[t], NULL, mirror_worker, &w[t]) == 0;
+            if (!started[t]) mirror_worker(&w[t]);
+        }
+        for (int t = 0; t < nt; t++) if (started[t]) pthread_join(tid[t], NULL);
+        for (int t = 0; t < nt; t++) {
+            for (int v = 0; v < N_VOTERS; v++) mv_hits[our_side][v] += w[t].hits[v];
+            ss->calls += w[t].st.calls; ss->dia_nodes += w[t].st.dia_nodes;
+        }
     }
+    trace = keep_trace;
     mv_scored[our_side] = gnm;
     Pos cur = *root;
     for (int k = 0; k < gnm; k++) cur = make_move(&cur, gmv[k]);
@@ -3948,10 +4055,9 @@ static Move voters_elect(const Pos *p, const Cand *cs, int n) {
     Move ballot[N_VOTERS];
     int weight[N_VOTERS], any_hit = 0;
     for (int v = 0; v < N_VOTERS; v++) if (mv_hits[p->side][v]) any_hit = 1;
-    for (int v = 0; v < N_VOTERS; v++) {
-        ballot[v] = voter_ballot(v, p, cs, n);
+    voters_ballots_par(p, cs, n, ballot);
+    for (int v = 0; v < N_VOTERS; v++)
         weight[v] = (!mirror_rule || !any_hit) ? 1 : mv_hits[p->side][v];
-    }
     long elected = 0;
     int win = voters_tally(ballot, weight, cs, n, &elected);
     if (win < 0) {                              /* no move carries any weight: one ballot, one vote */
@@ -4216,7 +4322,7 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
             else if (fusion_enabled && pe_fusion_move(p, cs, n, bi, gtrack, &won, NULL) == chosen)
                 printf(" %s=fusion(perhaps-%s, position within 1-3 moves)", mode_name(), won ? "won" : "draw");
         }
-        if (fa_enabled && fa_last == chosen) printf(" fa=%s", fa_note);
+        if (fa_enabled && !voters_enabled && fa_last == chosen) printf(" fa=%s", fa_note);
         if (voters_enabled && voters_last == chosen) printf(" voters=%s", voters_note);
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         if (cs[i].ev.h2_mate) printf(" mate_threat=%d", cs[i].ev.h2_ply);
@@ -4281,9 +4387,9 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceT
     }
     if (threat_cur > 0) {
         if (c->ev.h2_mate)
-            printf("  mate_threat_checker: the four highest-ranked enemy heavy pieces force mate in %d ply/plies (depth %d restricted search, %ld nodes)\n", c->ev.h2_ply, THREAT_DEPTH, h2_nodes);
+            printf("  mate_threat_checker: the four highest-ranked enemy heavy pieces force mate in %d ply/plies (depth %d restricted search, %ld nodes)\n", c->ev.h2_ply, THREAT_DEPTH, atomic_load(&h2_nodes));
         else
-            printf("  mate_threat_checker: no forced mate by the four highest-ranked enemy heavies within %d plies (%ld nodes)\n", THREAT_DEPTH, h2_nodes);
+            printf("  mate_threat_checker: no forced mate by the four highest-ranked enemy heavies within %d plies (%ld nodes)\n", THREAT_DEPTH, atomic_load(&h2_nodes));
     }
     printf("  forced outputs:"); for (int k = 0; k < 5; k++) if (c->f[k] == 1) printf(" %s", NAMES[O_STRONG + k]); printf("  -> tier %d\n", c->tier);
     print_derivation(co, c);
