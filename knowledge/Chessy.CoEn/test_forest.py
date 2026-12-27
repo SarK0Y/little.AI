@@ -356,30 +356,25 @@ class ForestTests(unittest.TestCase):
             # recorded move here; what must be absent is the prefix guidance.
             self.assertNotIn("piece-economy=prefix", out)
 
-    def test_engine_fuses_a_line_1_to_3_moves_away(self):
-        # Step 3 of the guidance: after the exact prefix (step 1) and the
-        # sub-prefix (step 2) both miss, the engine takes the move of a line
-        # whose stored position differs from the given position by 1-3 moves.
-        # After d2d4 e7e5 the stored position after e2e4 e7e5 stands two board
-        # moves away (pawns d2/e2/e4/d4), and no stored formation of the line
-        # matches white's pawn on d4, so fusion is the step that must supply
-        # the line's move g1f3.
+    def test_engine_fusion_reenters_a_line(self):
+        # Step 3 of the guidance: after g1f3 d7d5 no line position or formation
+        # applies, but d2d4 lets the rival's g8f6 land in the stored line.
         engine = Path(__file__).with_name("chessy")
         if not engine.exists():
             self.skipTest("build chessy first")
         with tempfile.TemporaryDirectory() as tmp:
             perhaps = Path(tmp) / "prefixes.json"
             perhaps.write_text(json.dumps({"prefixes": [
-                {"moves": ["e2e4", "e7e5", "g1f3", "b8c6"],
+                {"moves": ["d2d4", "d7d5", "g1f3", "g8f6", "c2c4", "e7e6"],
                  "result": "win", "side": "white", "observations": 1}]}),
                 encoding="utf-8")
             env = os.environ.copy()
             env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
                         "CHESSY_PERHAPS": str(perhaps)})
             out = subprocess.run([str(engine), "--piece-economy"], env=env, check=True,
-                                 input="position startpos moves d2d4 e7e5\ngo\n",
+                                 input="position startpos moves g1f3 d7d5\ngo\n",
                                  capture_output=True, text=True).stdout
-            self.assertIn("bestmove g1f3", out)
+            self.assertIn("bestmove d2d4", out)
             self.assertIn("piece-economy=fusion(perhaps-won", out)
 
     def test_no_fusion_flag_turns_the_step_off(self):
@@ -389,17 +384,16 @@ class ForestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             perhaps = Path(tmp) / "prefixes.json"
             perhaps.write_text(json.dumps({"prefixes": [
-                {"moves": ["e2e4", "e7e5", "g1f3", "b8c6"],
+                {"moves": ["d2d4", "d7d5", "g1f3", "g8f6", "c2c4", "e7e6"],
                  "result": "win", "side": "white", "observations": 1}]}),
                 encoding="utf-8")
             env = os.environ.copy()
             env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
                         "CHESSY_PERHAPS": str(perhaps)})
             out = subprocess.run([str(engine), "--piece-economy", "--no-fusion"], env=env,
-                                 check=True, input="position startpos moves d2d4 e7e5\ngo\n",
+                                 check=True, input="position startpos moves g1f3 d7d5\ngo\n",
                                  capture_output=True, text=True).stdout
             self.assertIn("bestmove", out)
-            self.assertNotIn("bestmove g1f3", out)
             self.assertNotIn("fusion", out)
 
     def test_fusion_stands_behind_the_sub_prefix(self):

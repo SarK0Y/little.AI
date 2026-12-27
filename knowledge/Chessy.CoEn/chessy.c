@@ -2692,9 +2692,8 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
  * continuation and a mate in hand still take precedence.  Two looser steps
  * sit between the exact prefix and the fallback: the sub-prefix switch (a
  * same-side line at a moment its own pieces stood as ours do now; --no-sub-prefix)
- * and fusion (a same-side line whose stored position differs from ours by 1-3
- * moves; --no-fusion); both take the line's next move there, subject to the
- * same gates. */
+ * and fusion (a move that tries to get back into a line; --no-fusion), subject
+ * to the same gates. */
 #define PE_PFX_MAX 24576
 #define PE_PFX_MOVES 768              /* whole-game lines; longest recording is 721 plies */
 typedef struct {
@@ -3162,119 +3161,201 @@ static Move pe_subprefix_move(const Pos *p, const Cand *cs, int n, int best,
     }
 }
 
-/* ---------- fusion: a line whose position stands 1-3 moves from ours ----------
- * Step 3 of the guidance: neither an exact prefix (step 1) nor a same-formation
- * sub-prefix (step 2) covers this position, so look for any stored own-move
- * position of a same-side line that differs from the given position by 1-3
- * moves.  One move relocates a single piece: it touches the from-square and the
- * to-square (a capture overwrites its target, en passant touches three squares,
- * castling four), so "1-3 moves" is measured as a board difference of at most
- * PE_FUSION_MAX squares - two per move - and at least one square, so an exact
- * hash match (step 1's own case) is never re-reported as fusion.  The move
- * taken is the line's own move at that nearby position; the usual preference
- * order applies (won side first, then the closer position, then the line order
- * of pe_pfx_prefers), and every candidate still passes the prefix gates
- * (legality, king safety, material, pace).  --no-fusion turns the step off. */
-#define PE_FUSION_MAX 6                 /* differing squares: about three single moves */
+/* ---------- fusion: steer the game back into a forest/perhaps line ----------
+ * Step 3 of the guidance, when neither an exact prefix nor a sub-prefix applies.
+ * Instead of copying a move from a similar position, look for a move that leads
+ * back to a position where steps 1 or 2 will apply again:
+ *   exact      our move m, then the rival's sensible replies (within FZ_MARGIN
+ *              of their best) reach a same-side line position; a reply that does
+ *              not may still be answered by a second move that does (half value);
+ *   formation  m puts our own pieces where a line had them, which the rival can
+ *              hardly prevent, so the sub-prefix applies next turn.
+ * Only moves within FZ_MARGIN of a shallow material search are considered, the
+ * prefix gates still apply, and positions or formations this game has already
+ * had are no targets (no walking in circles).  --no-fusion turns it off. */
+#define FZ_DEPTH 3
+#define FZ_MARGIN 50
+typedef struct { uint64_t key; int line; } FzSlot;
+typedef struct { FzSlot *s; size_t mask; } FzSet;
+static FzSet fz_exact, fz_form;
+static int fz_built;
+static Move fz_last;                     /* the last fusion decision, for the info line */
+static int fz_last_won;
+static char fz_note[64];
 
-/* Fusion snapshots: the packed board (4 bits a square, 32 bytes a position) of
- * every own-move position of every line, replayed once on the first fusion
- * consultation.  The line table is immutable after pe_pfx_load, so the cache
- * stays valid for the whole process. */
-static uint8_t *pe_snap;                 /* packed boards, line after line */
-static int *pe_snap_off, *pe_snap_n;     /* per line: first position index, position count */
-static int pe_snap_built;
-
-static int pe_fusion_snap_build(void) {
-    if (pe_snap_built) return pe_snap != NULL;
-    pe_snap_built = 1;
-    long total = 0;
-    for (int j = 0; j < pe_pfx_count; j++) total += pe_pfx[j].nh;
-    if (total <= 0 || total > INT_MAX / 32) return 0;
-    pe_snap = malloc((size_t)total * 32);
-    pe_snap_off = malloc(sizeof(int) * ((size_t)pe_pfx_count + 1));
-    pe_snap_n = malloc(sizeof(int) * (size_t)pe_pfx_count);
-    if (!pe_snap || !pe_snap_off || !pe_snap_n) {
-        free(pe_snap); free(pe_snap_off); free(pe_snap_n);
-        pe_snap = NULL; pe_snap_off = NULL; pe_snap_n = NULL;
-        return 0;
+static void fz_put(FzSet *t, uint64_t key, int line) {
+    size_t i = (size_t)key & t->mask;
+    while (t->s[i].line >= 0 && t->s[i].key != key) i = (i + 1) & t->mask;
+    if (t->s[i].line < 0 || pe_pfx_prefers(&pe_pfx[line], &pe_pfx[t->s[i].line]))
+        t->s[i] = (FzSlot){key, line};               /* the best line per position */
+}
+static int fz_get(const FzSet *t, uint64_t key) {
+    for (size_t i = (size_t)key & t->mask; t->s[i].line >= 0; i = (i + 1) & t->mask)
+        if (t->s[i].key == key) return t->s[i].line;
+    return -1;
+}
+/* Index every own-move position and formation of every line, once. */
+static int fz_build(void) {
+    if (fz_built) return fz_exact.s && fz_form.s;
+    fz_built = 1;
+    size_t total = 1, cap = 64;
+    for (int j = 0; j < pe_pfx_count; j++) total += (size_t)pe_pfx[j].nh;
+    while (cap < 2 * total) cap <<= 1;
+    FzSet *set[2] = {&fz_exact, &fz_form};
+    for (int c = 0; c < 2; c++) {
+        set[c]->s = malloc(cap * sizeof(FzSlot));
+        if (!set[c]->s) return 0;
+        set[c]->mask = cap - 1;
+        for (size_t i = 0; i < cap; i++) set[c]->s[i] = (FzSlot){0, -1};
     }
-    int at = 0;
-    for (int j = 0; j < pe_pfx_count; j++) {
-        const PePfx *e = &pe_pfx[j];
-        pe_snap_off[j] = at;
-        pe_snap_n[j] = 0;
-        Pos pos; pos_from_fen(&pos, START_FEN);
-        /* the same walk pe_pfx_build made; a line stored beyond PE_PFX_MOVES
-         * simply contributes fewer snapshots than its own h[] entries */
-        for (int i = 0; i < e->nm && pe_snap_n[j] < e->nh; i++) {
-            if (pos.side == e->side) {
-                uint8_t *dst = pe_snap + (size_t)at * 32;
-                memset(dst, 0, 32);
-                for (int s = 0; s < 64; s++)
-                    dst[s >> 1] |= (uint8_t)((pos.sq[s] & 15) << ((s & 1) << 2));
-                at++; pe_snap_n[j]++;
-            }
-            pos = make_move(&pos, e->mv[i]);
+    for (int j = 0; j < pe_pfx_count; j++)
+        for (int k = 0; k < pe_pfx[j].nh; k++) {
+            fz_put(&fz_exact, pe_pfx[j].h[k], j);
+            fz_put(&fz_form, pe_pfx[j].form[k], j);
         }
-    }
-    pe_snap_off[pe_pfx_count] = at;
     return 1;
 }
 
-/* Squares on which the packed stored board and the given position differ. */
-static int pe_snap_diff(const uint8_t *snap, const Pos *p) {
-    int d = 0;
-    for (int s = 0; s < 64; s++) {
-        uint8_t pc = (snap[s >> 1] >> ((s & 1) << 2)) & 15;
-        if (pc != p->sq[s]) d++;
+typedef struct {
+    int side, nseen;
+    uint64_t seen[1100], forms[1100];    /* what this game has already had */
+} FzGame;
+/* The line a position re-enters, or -1: same side only, and nothing seen before. */
+static int fz_hit(const FzGame *g, const Pos *q) {
+    uint64_t h = pos_hash(q);
+    for (int i = 0; i < g->nseen; i++) if (g->seen[i] == h) return -1;
+    int j = fz_get(&fz_exact, h);
+    return j >= 0 && pe_pfx[j].side == g->side ? j : -1;
+}
+static int fz_score(const Pos *p, int depth) {
+    return negamax(p, depth, -32000, 32000, 1, NULL);
+}
+/* The rival's sensible replies in q: their positions; returns how many. */
+static int fz_replies(const Pos *q, Pos *out) {
+    Move l[256]; int n = gen_legal(q, l), sc[256], best = -32000, k = 0;
+    for (int i = 0; i < n; i++) {
+        Pos r = make_move(q, l[i]);
+        sc[i] = -fz_score(&r, FZ_DEPTH - 2);
+        if (sc[i] > best) best = sc[i];
     }
-    return d;
+    for (int i = 0; i < n && k < 64; i++)
+        if (sc[i] >= best - FZ_MARGIN) out[k++] = make_move(q, l[i]);
+    return k;
+}
+/* Share of sensible replies to our move that land in a line; *line gets the best. */
+static double fz_share(const FzGame *g, const Pos *reply, int n, int *line) {
+    int hits = 0;
+    for (int i = 0; i < n; i++) {
+        int j = fz_hit(g, &reply[i]);
+        if (j < 0) continue;
+        hits++;
+        if (*line < 0 || pe_pfx_prefers(&pe_pfx[j], &pe_pfx[*line])) *line = j;
+    }
+    return n ? (double)hits / n : 0.0;
+}
+/* A second move from r (our turn) that can re-enter: the best share it offers. */
+static double fz_second(const FzGame *g, const Pos *r, int *line) {
+    Move l[256]; int n = gen_legal(r, l), best = 0, searched = 0;
+    double top = 0;
+    for (int i = 0; i < n; i++) {
+        Pos q = make_move(r, l[i]);
+        Move lr[256]; int m = gen_legal(&q, lr), any = 0;
+        for (int k = 0; k < m && !any; k++) { Pos x = make_move(&q, lr[k]); any = fz_hit(g, &x) >= 0; }
+        if (!any) continue;                          /* cheap: this move cannot re-enter */
+        if (!searched) { best = fz_score(r, FZ_DEPTH); searched = 1; }
+        if (-fz_score(&q, FZ_DEPTH - 1) < best - FZ_MARGIN) continue;
+        Pos reply[64];
+        int j = -1;
+        double v = fz_share(g, reply, fz_replies(&q, reply), &j);
+        if (v > top) { top = v; *line = j; }
+    }
+    return top;
 }
 
-/* Is candidate a (line a, da squares away) a better fusion guide than b?  Won
- * lines first (as in 1.1), then the closer position, then the usual order. */
-static int pe_fusion_prefers(const PePfx *a, int da, const PePfx *b, int db) {
-    if (a->won != b->won) return a->won;
-    if (da != db) return da < db;
-    return pe_pfx_prefers(a, b);
-}
-
-/* Step 3, fusion: the next own move of any same-side line whose stored position
- * differs from the given position by 1-3 moves.  The best candidate that passes
- * the gates is taken; all refused -> 0, the caller keeps the fallback behavior.
- * dist_out, when not NULL, receives the winning board distance in squares. */
-static Move pe_fusion_move(const Pos *p, const Cand *cs, int n, int best,
-                           const PieceTrack *gtrack, int *won_out, int *dist_out) {
-    if (!pe_fusion_snap_build()) return 0;
-    const PePfx *line[256];
-    int dist[256];
-    int cnt = n < 256 ? n : 256;
-    for (int i = 0; i < cnt; i++) { line[i] = NULL; dist[i] = 0; }
-    for (int j = 0; j < pe_pfx_count; j++) {
-        const PePfx *e = &pe_pfx[j];
-        if (e->side != p->side) continue;
-        for (int k = 0; k < pe_snap_n[j]; k++) {
-            int d = pe_snap_diff(pe_snap + (size_t)(pe_snap_off[j] + k) * 32, p);
-            if (d < 1 || d > PE_FUSION_MAX) continue;
-            for (int i = 0; i < cnt; i++)
-                if (cs[i].m == e->next[k] &&
-                    (!line[i] || pe_fusion_prefers(e, d, line[i], dist[i]))) {
-                    line[i] = e; dist[i] = d;
-                }
+static Move pe_fusion_move(const Pos *p, const Cand *cs, int n, int best, const PieceTrack *gtrack,
+                           const Pos *root, const Move *gmv, int gnm, int *won_out) {
+    fz_last = 0;
+    if (!fz_build() || !n) return 0;
+    static FzGame g;
+    g.side = p->side; g.nseen = 0;
+    if (root) {
+        Pos w = *root;
+        for (int i = 0; i <= gnm && g.nseen < 1099; i++) {
+            if (w.side == p->side) { g.seen[g.nseen] = pos_hash(&w); g.forms[g.nseen++] = formation_key(&w, p->side); }
+            if (i < gnm) w = make_move(&w, gmv[i]);
         }
     }
+    g.seen[g.nseen] = pos_hash(p); g.forms[g.nseen++] = formation_key(p, p->side);
+
+    long keep = node_limit;
+    node_limit = LONG_MAX;
+    atomic_store(&nodes, 0);
+    mlm_side = p->side;
+    fa_leaf = 1;
+    int cnt = n < 256 ? n : 256, sc[256], top = -32000;
+    for (int i = 0; i < cnt; i++) {
+        Pos q = make_move(p, cs[i].m);
+        sc[i] = -fz_score(&q, FZ_DEPTH - 1);
+        if (sc[i] > top) top = sc[i];
+    }
+    double value[256];
+    int line[256];
+    char two[256];
+    for (int i = 0; i < cnt; i++) {
+        value[i] = 0; line[i] = -1; two[i] = 0;
+        if (sc[i] < top - FZ_MARGIN) continue;
+        Pos q = make_move(p, cs[i].m), reply[64];
+        int m = fz_replies(&q, reply);
+        double sum = 0;
+        for (int r = 0; r < m; r++) {
+            int j = fz_hit(&g, &reply[r]);
+            double v = j >= 0;
+            if (j < 0) { v = 0.5 * fz_second(&g, &reply[r], &j); two[i] |= v > 0; }
+            if (j >= 0) {
+                sum += v;
+                if (line[i] < 0 || pe_pfx_prefers(&pe_pfx[j], &pe_pfx[line[i]])) line[i] = j;
+            }
+        }
+        if (m) value[i] = sum / m;
+    }
+    node_limit = keep;
+    atomic_store(&nodes, 0);
+    fa_leaf = 0;
+
+    /* exact re-entry first; the formation only where no move offers it */
+    int formation = 1;
+    for (int i = 0; i < cnt; i++) if (value[i] > 0) formation = 0;
+    if (formation)
+        for (int i = 0; i < cnt; i++) {
+            if (sc[i] < top - FZ_MARGIN) continue;
+            Pos q = make_move(p, cs[i].m);
+            uint64_t key = formation_key(&q, p->side);
+            int seen = 0;
+            for (int k = 0; k < g.nseen; k++) seen |= g.forms[k] == key;
+            int j = seen ? -1 : fz_get(&fz_form, key);
+            if (j >= 0 && pe_pfx[j].side == p->side) { line[i] = j; value[i] = 1; }
+        }
     for (;;) {
         int b = -1;
-        for (int i = 0; i < cnt; i++)
-            if (line[i] && (b < 0 || pe_fusion_prefers(line[i], dist[i], line[b], dist[b]))) b = i;
-        if (b < 0) return 0;
-        if (!pe_prefix_gate(p, cs, n, best, cs[b].m, line[b], gtrack, 1)) {
-            if (won_out) *won_out = line[b]->won;
-            if (dist_out) *dist_out = dist[b];
-            return cs[b].m;
+        for (int i = 0; i < cnt; i++) {
+            if (value[i] <= 0 || line[i] < 0) continue;
+            if (b < 0) { b = i; continue; }
+            const PePfx *x = &pe_pfx[line[i]], *y = &pe_pfx[line[b]];
+            if (x->won != y->won ? x->won > y->won
+                : value[i] != value[b] ? value[i] > value[b]
+                : sc[i] != sc[b] ? sc[i] > sc[b] : pe_pfx_prefers(x, y)) b = i;
         }
-        line[b] = NULL;
+        if (b < 0) return 0;
+        if (!pe_prefix_gate(p, cs, n, best, cs[b].m, &pe_pfx[line[b]], gtrack, 1)) {
+            fz_last = cs[b].m;
+            fz_last_won = pe_pfx[line[b]].won;
+            if (won_out) *won_out = fz_last_won;
+            if (formation) snprintf(fz_note, sizeof fz_note, "reaches a line's formation");
+            else snprintf(fz_note, sizeof fz_note, "re-enters a line%s, %.0f%%",
+                          two[b] ? " within two moves" : "", 100 * value[b]);
+            return fz_last;
+        }
+        value[b] = 0;
     }
 }
 
@@ -4137,13 +4218,12 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
                        mode_name(), won ? "won" : "draw", b); }
             return sm;
         }
-        int fdist = 0;
-        Move fm = mate || !fusion_enabled ? 0 : pe_fusion_move(p, cs, n, best, gtrack, &won, &fdist);
+        Move fm = mate || !fusion_enabled ? 0
+                : pe_fusion_move(p, cs, n, best, gtrack, root, gmv, gnm, &won);
         if (fm) {
             if (trace) { char b[8]; move_to_str(fm, b);
-                printf("  path: %s fusion (forest/perhaps, %s side): %s, a line's position about %d move%s from here\n",
-                       mode_name(), won ? "won" : "draw", b,
-                       (fdist + 1) / 2, (fdist + 1) / 2 == 1 ? "" : "s"); }
+                printf("  path: %s fusion (forest/perhaps, %s side): %s %s\n",
+                       mode_name(), won ? "won" : "draw", b, fz_note); }
             return fm;
         }
         if (trace && pm)
@@ -4319,8 +4399,8 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
                        mode_name(), won ? "won" : "draw");
             else if (sub_enabled && pe_subprefix_move(p, cs, n, bi, gtrack, &won) == chosen)
                 printf(" %s=sub-prefix(perhaps-%s)", mode_name(), won ? "won" : "draw");
-            else if (fusion_enabled && pe_fusion_move(p, cs, n, bi, gtrack, &won, NULL) == chosen)
-                printf(" %s=fusion(perhaps-%s, position within 1-3 moves)", mode_name(), won ? "won" : "draw");
+            else if (fusion_enabled && fz_last == chosen)
+                printf(" %s=fusion(perhaps-%s, %s)", mode_name(), fz_last_won ? "won" : "draw", fz_note);
         }
         if (fa_enabled && !voters_enabled && fa_last == chosen) printf(" fa=%s", fa_note);
         if (voters_enabled && voters_last == chosen) printf(" voters=%s", voters_note);
