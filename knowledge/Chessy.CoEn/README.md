@@ -406,6 +406,23 @@ An alternative to `--piece-economy` (the two exclude each other; the last flag w
 
 A third alternative to `--piece-economy` (last flag wins), sharing its prefixes and gates. Positions the policy brute-forces add 2 cp per legal move of your side at the end of each line, on top of material, using `--threads` workers. Otherwise the move is picked directly: mate; then avoid mate in one and stalemate; then best immediate gain minus loss; then most legal moves on your next turn (assuming the rival changed nothing), counted on the same workers.
 
+### Kick list: ranked deviations from forest/perhaps
+
+Needs `kick-ranked.patch` applied to the original `chessy.c`. At startup Chessy ranks the losing side's deviations in the `forest/perhaps` archive (`CHESSY_PERHAPS`). No extra file is written. It applies in every mode; prefix following itself is unchanged.
+
+A `win` line is also a loss for the other side. A deviation is where the loser left a line in which that side won or drew, or lost more slowly. If the opponent diverged, the loser's reply is ranked.
+
+1. **Immediate damage** (mate, or a piece or more gone right after the move): rank 1.
+2. **Otherwise:** rank `2^(-d)`, where `d` is the number of plies from the deviation to the fatal loss. The fatal loss is the move after which the loser stays at least 3 points of material down, or else the last move. Ranks below 0.000001 are ignored.
+
+Ranks from different games add up, to at most 1. A prefix and move that has drawn or won is not ranked (rank 0). Tiny ranks are kept: `2^(-37)` is much better than `2^(-3)`.
+
+**Rank orders the choices.** Among the moves offered by prefix, sub-prefix or fusion, the lowest rank wins; equal ranks keep the usual preference. A move ranked 1 (`CHESSY_KICK_MIN`) is refused outright when an alternative exists. Moves chosen by the engine's own fallback are only affected by that refusal.
+
+`CHESSY_KICK=none` turns ranking off.
+
+Status: on the current archive 1091 deviations are ranked, none at rank 1. On 767 positions taken from them (depth 3, `--piece-economy`), the ranked move was played 147 times without ranking and 71 times with it. Playing strength has not been measured.
+
 ## Sub-prefix switch
 
 With any guided mode (`--piece-economy`, `--good-positional-pressure`, `--max-legal-moves`, `--q-mobility`) a move is chosen in four steps: (1) the prefix move for this exact position; (2) if there is none or a gate refuses it, the next move of a same-side line from the moment its own pieces stood as yours do now (rival pieces and move number are ignored), won lines before draws, subject to the same gates (the 2nd-moment length rule does not apply; `--tolerance-ratio` compares the pace at the game's current ply); (3) fusion, below, a move that tries to get back into a line (`--no-fusion` turns it off); (4) the mode's own behaviour. A mate in hand still comes first.
