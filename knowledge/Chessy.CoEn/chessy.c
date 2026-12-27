@@ -51,9 +51,11 @@ static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
 static int fusion_enabled = 1;       /* fusion step; --no-fusion */
 static int fa_search;                /* --fa-search: search when the race gains nothing */
 static int qm_enabled;                /* --q-mobility: ratio of safe moves at the horizon */
-static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled; }
+static int voters_enabled;            /* --voters: the metrics vote for the next move */
+static int mirror_rule;               /* --mirror-rule: weight the votes by opponent-prediction hits */
+static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled || voters_enabled; }
 static const char *mode_name(void) {
-    return qm_enabled ? "q-mobility" : mlm_enabled ? "max-legal-moves" : gpp_enabled ? "good-positional-pressure"
+    return voters_enabled ? "voters" : qm_enabled ? "q-mobility" : mlm_enabled ? "max-legal-moves" : gpp_enabled ? "good-positional-pressure"
          : piece_economy_enabled ? "piece-economy" : "racy-assaults";
 }
 static int forest_pe_depth = 4;
@@ -132,6 +134,21 @@ static int parse_atom_flags(int *argc, char **argv) {
         } else if (!strcmp(arg, "--q-mobility")) {
             qm_enabled = 1;
             piece_economy_enabled = gpp_enabled = mlm_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--no-q-mobility")) {
+            qm_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--voters")) {
+            voters_enabled = 1;
+            continue;
+        } else if (!strcmp(arg, "--no-voters")) {
+            voters_enabled = 0;
+            continue;
+        } else if (!strcmp(arg, "--mirror-rule")) {
+            mirror_rule = 1;
+            continue;
+        } else if (!strcmp(arg, "--no-mirror-rule")) {
+            mirror_rule = 0;
             continue;
         } else if (!strcmp(arg, "--no-fa") || !strcmp(arg, "--fa")) {
             fa_enabled = arg[2] == 'f';
@@ -3778,7 +3795,196 @@ static int mlm_pick(const Pos *p, const Cand *cs, int n) {
     return b;
 }
 
-static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack) {
+/* ---------- voters: the metrics vote, the majority decides ----------
+ * notes/voters.md: --voters makes the metrics vote for the next move instead
+ * of a single one deciding.  The five voters are the piece-economy horizon
+ * search, the max-legal-moves root rule, the racy-assaults pick, the
+ * q-mobility horizon search and the IC (tempo/hold-area) preference.  Each
+ * voter names one legal move for the side to move, or abstains; the move
+ * with the largest weight is played.  The forest guidance (prefix,
+ * sub-prefix, fusion) stays above the vote, and a mate in hand still comes
+ * first.
+ * --mirror-rule ranks the voters by how well they would have predicted the
+ * opponent's actual moves so far in this game: every unscored turn of the
+ * opponent is replayed, each voter names its move for the opponent there,
+ * and every exact hit raises that voter's weight by one.  The vote shifts to
+ * the most knowledgeable experts - a cheap answer to the horizon problem
+ * against a strong opponent, because the voters that read the opponent
+ * right are the ones whose own moves are informed by what is actually
+ * coming.  Until the first hit every voter weighs one; the stats are kept
+ * per side and reset whenever the game, its root or its line changes. */
+enum { V_PE, V_MLM, V_FA, V_QM, V_IC, N_VOTERS };
+static const char *VOTER_NAME[N_VOTERS] =
+    {"pe", "mlm", "fa", "qm", "ic"};
+
+/* The workable candidate set of the policy section: not NOGO, then also not
+ * soft-bad, then every legal move. */
+static int voter_workable(const Cand *cs, int n, Move *out) {
+    int W0[256], n0 = 0, W[256], nw = 0;
+    for (int i = 0; i < n; i++) if (cs[i].f[4] != 1) W0[n0++] = i;
+    for (int i = 0; i < n0; i++) if (cs[W0[i]].tier >= 0) W[nw++] = W0[i];
+    if (!nw) { memcpy(W, W0, sizeof(int) * (size_t)n0); nw = n0; }
+    if (!nw) { for (int i = 0; i < n; i++) W[nw++] = i; }
+    for (int i = 0; i < nw; i++) out[i] = cs[W[i]].m;
+    return nw;
+}
+
+/* One voter's move for whoever is to move in p - the metrics evaluate the
+ * side to move, so the same ballot serves our move and, one ply later, the
+ * mirrored prediction of the opponent's reply.  0 = abstention.  The mode
+ * flags and trace are saved and restored: a voter's search must not change
+ * the mode's own settings or print another path. */
+static Move voter_ballot(int v, const Pos *p, const Cand *cs, int n) {
+    Move m = 0;
+    int keep_trace = trace; trace = 0;
+    if (v == V_PE || v == V_QM) {
+        int keep_pe = piece_economy_enabled, keep_gpp = gpp_enabled,
+            keep_mlm = mlm_enabled, keep_qm = qm_enabled;
+        piece_economy_enabled = v == V_PE; gpp_enabled = 0;
+        mlm_enabled = 0; qm_enabled = v == V_QM;
+        Move cand[256];
+        int nc = voter_workable(cs, n, cand);
+        m = nc ? brute_force(p, cand, nc) : 0;
+        piece_economy_enabled = keep_pe; gpp_enabled = keep_gpp;
+        mlm_enabled = keep_mlm; qm_enabled = keep_qm;
+    } else if (v == V_MLM) {
+        m = cs[mlm_pick(p, cs, n)].m;
+    } else if (v == V_FA) {
+        m = fa_move(p, cs, n, 0, 0);
+    } else {                                    /* V_IC: the most tempo-gaining move */
+        int bi = 0;
+        for (int i = 1; i < n; i++)
+            if (cs[i].ev.ic_delta > cs[bi].ev.ic_delta ||
+                (cs[i].ev.ic_delta == cs[bi].ev.ic_delta && candidate_better(&cs[i], &cs[bi]))) bi = i;
+        m = cs[bi].m;
+    }
+    trace = keep_trace;
+    return m;
+}
+
+/* Mirror-rule bookkeeping: the plies of the running game each side has
+ * already predicted, that game's root and line, and the hits. */
+static int mv_scored[2];
+static int mv_hits[2][N_VOTERS];
+static uint64_t mv_root_hash, mv_line[2];
+static int mv_seen_any;
+
+static void voters_mirror_reset(void) {
+    mv_seen_any = 0; mv_root_hash = 0;
+    for (int s = 0; s < 2; s++) {
+        mv_scored[s] = 0; mv_line[s] = 0;
+        for (int v = 0; v < N_VOTERS; v++) mv_hits[s][v] = 0;
+    }
+}
+
+/* Replay the opponent's unscored turns of this game: every voter names its
+ * move for the opponent there, and a match with the move actually played is
+ * a hit.  A different game, root, line or a rewind starts the bookkeeping
+ * over; nothing is fatal - the vote just stays unweighted a little longer. */
+static void voters_mirror_update(const Pos *root, const Move *gmv, int gnm,
+                                 const uint64_t *hist, Co *co, int our_side) {
+    if (!mirror_rule || !voters_enabled || !root || !gmv) return;
+    uint64_t rh = pos_hash(root);
+    int fresh = !mv_seen_any || mv_root_hash != rh;
+    if (!fresh && (mv_scored[0] > gnm || mv_scored[1] > gnm)) fresh = 1;
+    if (!fresh && mv_scored[our_side] > 0) {      /* the scored plies must still be this line */
+        Pos chk = *root;
+        for (int k = 0; k < mv_scored[our_side]; k++) chk = make_move(&chk, gmv[k]);
+        if (pos_hash(&chk) != mv_line[our_side]) fresh = 1;
+    }
+    if (fresh) voters_mirror_reset();
+    mv_seen_any = 1; mv_root_hash = rh;
+    if (mv_scored[our_side] >= gnm) return;
+    for (int i = mv_scored[our_side]; i < gnm; i++) {
+        if ((root->side ^ (i & 1)) == our_side) continue;     /* our own move */
+        Pos pos = *root;
+        for (int k = 0; k < i; k++) pos = make_move(&pos, gmv[k]);
+        Cand cs[256]; Ctx ctx;
+        int n = evaluate_moves(&pos, hist, i, co, cs, &ctx);
+        if (!n) continue;
+        for (int v = 0; v < N_VOTERS; v++)
+            if (voter_ballot(v, &pos, cs, n) == gmv[i]) mv_hits[our_side][v]++;
+    }
+    mv_scored[our_side] = gnm;
+    Pos cur = *root;
+    for (int k = 0; k < gnm; k++) cur = make_move(&cur, gmv[k]);
+    mv_line[our_side] = pos_hash(&cur);
+}
+
+static Move voters_last;                /* the last elected move, for the info line */
+static char voters_note[160];
+
+/* Tally the ballots with the given weights: the heaviest move wins, ties keep
+ * the voter order and then the CoEn key.  Returns -1 when nothing weighs in. */
+static int voters_tally(const Move *ballot, const int *weight, const Cand *cs, int n, long *tally_out) {
+    long tally[256] = {0};
+    int patron[256];
+    for (int i = 0; i < n; i++) patron[i] = N_VOTERS;
+    for (int v = 0; v < N_VOTERS; v++) {
+        if (!ballot[v]) continue;
+        for (int i = 0; i < n; i++)
+            if (cs[i].m == ballot[v]) {
+                tally[i] += weight[v];
+                if (patron[i] == N_VOTERS) patron[i] = v;
+                break;
+            }
+    }
+    int win = -1;
+    for (int i = 0; i < n; i++)
+        if (tally[i] > 0 && (win < 0 || tally[i] > tally[win] ||
+             (tally[i] == tally[win] && (patron[i] < patron[win] ||
+              (patron[i] == patron[win] && candidate_better(&cs[i], &cs[win])))))) win = i;
+    if (win >= 0 && tally_out) *tally_out = tally[win];
+    return win;
+}
+
+/* The vote: every voter names a move, the weights are tallied per move, and
+ * the heaviest move is elected.  Ties keep the voter order (piece-economy
+ * before max-legal-moves before racy assaults before q-mobility before IC),
+ * then the CoEn key.  When the mirror rule has zeroed every ballot that names
+ * a move this turn, the vote falls back to one ballot one vote.  Returns 0
+ * only when every voter abstains. */
+static Move voters_elect(const Pos *p, const Cand *cs, int n) {
+    Move ballot[N_VOTERS];
+    int weight[N_VOTERS], any_hit = 0;
+    for (int v = 0; v < N_VOTERS; v++) if (mv_hits[p->side][v]) any_hit = 1;
+    for (int v = 0; v < N_VOTERS; v++) {
+        ballot[v] = voter_ballot(v, p, cs, n);
+        weight[v] = (!mirror_rule || !any_hit) ? 1 : mv_hits[p->side][v];
+    }
+    long elected = 0;
+    int win = voters_tally(ballot, weight, cs, n, &elected);
+    if (win < 0) {                              /* no move carries any weight: one ballot, one vote */
+        int any_ballot = 0;
+        for (int v = 0; v < N_VOTERS; v++) if (ballot[v]) any_ballot = 1;
+        if (any_ballot) {
+            for (int v = 0; v < N_VOTERS; v++) weight[v] = ballot[v] ? 1 : 0;
+            win = voters_tally(ballot, weight, cs, n, &elected);
+        }
+    }
+    if (trace) {
+        printf("  path: voters:");
+        for (int v = 0; v < N_VOTERS; v++) {
+            char b[8] = "-";
+            if (ballot[v]) move_to_str(ballot[v], b);
+            printf(" %s=%s(w%d)", VOTER_NAME[v], b, weight[v]);
+        }
+        if (win < 0) printf(" -> every voter abstained\n");
+        else { char b[8]; move_to_str(cs[win].m, b); printf(" -> %s (weight %ld)\n", b, elected); }
+    }
+    if (win < 0) { voters_last = 0; voters_note[0] = 0; return 0; }
+    voters_last = cs[win].m;
+    size_t used = 0;
+    for (int v = 0; v < N_VOTERS; v++)
+        if (ballot[v] == cs[win].m)
+            used += (size_t)snprintf(voters_note + used, sizeof voters_note - used, "%s%s(w%d)",
+                                     used ? "+" : "", VOTER_NAME[v], weight[v]);
+    if (!used) snprintf(voters_note, sizeof voters_note, "weight %ld", elected);
+    return cs[win].m;
+}
+
+static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack,
+                        const Pos *root, const Move *gmv, int gnm) {
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     if (!n) return 0;
@@ -3848,7 +4054,15 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
         book_hits++;
         return cs[best].m;
     }
-    if (fa_enabled && !cs[best].forest_weight) {      /* forest lines are prefixes: they come first */
+    /* notes/voters.md: the metrics vote.  The forest guidance above (prefix,
+     * sub-prefix, fusion) still comes first; the vote replaces the single
+     * metric's decision, and the mirror rule weights the ballots. */
+    if (voters_enabled) {
+        voters_mirror_update(root, gmv, gnm, hist, co, p->side);
+        Move vm = voters_elect(p, cs, n);
+        if (vm) return vm;
+    }
+    if (fa_enabled && !voters_enabled && !cs[best].forest_weight) {      /* forest lines are prefixes: they come first */
         /* explicit metric flags or CHESSY_POLICY keep their say */
         int fallback = fa_search && cur_policy == P_BASE &&
                        !(piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled);
@@ -3873,7 +4087,7 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
         else if (cs[best].instinct_rank == R_EXACT_PREFIX) rank_name = "EXACT_PREFIX";
         printf("  path: %s instinct selected\n", rank_name);
     }
-    if (cur_policy != P_BASE) {                                      /* STRONG is an opinion, not proof: search it too */
+    if (cur_policy != P_BASE && !voters_enabled) {                                  /* STRONG is an opinion, not proof: search it too */
         int W0[256], n0 = 0, W[256], nw = 0;
         for (int i = 0; i < n; i++) if (cs[i].f[4] != 1) W0[n0++] = i;                  /* not NOGO */
         for (int i = 0; i < n0; i++) if (cs[W0[i]].tier >= 0) W[nw++] = W0[i];         /* and not soft-bad */
@@ -3914,7 +4128,7 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
         }
 
     }
-    if (mlm_enabled) return cs[mlm_pick(p, cs, n)].m;
+    if (mlm_enabled && !voters_enabled) return cs[mlm_pick(p, cs, n)].m;
     if (mem_on) {
         int act = 0;
         for (int i = 0; i < n; i++) if (cs[i].ev.obs[A_MEMGOOD] || cs[i].ev.obs[A_MEMBAD]) act = 1;
@@ -3942,8 +4156,9 @@ static int allows_mate_in_one(const Pos *p, Move m) {
 
 /* Last guard, whichever stage picked the move: never walk into mate in one when
  * another move avoids it.  The replacement is the best-ranked safe move. */
-static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack) {
-    Move m = choose_move(p, hist, nh, co, gtrack);
+static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack,
+                    const Pos *root, const Move *gmv, int gnm) {
+    Move m = choose_move(p, hist, nh, co, gtrack, root, gmv, gnm);
     if (!m || !allows_mate_in_one(p, m)) return m;
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx), best = -1;
@@ -4002,6 +4217,7 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
                 printf(" %s=fusion(perhaps-%s, position within 1-3 moves)", mode_name(), won ? "won" : "draw");
         }
         if (fa_enabled && fa_last == chosen) printf(" fa=%s", fa_note);
+        if (voters_enabled && voters_last == chosen) printf(" voters=%s", voters_note);
         if (cs[i].ev.fatal_loss) printf(" fatal_loss=%d", cs[i].ev.fatal_loss);
         if (cs[i].ev.h2_mate) printf(" mate_threat=%d", cs[i].ev.h2_ply);
         printf("\n");
@@ -4046,7 +4262,7 @@ static void why(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceT
     printf("%s\n", ctx.bal < 0 ? "; TRADE polarity flipped" : "");
     printf("2. decision path (policy %s, brute force budget %ld nodes, depth <= %d):\n", POLNAME[cur_policy], node_limit, max_depth);
     trace = 1;
-    Move m = choose(p, hist, nh, co, gtrack);
+    Move m = choose(p, hist, nh, co, gtrack, NULL, NULL, 0);
     trace = 0;
     if (!m) { printf("   no legal move\n"); return; }
     move_to_str(m, ms);
@@ -4107,11 +4323,14 @@ static void explain(const Pos *p, const uint64_t *hist, int nh, Co *co) {
 }
 
 /* ---------- game / memory / UCI ---------- */
-typedef struct { Pos pos; uint64_t hist[4096]; int nh; Move mv[1024]; int nm; int startpos; int branch;
-                 PieceTrack track; } Game;   /* track: moves per piece of the game so far (prefix gate 4) */
+typedef struct { Pos pos; Pos root; uint64_t hist[4096]; int nh; Move mv[1024]; int nm; int startpos; int branch;
+                 PieceTrack track; } Game;   /* track: moves per piece of the game so far (prefix gate 4);
+                                                 root: the game's starting position (voters mirror rule) */
 
 static void game_set(Game *g, const char *fen) {
-    pos_from_fen(&g->pos, fen); g->nh = 0; g->nm = 0;
+    pos_from_fen(&g->pos, fen);
+    g->root = g->pos;
+    g->nh = 0; g->nm = 0;
     g->startpos = !strcmp(fen, START_FEN); g->branch = -1;
     piece_track_init(&g->pos, &g->track);
     g->hist[g->nh++] = pos_hash(&g->pos);
@@ -4238,7 +4457,7 @@ static void uci_loop(Co *co) {
         } else if (!strncmp(line, "go", 2)) {
             opponent_prefix_ply = g.nm;
             opponent_prefix_root_hash = pos_hash(&g.pos);
-            Move m = choose(&g.pos, g.hist, g.nh, co, &g.track);
+            Move m = choose(&g.pos, g.hist, g.nh, co, &g.track, &g.root, g.mv, g.nm);
             opponent_prefix_ply = -1;
             if (m) { report_chosen_move(&g.pos, g.hist, g.nh, co, m, &g.track); move_to_str(m, ms); printf("bestmove %s\n", ms); } else puts("bestmove 0000");
         } else if (!strncmp(line, "quit", 4)) break;
@@ -4255,7 +4474,7 @@ static void play_on(Co *co, int random_side, Game *g) {              /* continue
     for (int ply = g->nm; ply < 300; ply++) {
         Move l[256]; int n = gen_legal(&g->pos, l);
         if (!n || g->pos.half >= 100) break;
-        Move m = g->pos.side == random_side ? l[rnd() % n] : choose(&g->pos, g->hist, g->nh, co, &g->track);
+        Move m = g->pos.side == random_side ? l[rnd() % n] : choose(&g->pos, g->hist, g->nh, co, &g->track, &g->root, g->mv, g->nm);
         char s[8]; move_to_str(m, s); game_move(g, s);
     }
 }
@@ -4397,7 +4616,7 @@ static void arena(Co *co, int games, double *score, int *w, int *d, int *l) {
             mem_on = g.pos.side == mem_side;
             cur_policy = mem_on ? arena_pol : P_BASE;                    /* the policy belongs to the learned side */
             ap_cur = mem_on ? ap_env : 0; poc_cur = mem_on ? poc_env : 0; fatal_cur = mem_on ? fatal_env : 0; ms_cur = mem_on ? ms_env : 0; threat_cur = mem_on ? threat_env : 0;
-            Move m = choose(&g.pos, g.hist, g.nh, co, &g.track);
+            Move m = choose(&g.pos, g.hist, g.nh, co, &g.track, &g.root, g.mv, g.nm);
             char s[8]; move_to_str(m, s); game_move(&g, s);
         }
         mem_on = 1; cur_policy = arena_pol; ap_cur = ap_env; poc_cur = poc_env; fatal_cur = fatal_env; ms_cur = ms_env; threat_cur = threat_env;
@@ -4480,7 +4699,7 @@ int main(int argc, char **argv) {
         game_set(&g, argc > 2 ? argv[2] : START_FEN);
         opponent_prefix_ply = 0;
         opponent_prefix_root_hash = pos_hash(&g.pos);
-        Move m = choose(&g.pos, g.hist, g.nh, &co, &g.track);
+        Move m = choose(&g.pos, g.hist, g.nh, &co, &g.track, &g.root, g.mv, g.nm);
         opponent_prefix_ply = -1;
         char ms[8]; move_to_str(m, ms); puts(ms);
     } else if (!strcmp(mode, "vsrandom")) {
@@ -4542,7 +4761,7 @@ int main(int argc, char **argv) {
                 fatal_cur = g.pos.side == a_side ? fatal_env : 0;              /* and the fatal_move_checker */
                 threat_cur = g.pos.side == a_side ? threat_env : 0;            /* and the mate_threat_checker */
                 ms_cur = (g.pos.side == a_side || getenv("CHESSY_B_MUTUAL")) ? ms_env : 0;    /* so does mutual support */
-                Move m = choose(&g.pos, g.hist, g.nh, &co, &g.track);
+                Move m = choose(&g.pos, g.hist, g.nh, &co, &g.track, &g.root, g.mv, g.nm);
                 char sm[8]; move_to_str(m, sm); game_move(&g, sm);
             }
             cur_policy = P_BASE; narrow_w_g = narrow_env; ap_cur = ap_env; poc_cur = poc_env; fatal_cur = fatal_env; ms_cur = ms_env; threat_cur = threat_env;
@@ -4579,7 +4798,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | forest-line UCI... | forest-batch | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-fa | --no-sub-prefix | --fa-search | --fa-paths N | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters (the metrics vote; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --fa-search | --fa-paths N | --pe-repeat-cost N (1..64; default 32 cp) | --pe-depth N (forest worst-case depth; default 4) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_FOREST_CACHE=<file> (binary cache of CHESSY_FOREST) CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<file|none> (forest/perhaps prefix guidance used by --piece-economy from the start of the game; default forest/perhaps/prefixes.json)\n");
         return 1;
     }

@@ -1,0 +1,133 @@
+--- /tmp/basecheck/pristine/test_forest.py	2026-12-24 02:55:32.000000000 +0000
++++ /home/z/my-project/chessy_coen/test_forest.py	2026-12-27 08:42:19.952656745 +0000
+@@ -356,6 +356,130 @@
+             # recorded move here; what must be absent is the prefix guidance.
+             self.assertNotIn("piece-economy=prefix", out)
+ 
++    def test_engine_fuses_a_line_1_to_3_moves_away(self):
++        # Step 3 of the guidance: after the exact prefix (step 1) and the
++        # sub-prefix (step 2) both miss, the engine takes the move of a line
++        # whose stored position differs from the given position by 1-3 moves.
++        # After d2d4 e7e5 the stored position after e2e4 e7e5 stands two board
++        # moves away (pawns d2/e2/e4/d4), and no stored formation of the line
++        # matches white's pawn on d4, so fusion is the step that must supply
++        # the line's move g1f3.
++        engine = Path(__file__).with_name("chessy")
++        if not engine.exists():
++            self.skipTest("build chessy first")
++        with tempfile.TemporaryDirectory() as tmp:
++            perhaps = Path(tmp) / "prefixes.json"
++            perhaps.write_text(json.dumps({"prefixes": [
++                {"moves": ["e2e4", "e7e5", "g1f3", "b8c6"],
++                 "result": "win", "side": "white", "observations": 1}]}),
++                encoding="utf-8")
++            env = os.environ.copy()
++            env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
++                        "CHESSY_PERHAPS": str(perhaps)})
++            out = subprocess.run([str(engine), "--piece-economy"], env=env, check=True,
++                                 input="position startpos moves d2d4 e7e5\ngo\n",
++                                 capture_output=True, text=True).stdout
++            self.assertIn("bestmove g1f3", out)
++            self.assertIn("piece-economy=fusion(perhaps-won", out)
++
++    def test_no_fusion_flag_turns_the_step_off(self):
++        engine = Path(__file__).with_name("chessy")
++        if not engine.exists():
++            self.skipTest("build chessy first")
++        with tempfile.TemporaryDirectory() as tmp:
++            perhaps = Path(tmp) / "prefixes.json"
++            perhaps.write_text(json.dumps({"prefixes": [
++                {"moves": ["e2e4", "e7e5", "g1f3", "b8c6"],
++                 "result": "win", "side": "white", "observations": 1}]}),
++                encoding="utf-8")
++            env = os.environ.copy()
++            env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
++                        "CHESSY_PERHAPS": str(perhaps)})
++            out = subprocess.run([str(engine), "--piece-economy", "--no-fusion"], env=env,
++                                 check=True, input="position startpos moves d2d4 e7e5\ngo\n",
++                                 capture_output=True, text=True).stdout
++            self.assertIn("bestmove", out)
++            self.assertNotIn("bestmove g1f3", out)
++            self.assertNotIn("fusion", out)
++
++    def test_fusion_stands_behind_the_sub_prefix(self):
++        # The decision stack order: prefix, sub-prefix, fusion, fallback.  After
++        # e2e4 e7e6 white's own pieces stand exactly as in the stored line at
++        # its second own position, so the sub-prefix supplies g1f3 and fusion
++        # is not consulted.
++        engine = Path(__file__).with_name("chessy")
++        if not engine.exists():
++            self.skipTest("build chessy first")
++        with tempfile.TemporaryDirectory() as tmp:
++            perhaps = Path(tmp) / "prefixes.json"
++            perhaps.write_text(json.dumps({"prefixes": [
++                {"moves": ["e2e4", "e7e5", "g1f3", "b8c6"],
++                 "result": "win", "side": "white", "observations": 1}]}),
++                encoding="utf-8")
++            env = os.environ.copy()
++            env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
++                        "CHESSY_PERHAPS": str(perhaps)})
++            out = subprocess.run([str(engine), "--piece-economy"], env=env, check=True,
++                                 input="position startpos moves e2e4 e7e6\ngo\n",
++                                 capture_output=True, text=True).stdout
++            self.assertIn("bestmove g1f3", out)
++            self.assertIn("piece-economy=sub-prefix(perhaps-won", out)
++            self.assertNotIn("piece-economy=fusion", out)
++
++    def test_voters_elect_the_heaviest_move(self):
++        # --voters: every metric names a move and the heaviest move is played.
++        # At the initial position the ballots are deterministic: pe and fa both
++        # name c2c3, so c2c3 is elected with weight 2 and the info line lists
++        # the supporting voters.
++        engine = Path(__file__).with_name("chessy")
++        if not engine.exists():
++            self.skipTest("build chessy first")
++        env = os.environ.copy()
++        env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
++                    "CHESSY_PERHAPS": "none", "CHESSY_BOOK_OFF": "1"})
++        out = subprocess.run([str(engine), "--voters"], env=env, check=True,
++                             input="position startpos\ngo\nquit\n",
++                             capture_output=True, text=True).stdout
++        self.assertIn("bestmove c2c3", out)
++        self.assertIn("voters=pe(w1)+fa(w1)", out)
++
++    def test_mirror_rule_shifts_the_vote_to_predicting_voters(self):
++        # --mirror-rule: the opponent's played moves are replayed and every
++        # voter that would have named them gains weight.  After 1.e2e4 only the
++        # max-legal-moves voter predicted the opening (its startpos ballot is
++        # e2e4), so it weighs one and every voter that missed it weighs zero;
++        # without the flag every voter weighs one.
++        engine = Path(__file__).with_name("chessy")
++        if not engine.exists():
++            self.skipTest("build chessy first")
++        env = os.environ.copy()
++        env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
++                    "CHESSY_PERHAPS": "none", "CHESSY_BOOK_OFF": "1"})
++        out = subprocess.run([str(engine), "--voters", "--mirror-rule"], env=env, check=True,
++                             input="position startpos moves e2e4\ngo\nquit\n",
++                             capture_output=True, text=True).stdout
++        self.assertIn("voters=pe(w0)+mlm(w1)", out)
++        out = subprocess.run([str(engine), "--voters"], env=env, check=True,
++                             input="position startpos moves e2e4\ngo\nquit\n",
++                             capture_output=True, text=True).stdout
++        self.assertIn("voters=pe(w1)+mlm(w1)", out)
++        self.assertNotIn("(w0)", out)
++
++    def test_mirror_rule_without_hits_keeps_equal_weights(self):
++        # Until the first hit every voter weighs one: after an opening move no
++        # voter predicted (a2a3) nobody is ranked an expert yet.
++        engine = Path(__file__).with_name("chessy")
++        if not engine.exists():
++            self.skipTest("build chessy first")
++        env = os.environ.copy()
++        env.update({"CHESSY_MEM": "none", "CHESSY_BOOK": "none", "CHESSY_FOREST": "none",
++                    "CHESSY_PERHAPS": "none", "CHESSY_BOOK_OFF": "1"})
++        out = subprocess.run([str(engine), "--voters", "--mirror-rule"], env=env, check=True,
++                             input="position startpos moves a2a3\ngo\nquit\n",
++                             capture_output=True, text=True).stdout
++        self.assertIn("bestmove", out)
++        self.assertNotIn("(w0)", out)
++
+     def test_learn_stable_and_candidate_prefixes(self):
+         with tempfile.TemporaryDirectory() as tmp:
+             root = Path(tmp)
