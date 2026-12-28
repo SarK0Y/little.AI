@@ -5,6 +5,7 @@
  * context (phase, material balance)             -> LCM: switches modules, flips polarity of TRADE
  * per move: compile masked CNF + observations, DPLL asks which outputs are forced.
  */
+#include <math.h>
 #include "chess.h"
 #include "coen.h"
 #include <stdio.h>
@@ -123,6 +124,7 @@ static InstinctRule instinct_rules[N_INSTINCT];
 static InstinctRule atom_instinct_rules[N_INPUT];
 static int instincts_loaded;
 
+static int pick_longest;                     /* -pick-longest-prefix */
 static int parse_atom_flags(int *argc, char **argv) {
     for (int i = 0; i < N_ATOMS; i++) atom_enabled[i] = 1;
     /* good_potential is opt-in: it is relatively noisy and can be expensive. */
@@ -134,6 +136,9 @@ static int parse_atom_flags(int *argc, char **argv) {
         if (!strcmp(arg, "--piece-economy")) {
             piece_economy_enabled = 1;
             gpp_enabled = mlm_enabled = qm_enabled = 0; /* alternative modes: the last one wins */
+            continue;
+        } else if (!strcmp(arg, "-pick-longest-prefix") || !strcmp(arg, "--pick-longest-prefix")) {
+            pick_longest = 1;
             continue;
         } else if (!strcmp(arg, "--no-piece-economy")) {
             piece_economy_enabled = 0;
@@ -2984,16 +2989,18 @@ static int pe_pfx_parse(char *buf) {     /* top-level object: locate the "prefix
 /* Kick list, derived from the loaded forest/perhaps lines (CHESSY_KICK=none: off).
  * A "win" line is also a loss for the other side.  Blame the loser's move at the
  * latest point where another line did better or lasted longer. */
-typedef struct { uint64_t h; Move m; double w; } Kick;
+typedef struct { uint64_t h; Move m; double w, sum; int cnt, imm; } Kick;
+static int from_prefix;                      /* last move came from the exact prefix */
 static Kick *kick_tab;
 static int kick_count;
-static double kick_min = 1.0;                /* $CHESSY_KICK_MIN: refuse from this rank */
+static double kick_min = 1.0;                /* $CHESSY_KICK_MIN: refuse ranks below this */
+#define KICK_NONE 1e9                        /* never ranked: best */
 static double kick_rank(uint64_t h, Move m) {
     for (int i = 0; i < kick_count; i++)
         if (kick_tab[i].h == h && kick_tab[i].m == m) return kick_tab[i].w;
-    return 0;
+    return KICK_NONE;
 }
-static int kicked(uint64_t h, Move m) { return kick_rank(h, m) >= kick_min; }
+static int kicked(uint64_t h, Move m) { return kick_rank(h, m) < kick_min; }
 static int kick_cmp(const void *a, const void *b) {
     const PePfx *x = &pe_pfx[*(const int *)a], *y = &pe_pfx[*(const int *)b];
     for (int i = 0; i < x->nm && i < y->nm; i++)
@@ -3033,7 +3040,7 @@ static void kick_build(void) {
     const char *env = getenv("CHESSY_KICK");
     kick_count = 0;
     const char *min = getenv("CHESSY_KICK_MIN");
-    if (min && atof(min) > 0) kick_min = atof(min);
+    if (min && atof(min) >= 0) kick_min = atof(min);
     if ((env && !strcmp(env, "none")) || pe_pfx_count < 2) return;
     int n = pe_pfx_count, cap = 0;
     int *ord = malloc(n * sizeof *ord), *lcp = calloc(n, sizeof *lcp);
@@ -3048,7 +3055,7 @@ static void kick_build(void) {
         const PePfx *e = &pe_pfx[ord[a]];
         if (!e->won) continue;
         int winner = e->side, loser = !winner, lo = a, hi = a;
-        int fatal = kick_fatal(e, loser);
+        int fatal = kick_fatal(e, loser), lastply = -1;
         for (int d = e->nm - 1; d >= 2; d--) {
             int ply = (d & 1) == loser ? d : d + 1, better = 0, longer = 0;
             for (;;) {                               /* lines that leave exactly at d or deeper */
@@ -3070,12 +3077,12 @@ static void kick_build(void) {
                 while (i <= ply && o->mv[i] == e->mv[i]) i++;
                 held = i > ply;
             }
-            if (held) continue;
+            if (held || ply == lastply) continue;     /* count a game once */
+            lastply = ply;
             Pos p; pos_from_fen(&p, START_FEN);
             for (int i = 0; i < ply; i++) p = make_move(&p, e->mv[i]);
-            double w = kick_immediate(p, e, ply) ? 1.0 : 0;
-            if (!w && ply <= fatal) { w = 1; for (int k = ply; k < fatal && w > 1e-9; k++) w /= 2; }
-            if (w <= 0) continue;
+            int imm = kick_immediate(p, e, ply);
+            if (!imm && ply > fatal) continue;
             uint64_t h = pos_hash(&p);
             int k = 0;
             while (k < kick_count && (kick_tab[k].h != h || kick_tab[k].m != e->mv[ply])) k++;
@@ -3086,16 +3093,19 @@ static void kick_build(void) {
                     if (!t) break;
                     kick_tab = t;
                 }
-                kick_tab[kick_count++] = (Kick){h, e->mv[ply], 0};
+                kick_tab[kick_count++] = (Kick){h, e->mv[ply], 0, 0, 0, 0};
             }
-            kick_tab[k].w += w;                       /* repeated evidence adds up */
-            if (kick_tab[k].w > 1) kick_tab[k].w = 1;
+            kick_tab[k].imm |= imm;
+            kick_tab[k].sum += fatal - ply;
+            kick_tab[k].cnt++;
         }
     }
     free(ord); free(lcp);
+    for (int i = 0; i < kick_count; i++)         /* rank = mean plies to the fatal loss */
+        kick_tab[i].w = kick_tab[i].imm ? 0 : kick_tab[i].sum / kick_tab[i].cnt;
     int top = 0, out = 0;
-    for (int i = 0; i < kick_count; i++) { top += kick_tab[i].w >= 1; out += kick_tab[i].w >= kick_min; }
-    fprintf(stderr, "chessy: forest/perhaps deviations ranked %d, rank 1: %d, refused: %d\n", kick_count, top, out);
+    for (int i = 0; i < kick_count; i++) { top += kick_tab[i].imm; out += kick_tab[i].w < kick_min; }
+    fprintf(stderr, "chessy: forest/perhaps deviations ranked %d, immediate: %d, refused: %d\n", kick_count, top, out);
 }
 
 /* Loaded only when --piece-economy is on: the guidance is part of the
@@ -3189,15 +3199,13 @@ static Move pe_prefix_move(const Pos *p, int ply, int *won_out, const PePfx **li
     uint64_t h = pos_hash(p);
     const PePfx *best = NULL;
     Move bm = 0;
-    Move drawn = pe_pfx_picked && pe_pfx_picked->nm >= ply + 2 ? pe_pfx_next(pe_pfx_picked, h) : 0;
-    if (drawn && kick_rank(h, drawn) == 0) { best = pe_pfx_picked; bm = drawn; }
+    if (!pick_longest && pe_pfx_picked && pe_pfx_picked->nm >= ply + 2 && (bm = pe_pfx_next(pe_pfx_picked, h)))
+        best = pe_pfx_picked;
     else
         for (int i = 0; i < pe_pfx_count; i++) {
             const PePfx *e = &pe_pfx[i];
             Move m = pe_pfx_next(e, h);
-            if (!m) continue;
-            double r = kick_rank(h, m), br = best ? kick_rank(h, bm) : 0;
-            if (!best || r < br || (r == br && pe_pfx_prefers(e, best))) { best = e; bm = m; }
+            if (m && (!best || (pick_longest && e->nm != best->nm ? e->nm > best->nm : pe_pfx_prefers(e, best)))) { best = e; bm = m; }
         }
     if (won_out) *won_out = best ? best->won : 0;
     if (line_out) *line_out = best;
@@ -3226,7 +3234,7 @@ static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
     int idx = -1;
     for (int i = 0; i < n; i++) if (cs[i].m == pm) { idx = i; break; }
     if (idx < 0) return "provides an illegal move";                     /* gate 1 */
-    if (kicked(pos_hash(p), pm)) return "is on the kick list";
+    if (sub && kicked(pos_hash(p), pm)) return "is on the kick list";
     Pos q = make_move(p, pm);
     if (in_check(&q, p->side)) return "leaves the king in check";       /* gate 2 (legality already forbids it) */
     {
@@ -3273,9 +3281,9 @@ static Move pe_subprefix_move(const Pos *p, const Cand *cs, int n, int best,
     for (;;) {
         int b = -1;
         for (int i = 0; i < cnt; i++)
-            if (line[i] && (b < 0 || kick_rank(pos_hash(p), cs[i].m) < kick_rank(pos_hash(p), cs[b].m) ||
+            if (line[i] && (b < 0 || kick_rank(pos_hash(p), cs[i].m) > kick_rank(pos_hash(p), cs[b].m) ||
                             (kick_rank(pos_hash(p), cs[i].m) == kick_rank(pos_hash(p), cs[b].m) &&
-                             pe_pfx_prefers(line[i], line[b])))) b = i;
+                             (pick_longest && line[i]->nm != line[b]->nm ? line[i]->nm > line[b]->nm : pe_pfx_prefers(line[i], line[b]))))) b = i;
         if (b < 0) return 0;
         if (!pe_prefix_gate(p, cs, n, best, cs[b].m, line[b], gtrack, 1)) {
             if (won_out) *won_out = line[b]->won;
@@ -3466,7 +3474,8 @@ static Move pe_fusion_move(const Pos *p, const Cand *cs, int n, int best, const 
             if (b < 0) { b = i; continue; }
             const PePfx *x = &pe_pfx[line[i]], *y = &pe_pfx[line[b]];
             double ri = kick_rank(pos_hash(p), cs[i].m), rb = kick_rank(pos_hash(p), cs[b].m);
-            if (ri != rb ? ri < rb
+            if (ri != rb ? ri > rb
+                : pick_longest && x->nm != y->nm ? x->nm > y->nm
                 : x->won != y->won ? x->won > y->won
                 : value[i] != value[b] ? value[i] > value[b]
                 : sc[i] != sc[b] ? sc[i] > sc[b] : pe_pfx_prefers(x, y)) b = i;
@@ -4332,6 +4341,7 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
                 if (trace) { char b[8]; move_to_str(pm, b);
                     printf("  path: %s prefix (forest/perhaps, %s side, minimal moves per piece): %s\n",
                            mode_name(), won ? "won" : "draw", b); }
+                from_prefix = 1;
                 return pm;
             }
             if (trace && reject)
@@ -4470,20 +4480,17 @@ static int allows_mate_in_one(const Pos *p, Move m) {
  * another move avoids it.  The replacement is the best-ranked safe move. */
 static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack,
                     const Pos *root, const Move *gmv, int gnm) {
+    from_prefix = 0;
     Move m = choose_move(p, hist, nh, co, gtrack, root, gmv, gnm);
     uint64_t h = pos_hash(p);
-    int banned = m && kicked(h, m);
+    int banned = m && !from_prefix && kick_rank(h, m) < KICK_NONE;
     if (!m || (!banned && !allows_mate_in_one(p, m))) return m;
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx), best = -1;
     for (int i = 0; i < n; i++)
-        if (!kicked(h, cs[i].m) && !allows_mate_in_one(p, cs[i].m) && (best < 0 || candidate_better(&cs[i], &cs[best]))) best = i;
-    if (best < 0 && banned) {
-        double low = kick_rank(h, m);
-        for (int i = 0; i < n; i++)
-            if (!allows_mate_in_one(p, cs[i].m) && kick_rank(h, cs[i].m) < low) { low = kick_rank(h, cs[i].m); best = i; }
-    }
-    if (best < 0) return m;
+        if (!allows_mate_in_one(p, cs[i].m) && (best < 0 || kick_rank(h, cs[i].m) > kick_rank(h, cs[best].m) ||
+                (kick_rank(h, cs[i].m) == kick_rank(h, cs[best].m) && candidate_better(&cs[i], &cs[best])))) best = i;
+    if (best < 0 || cs[best].m == m) return m;
     if (trace) { char a[8], b[8]; move_to_str(m, a); move_to_str(cs[best].m, b);
         printf("  path: %s guard: %s replaces %s\n", banned ? "kick-list" : "mate-in-one", b, a); }
     return cs[best].m;

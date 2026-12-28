@@ -408,20 +408,22 @@ A third alternative to `--piece-economy` (last flag wins), sharing its prefixes 
 
 ### Kick list: ranked deviations from forest/perhaps
 
-Needs `kick-ranked.patch` applied to the original `chessy.c`. At startup Chessy ranks the losing side's deviations in the `forest/perhaps` archive (`CHESSY_PERHAPS`). No extra file is written. It applies in every mode; prefix following itself is unchanged.
+At startup Chessy ranks the losing side's deviations in the `forest/perhaps` archive (`CHESSY_PERHAPS`). No extra file is written. It applies in every mode; prefix following itself is unchanged.
 
 A `win` line is also a loss for the other side. A deviation is where the loser left a line in which that side won or drew, or lost more slowly. If the opponent diverged, the loser's reply is ranked.
 
-1. **Immediate damage** (mate, or a piece or more gone right after the move): rank 1.
-2. **Otherwise:** rank `2^(-d)`, where `d` is the number of plies from the deviation to the fatal loss. The fatal loss is the move after which the loser stays at least 3 points of material down, or else the last move. Ranks below 0.000001 are ignored.
+1. **Immediate damage** (mate, or a piece or more gone right after the move): rank 0, the worst.
+2. **Otherwise:** the rank is `d`, the number of plies from the deviation to the fatal loss. The fatal loss is the move after which the loser stays at least 3 points of material down, or else the last move.
 
-Ranks from different games add up, to at most 1. A prefix and move that has drawn or won is not ranked (rank 0). Tiny ranks are kept: `2^(-37)` is much better than `2^(-3)`.
+Over several games, `d` is averaged: games with 14 and 20 plies give rank 17. **A higher rank is better**, and a move with no rank is best. A prefix and move that has drawn or won is not ranked. Ranks below 1 (`CHESSY_KICK_MIN`) are refused when an alternative exists, except in the exact prefix.
 
-**Rank orders the choices.** Among the moves offered by prefix, sub-prefix or fusion, the lowest rank wins; equal ranks keep the usual preference. A move ranked 1 (`CHESSY_KICK_MIN`) is refused outright when an alternative exists. Moves chosen by the engine's own fallback are only affected by that refusal.
+**Priority.** The exact prefix comes first and ignores rank. Everywhere else (sub-prefix, fusion, every fallback) the best rank wins before any other preference; a fallback never walks into mate in one to get it.
+
+`-pick-longest-prefix` (or `--pick-longest-prefix`) picks the longest recorded line: among exact prefixes, and among equal ranks in sub-prefix and fusion.
 
 `CHESSY_KICK=none` turns ranking off.
 
-Status: on the current archive 1091 deviations are ranked, none at rank 1. On 767 positions taken from them (depth 3, `--piece-economy`), the ranked move was played 147 times without ranking and 71 times with it. Playing strength has not been measured.
+Playing strength of this version has not been measured.
 
 ## Sub-prefix switch
 
