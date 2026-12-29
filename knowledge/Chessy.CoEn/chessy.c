@@ -75,6 +75,8 @@ static int fa_enabled = 1;           /* racy assaults; --no-fa */
 static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
 static int fusion_enabled = 1;       /* fusion step; --no-fusion */
 static int fa_search;                /* --fa-search: search when the race gains nothing */
+static int fa_squeeze;               /* --fa-squeeze: every move must cut their good paths, zero is the goal */
+static char forest_path[2048];       /* -forest /path/to/forest: overrides CHESSY_PERHAPS and the forest/perhaps default */
 static int voters_enabled;            /* --voters: the metrics vote for the next move */
 static int mirror_rule;               /* --mirror-rule: weight the votes by opponent-prediction hits */
 static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled || voters_enabled; }
@@ -126,6 +128,39 @@ static InstinctRule atom_instinct_rules[N_INPUT];
 static int instincts_loaded;
 
 static int pick_longest;                     /* -pick-longest-prefix */
+/* Voters (details at the voters section below).  Declared here so --voters LIST
+ * can check its names while the flags are parsed.  fa-search: the race pick,
+ * falling back to the search's own move; fa-squeeze: the attrition pick over
+ * the fa-paths lists, whatever the race. */
+enum { V_PE, V_MLM, V_FA, V_FAS, V_FSQ, V_QM, V_IC, N_VOTERS };
+static const char *VOTER_NAME[N_VOTERS] =
+    {"pe", "mlm", "fa", "fa-search", "fa-squeeze", "qm", "ic"};
+static unsigned voter_mask;            /* --voters LIST: bit v set = on; 0 = every voter */
+static int voter_on(int v) { return !voter_mask || ((voter_mask >> v) & 1); }
+static int voter_index(const char *n) {
+    for (int v = 0; v < N_VOTERS; v++) if (!strcmp(n, VOTER_NAME[v])) return v;
+    return -1;
+}
+static int voters_set_list(const char *s) {
+    char buf[128], *save = NULL;
+    snprintf(buf, sizeof buf, "%s", s);
+    unsigned mask = 0;
+    int any = 0;
+    for (char *tok = strtok_r(buf, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
+        int v = voter_index(tok);
+        if (v < 0) {
+            fprintf(stderr, "chessy: unknown voter '%s' (voters: %s", tok, VOTER_NAME[0]);
+            for (int k = 1; k < N_VOTERS; k++) fprintf(stderr, ", %s", VOTER_NAME[k]);
+            fprintf(stderr, ")\n");
+            return 0;
+        }
+        mask |= 1u << v;
+        any = 1;
+    }
+    if (!any) { fprintf(stderr, "chessy: empty voter list\n"); return 0; }
+    voter_mask = mask;
+    return 1;
+}
 static int parse_atom_flags(int *argc, char **argv) {
     for (int i = 0; i < N_ATOMS; i++) atom_enabled[i] = 1;
     /* good_potential is opt-in: it is relatively noisy and can be expensive. */
@@ -167,6 +202,17 @@ static int parse_atom_flags(int *argc, char **argv) {
             continue;
         } else if (!strcmp(arg, "--voters")) {
             voters_enabled = 1;
+            if (i + 1 < *argc) {          /* a comma list (or a single name), not the next command word */
+                const char *nx = argv[i + 1];
+                if (strchr(nx, ',') || voter_index(nx) >= 0) {
+                    if (!voters_set_list(nx)) return 0;
+                    i++;
+                }
+            }
+            continue;
+        } else if (!strncmp(arg, "--voters=", 9)) {
+            voters_enabled = 1;
+            if (!voters_set_list(arg + 9)) return 0;
             continue;
         } else if (!strcmp(arg, "--no-voters")) {
             voters_enabled = 0;
@@ -185,6 +231,18 @@ static int parse_atom_flags(int *argc, char **argv) {
             fa_paths = atoi(argv[++i]);
             if (fa_paths < 0) fa_paths = 0;
             if (fa_paths > 64) fa_paths = 64;
+            continue;
+        } else if (!strcmp(arg, "-forest") || !strcmp(arg, "--forest")) {
+            if (i + 1 >= *argc) { fprintf(stderr, "%s needs a path\n", arg); return 0; }
+            snprintf(forest_path, sizeof forest_path, "%s", argv[++i]);
+            setenv("CHESSY_PERHAPS", forest_path, 1);   /* the flag wins over the env and the default */
+            continue;
+        } else if (!strcmp(arg, "--fa-squeeze")) {
+            fa_squeeze = 1;
+            if (!fa_paths) fa_paths = 8;      /* the squeeze needs the path lists */
+            continue;
+        } else if (!strcmp(arg, "--no-fa-squeeze")) {
+            fa_squeeze = 0;
             continue;
         } else if (!strcmp(arg, "--fa-search")) {
             fa_search = 1;
@@ -3643,6 +3701,8 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
         if (trace_on && theirs_l.n)
             printf("    their first path after playing them out: %s\n", theirs_l.r[theirs_l.p[0].a].text);
     }
+    if (fa_paths && fa_squeeze && trace_on)
+        printf("    squeeze: their good paths=%d, ours=%d; every move must cut theirs\n", theirs_l.n, ours_l.n);
     int score[256], best = -32000;
     long keep = node_limit;
     node_limit = LONG_MAX;
@@ -3659,9 +3719,13 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
     int bi = -1, bm = 0, bt = 0;
     double gain = 0, was_ours = 0, was_theirs = 0;
     int lost[256] = {0};               /* leaves the rival a winning path */
+    int sqz[256] = {0};                /* --fa-squeeze: rank of the move by path attrition */
+    int was_ours_n = 0, was_theirs_n = 0, sn_them = -1, sn_us = -1;
     if (fa_paths) {
         was_ours = fa_weight(&ours_l);
         was_theirs = fa_weight(&theirs_l);
+        was_ours_n = ours_l.n;
+        was_theirs_n = theirs_l.n;
         static _Thread_local FaList a, b;
         for (int i = 0; i < n; i++) {
             if (score[i] < best - FA_ESCAPE) { lost[i] = 1; continue; }
@@ -3670,10 +3734,29 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
             fa_list(&c, us ^ 1, fa_paths, &b, &theirs_l);
             fa_verify(&c, us, &a);
             lost[i] = fa_verify(&c, us ^ 1, &b) > 0;
+            if (fa_squeeze) {
+                /* Attrition: each move should cut the rival's good paths, with zero
+                 * as the goal, while our own stay open.  4 points per path taken off
+                 * their list; +8 when the list collapses to nothing; +1 while ours
+                 * remains open (or had nothing to lose). */
+                sqz[i] = (was_theirs_n - b.n) * 4;
+                if (was_theirs_n > 0 && b.n == 0) sqz[i] += 8;
+                if (a.n > 0 || was_ours_n == 0) sqz[i] += 1;
+            }
             if (lost[i] || score[i] < best - FA_MARGIN) continue;
             double up = fa_weight(&a) - was_ours, down = was_theirs - fa_weight(&b);
             double g = race ? up + down / 2 : down + up / 2;       /* the slower side defends */
-            if (g > gain + 1e-9 || (bi >= 0 && g > gain - 1e-9 && score[i] > score[bi])) { bi = i; gain = g; }
+            int better;
+            if (fa_squeeze)                    /* the squeeze decides, the weight breaks ties */
+                better = bi < 0 || sqz[i] > sqz[bi] ||
+                         (sqz[i] == sqz[bi] && (g > gain + 1e-9 ||
+                          (g > gain - 1e-9 && score[i] > score[bi])));
+            else
+                better = g > gain + 1e-9 || (bi >= 0 && g > gain - 1e-9 && score[i] > score[bi]);
+            if (better) {
+                bi = i; gain = g;
+                if (fa_squeeze) { sn_them = b.n; sn_us = a.n; }
+            }
         }
     }
     if (fa_paths && bi >= 0) {
@@ -3703,7 +3786,10 @@ static Move fa_move(const Pos *p, const Cand *cs, int n, int trace_on, int fallb
                         : (bi < 0 || t > bt || (t == bt && m < bm));
         if (lead || (m == bm && t == bt && score[i] > score[bi])) { bi = i; bm = m; bt = t; }
     }
-    if (bi >= 0 && fa_paths)
+    if (bi >= 0 && fa_paths && fa_squeeze)
+        snprintf(fa_note, sizeof fa_note, "squeeze %s theirs=%d->%d ours=%d->%d gain=%.2f",
+                 race ? "race" : "defend", was_theirs_n, sn_them, was_ours_n, sn_us, gain);
+    else if (bi >= 0 && fa_paths)
         snprintf(fa_note, sizeof fa_note, "%s paths gain=%.2f", race ? "race" : "defend", gain);
     else if (bi >= 0)
         snprintf(fa_note, sizeof fa_note, "%s ours=%d->%d theirs=%d->%d", race ? "race" : "defend",
@@ -3773,10 +3859,14 @@ static int mlm_pick(const Pos *p, const Cand *cs, int n) {
 
 /* ---------- voters: the metrics vote, the majority decides ----------
  * notes/voters.md: --voters makes the metrics vote for the next move instead
- * of a single one deciding.  The five voters are the piece-economy horizon
- * search, the max-legal-moves root rule, the racy-assaults pick, the
- * q-mobility horizon search and the IC (tempo/hold-area) preference.  Each
- * voter names one legal move for the side to move, or abstains; the move
+ * of a single one deciding.  The seven voters are the piece-economy horizon
+ * search, the max-legal-moves root rule, the racy-assaults pick, its
+ * fa-search variant (the search's own move when the race gains nothing), its
+ * fa-squeeze variant (the attrition pick over the fa-paths lists), the
+ * q-mobility horizon search and the IC (tempo/hold-area) preference.
+ * `--voters LIST` (comma-separated, e.g. --voters fa-search,fa,fa-squeeze,ic,mlm)
+ * selects which voters are on the ballot; without a list every voter votes.
+ * Each voter names one legal move for the side to move, or abstains; the move
  * with the largest weight is played.  The forest guidance (prefix,
  * sub-prefix, fusion) stays above the vote, and a mate in hand still comes
  * first.
@@ -3789,9 +3879,6 @@ static int mlm_pick(const Pos *p, const Cand *cs, int n) {
  * right are the ones whose own moves are informed by what is actually
  * coming.  Until the first hit every voter weighs one; the stats are kept
  * per side and reset whenever the game, its root or its line changes. */
-enum { V_PE, V_MLM, V_FA, V_QM, V_IC, N_VOTERS };
-static const char *VOTER_NAME[N_VOTERS] =
-    {"pe", "mlm", "fa", "qm", "ic"};
 
 /* The workable candidate set of the policy section: not NOGO, then also not
  * soft-bad, then every legal move. */
@@ -3827,6 +3914,14 @@ static Move voter_ballot(int v, const Pos *p, const Cand *cs, int n) {
         m = cs[mlm_pick(p, cs, n)].m;
     } else if (v == V_FA) {
         m = fa_move(p, cs, n, 0, 0);
+    } else if (v == V_FAS) {          /* fa-search: the race, else the search's own move */
+        m = fa_move(p, cs, n, 0, 1);
+    } else if (v == V_FSQ) {          /* fa-squeeze: cut their good paths whatever the race */
+        int keep_s = fa_squeeze, keep_p = fa_paths;
+        fa_squeeze = 1;
+        if (!fa_paths) fa_paths = 8;
+        m = fa_move(p, cs, n, 0, 0);
+        fa_squeeze = keep_s; fa_paths = keep_p;
     } else {                                    /* V_IC: the most tempo-gaining move */
         int bi = 0;
         for (int i = 1; i < n; i++)
@@ -3856,7 +3951,7 @@ static void *ballot_worker(void *arg) {
     ss = &b->st[w->t];
     int v;
     while ((v = atomic_fetch_add(&b->next, 1)) < N_VOTERS)
-        b->ballot[v] = voter_ballot(v, b->p, b->cs, b->n);
+        if (voter_on(v)) b->ballot[v] = voter_ballot(v, b->p, b->cs, b->n);
     return NULL;
 }
 
@@ -3864,8 +3959,10 @@ static void voters_ballots_par(const Pos *p, const Cand *cs, int n, Move *ballot
     int nt = threads < N_VOTERS ? threads : N_VOTERS;
     if (nt > 64) nt = 64;
     int keep_trace = trace; trace = 0;
+    for (int v = 0; v < N_VOTERS; v++) ballot[v] = 0;
     if (nt <= 1) {
-        for (int v = 0; v < N_VOTERS; v++) ballot[v] = voter_ballot(v, p, cs, n);
+        for (int v = 0; v < N_VOTERS; v++)
+            if (voter_on(v)) ballot[v] = voter_ballot(v, p, cs, n);
     } else {
         BallotShare b = { .p = p, .cs = cs, .n = n };
         pthread_t tid[64]; BallotWorker w[64]; int started[64];
@@ -3919,7 +4016,7 @@ static void mirror_replay(MirrorWorker *w) {
         int n = evaluate_moves(&pos, w->hist, i, &w->co, cs, &ctx);
         if (!n) continue;
         for (int v = 0; v < N_VOTERS; v++)
-            if (voter_ballot(v, &pos, cs, n) == w->gmv[i]) w->hits[v]++;
+            if (voter_on(v) && voter_ballot(v, &pos, cs, n) == w->gmv[i]) w->hits[v]++;
     }
 }
 
@@ -4009,7 +4106,8 @@ static int voters_tally(const Move *ballot, const int *weight, const Cand *cs, i
 
 /* The vote: every voter names a move, the weights are tallied per move, and
  * the heaviest move is elected.  Ties keep the voter order (piece-economy
- * before max-legal-moves before racy assaults before q-mobility before IC),
+ * before max-legal-moves before racy assaults, fa-search and fa-squeeze,
+ * before q-mobility before IC),
  * then the CoEn key.  When the mirror rule has zeroed every ballot that names
  * a move this turn, the vote falls back to one ballot one vote.  Returns 0
  * only when every voter abstains. */
@@ -4033,6 +4131,7 @@ static Move voters_elect(const Pos *p, const Cand *cs, int n) {
     if (trace) {
         printf("  path: voters:");
         for (int v = 0; v < N_VOTERS; v++) {
+            if (!voter_on(v)) continue;
             char b[8] = "-";
             if (ballot[v]) move_to_str(ballot[v], b);
             printf(" %s=%s(w%d)", VOTER_NAME[v], b, weight[v]);
@@ -4781,7 +4880,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters (the metrics vote; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --fa-search | --fa-paths N | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<dir|file|none> (SQLite forest/perhaps guidance used by --piece-economy from the start of the game; default forest/perhaps)\n");
         return 1;
     }
