@@ -1,24 +1,45 @@
 #!/usr/bin/env python3
-"""Chessy partial learner: mine stable, fixed-length prefixes from recorded games.
+"""Chessy forest archive: whole-game `perhaps` lines stored in SQLite shards.
 
-The C engine supplies one-ply diagnostics through `chessy forest-line`; this
-module does not run a search tree.  Game files remain the source of truth.
+Every `.db` under `forest/perhaps/` holds a table `perhaps` and is kept smaller
+than MAX_DB_BYTES (90 MB, below the 100 MB limit).  The C engine reads these
+shards directly via `CHESSY_PERHAPS` (default `forest/perhaps`).
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
+import multiprocessing as mp
 import os
 import re
+import sqlite3
+import struct
 import subprocess
 import sys
-from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 RESULTS = {"1-0": "white", "0-1": "black", "1/2": "draw", "1/2-1/2": "draw"}
 UCI = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?\Z")
+MAX_DB_BYTES = 90_000_000
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS perhaps (
+    side TEXT NOT NULL,
+    result TEXT NOT NULL,
+    observations INTEGER NOT NULL,
+    length INTEGER NOT NULL,
+    moves BLOB NOT NULL,
+    source TEXT NOT NULL,
+    UNIQUE (side, result, moves)
+)
+"""
+UPSERT = """
+INSERT INTO perhaps (side, result, observations, length, moves, source)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(side, result, moves) DO UPDATE SET
+    observations = observations + excluded.observations
+"""
+PROMO_TO_CODE = {"n": 2, "b": 3, "r": 4, "q": 5}
+CODE_TO_PROMO = {2: "n", 3: "b", 4: "r", 5: "q"}
 
 
 def parse_game_line(line: str):
@@ -42,147 +63,9 @@ def parse_game_line(line: str):
     return result, moves, chessy_color
 
 
-def collect_games(paths):
-    seen = set()
-    for path in paths:
-        if path.is_dir():
-            files = sorted(p for p in path.rglob("*") if p.is_file() and
-                           (p.suffix in (".game", ".games") or p.name.endswith(".games")))
-        elif path.is_file():
-            files = [path]
-        else:
-            print(f"forest: skipping missing input {path}", file=sys.stderr)
-            continue
-        for file in files:
-            try:
-                lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
-            except OSError as exc:
-                print(f"forest: cannot read {file}: {exc}", file=sys.stderr)
-                continue
-            try:
-                display_file = file.relative_to(Path.cwd())
-            except ValueError:
-                display_file = file
-            for number, line in enumerate(lines, 1):
-                parsed = parse_game_line(line)
-                if parsed:
-                    result, moves, chessy_color = parsed
-                    key = (result, tuple(moves), chessy_color)
-                    if key not in seen:
-                        seen.add(key)
-                        yield {"result": result, "moves": moves, "chessy_color": chessy_color,
-                               "source": f"{display_file}:{number}"}
-
-
-def diagnose_many(engine: Path, move_lists, pe_depth=4, pe_repeat_cost=32):
-    if not move_lists:
-        return []
-    env = os.environ.copy()
-    env["CHESSY_MEM"] = "none"
-    env["CHESSY_BOOK"] = "none"
-    env["CHESSY_BOOK_OFF"] = "1"
-    env["CHESSY_AP"] = "0"
-    env["CHESSY_POC"] = "0"
-    env["CHESSY_FATAL"] = "0"
-    env["CHESSY_THREAT"] = "0"
-    payload = "\n".join(" ".join(moves) for moves in move_lists) + "\n"
-    proc = subprocess.run([str(engine), "--piece-economy", "--pe-repeat-cost", str(pe_repeat_cost),
-                           "--pe-depth", str(pe_depth), "forest-batch"], input=payload, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
-    if proc.returncode:
-        raise RuntimeError(proc.stderr.strip() or f"{engine} forest-batch failed")
-    decoder = json.JSONDecoder()
-    output, offset = [], 0
-    while offset < len(proc.stdout):
-        while offset < len(proc.stdout) and proc.stdout[offset].isspace():
-            offset += 1
-        if offset >= len(proc.stdout):
-            break
-        try:
-            value, offset = decoder.raw_decode(proc.stdout, offset)
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(f"invalid forest-batch output: {exc}") from exc
-        output.append(value)
-    if len(output) != len(move_lists):
-        raise RuntimeError(f"forest-batch returned {len(output)} games for {len(move_lists)} inputs")
-    return output
-
-
-def diagnose(engine: Path, moves, pe_depth=4, pe_repeat_cost=32):
-    return diagnose_many(engine, [moves], pe_depth, pe_repeat_cost)[0]
-
-
-def premises(rows):
-    """Return compact, explainable premise flags from existing engine metrics.
-
-    BAD_TEMPO is the negative IC/hold-area delta. BAD_EXCHANGE is a capture
-    with negative immediate material net that AL does not accept. BAD_SUPPORT
-    is an exposed loose piece or a support-graph loss accompanied by a threat.
-    These are diagnostic proxies,
-    not claims of exhaustive chess evaluation.
-    """
-    found = []
-    for row in rows:
-        flags = []
-        if row.get("pe_worst", 0) <= -29000:
-            flags.append("KING_UNSAFE")
-        if row["ic_delta"] < 0:
-            flags.append("BAD_TEMPO")
-        atoms = set(row.get("atoms", []))
-        if row["gain"] > 0 and row["net"] < 0 and "AL" not in atoms:
-            flags.append("BAD_EXCHANGE")
-        # Opening pawn moves can legitimately change several protection links.
-        # Flag support failure when that loss actually leaves a loose piece
-        # exposed, or when a broken graph edge coincides with a concrete threat.
-        if ("LOOSE" in atoms and "HANG" in atoms) or (row["ms_delta"] < 0 and row["loss"] > 0):
-            flags.append("BAD_SUPPORT")
-        if flags:
-            found.append({"ply": row["ply"], "move": row["move"],
-                          "side": row["side"], "premises": flags,
-                          "metrics": {k: row[k] for k in
-                                      ("gain", "loss", "net", "al_cost", "ic_delta",
-                                       "support", "ms_delta", "ms_broken", "ms_fresh")}})
-    return found
-
-
-def atomic_json(path: Path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
-
-
-def game_identity(game):
-    payload = "\0".join([game["result"], game.get("chessy_color") or "", *game["moves"]])
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def loss_side_for(game):
-    if game["result"] == "draw":
-        return None
-    color = game.get("chessy_color")
-    if color:
-        return None if color == game["result"] else color
-    return "black" if game["result"] == "white" else "white"
-
-
-def positive_sides_for(game):
-    color = game.get("chessy_color")
-    if color:
-        return [color] if game["result"] == "draw" or game["result"] == color else []
-    if game["result"] == "draw":
-        return ["white", "black"]
-    return [game["result"]]
-
-
 def perhaps_sides_for(game):
-    """Which side a game is recorded for in forest/perhaps.
-
-    The archive holds the games Chessy did not win: a loss is the opponent's
-    winning line (the side that beat Chessy), a draw is kept for both sides.
-    A Chessy win teaches nothing, so it is not recorded. Legacy untagged
-    records are assumed to be losses, like loss_side_for.
-    """
+    """A loss is the winner's winning line, a draw is kept for both sides,
+    and a Chessy win is skipped (nothing to teach)."""
     if game["result"] == "draw":
         return ["white", "black"]
     color = game.get("chessy_color")
@@ -198,10 +81,8 @@ def sort_perhaps(perhaps):
 
 
 def perhaps_from_records(records):
-    """Perhaps prefixes are the recorded games themselves: the whole line of
-    every game Chessy did not win, kept exactly as it was played. Nothing is
-    diagnosed or scored; only an identical line for the same side and result
-    merges, and then just its observation count grows."""
+    """Merge identical (side, result, whole move line) records into one entry
+    whose observation count grows; nothing is replayed or diagnosed."""
     by_key = {}
     for record in records:
         if not record["moves"]:
@@ -214,54 +95,227 @@ def perhaps_from_records(records):
             if previous is None:
                 by_key[key] = {"side": side, "moves": moves, "length": len(moves),
                                "result": result, "source": record["source"],
-                               "game_id": record["id"], "observations": 1}
+                               "observations": 1}
             else:
                 previous["observations"] += 1
     return sort_perhaps(list(by_key.values()))
 
 
-def write_perhaps(root, perhaps, prefix_length):
-    atomic_json(root / "perhaps" / "prefixes.json", {
-        "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": prefix_length,
-        "length_rule": "length of a prefix == length of the new game it guides + the 2nd moment (2 plies); the engine follows a line only while it still reaches 2 plies beyond the ply the new game has played, then falls back to the original piece-economy behavior",
-        "description": "Every game Chessy did not win, stored as-is: a loss is the "
-                       "opponent's winning line, a draw is kept for both sides. "
-                       "No diagnosis, no quality ranking.",
-        "ranking": ["wins and draws are separate tiers",
-                    "an identical line merges and its observation count grows"],
-        "prefixes": perhaps})
+def _sq(text):
+    return (ord(text[0]) - 97) + 8 * (ord(text[1]) - 49)
 
 
-def write_runtime_index(root, stable, perhaps, length):
-    """Compact runtime index consumed directly by the C engine. Each row is:
-    category side confidence UCI-moves...; the engine indexes each legal
-    next move and applies the requested four-level source priority."""
-    runtime_index = root / "prefixes" / "stable.tsv"
-    runtime_index.parent.mkdir(parents=True, exist_ok=True)
-    tmp_index = runtime_index.with_suffix(runtime_index.suffix + ".tmp")
-    with tmp_index.open("w", encoding="utf-8") as stream:
-        stream.write(f"# Chessy prefix runtime index v3; paradigm=tempo_pe_v1; length={length}"
-                     " (perhaps rows keep the whole game: the engine follows a line only while its length "
-                     "reaches the length of the new game + the 2nd moment, 2 plies);"
-                     " priority=stable_won,stable_draw,perhaps_won,perhaps_draw\n")
-        for item in stable:
-            for outcome in item.get("validated_results", []):
-                category = "stable_won" if outcome == "win" else "stable_draw"
-                confidence = item["loss_support"] * 8 + item["positive_validation"] * 4
-                stream.write(" ".join([category, item["side"], str(confidence), *item["moves"]]) + "\n")
-        for item in perhaps:
-            category = "perhaps_won" if item["result"] == "win" else "perhaps_draw"
-            confidence = max(1, item["observations"])
-            stream.write(" ".join([category, item["side"], str(confidence), *item["moves"]]) + "\n")
-    os.replace(tmp_index, runtime_index)
-    return runtime_index
+def pack_moves(moves):
+    """Pack UCI moves as little-endian uint16: from | to<<6 | promo<<12."""
+    codes = []
+    for m in moves:
+        code = _sq(m[:2]) | (_sq(m[2:4]) << 6)
+        if len(m) > 4:
+            code |= PROMO_TO_CODE[m[4].lower()] << 12
+        codes.append(code)
+    return struct.pack(f"<{len(codes)}H", *codes)
 
 
-def read_json(path, default):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return default
+def unpack_moves(blob):
+    blob = bytes(blob)
+    n = len(blob) // 2
+    codes = struct.unpack(f"<{n}H", blob[:2 * n])
+    out = []
+    for code in codes:
+        frm, to, promo = code & 63, (code >> 6) & 63, (code >> 12) & 7
+        uci = (chr(97 + (frm & 7)) + str(1 + (frm >> 3)) +
+               chr(97 + (to & 7)) + str(1 + (to >> 3)))
+        if promo in CODE_TO_PROMO:
+            uci += CODE_TO_PROMO[promo]
+        out.append(uci)
+    return out
+
+
+def perhaps_dbs(root):
+    pdir = Path(root) / "perhaps"
+    if not pdir.is_dir():
+        return []
+    found = []
+    for p in pdir.glob("perhaps-*.db"):
+        m = re.fullmatch(r"perhaps-(\d+)\.db", p.name)
+        if m:
+            found.append((int(m.group(1)), p))
+    return [p for _, p in sorted(found)]
+
+
+def iter_perhaps_rows(root):
+    """Yield (side, result, observations, blob, source) from every shard."""
+    for db in perhaps_dbs(root):
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            yield from con.execute(
+                "SELECT side, result, observations, moves, source FROM perhaps").fetchall()
+        except sqlite3.Error:
+            pass
+        finally:
+            con.close()
+
+
+class ShardWriter:
+    """Writes `perhaps` rows into shards, each capped by max_db_bytes via SQLite's
+    own PRAGMA max_page_count.  Rows already present in a shard merge their
+    observation count there; new rows go to the newest non-full shard (or a new
+    one when full)."""
+
+    def __init__(self, root, max_db_bytes=MAX_DB_BYTES):
+        if max_db_bytes < 16384:
+            raise ValueError("max_db_bytes must be at least 16384")
+        self.root = Path(root)
+        self.dir = self.root / "perhaps"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.max_db_bytes = int(max_db_bytes)
+        self.page_count = self.max_db_bytes // 4096
+        self.existing = perhaps_dbs(self.root)
+        self.next_index = 0
+        if self.existing:
+            self.next_index = max(int(p.stem.split("-")[1]) for p in self.existing) + 1
+        # Locations of stored keys are filled lazily so adding one game to a
+        # multi-shard archive does not read every row's moves blob.
+        self.location = {}
+        self.location_loaded = False
+        self.con = None
+        self.cur_path = None
+
+    def _connect(self, path):
+        con = sqlite3.connect(str(path), isolation_level=None)
+        con.execute("PRAGMA page_size = 4096")
+        con.execute("PRAGMA synchronous = OFF")
+        con.execute(SCHEMA)
+        size_pages = path.stat().st_size // 4096
+        con.execute(f"PRAGMA max_page_count = {max(self.page_count, size_pages)}")
+        return con
+
+    def _load_location(self):
+        if self.location_loaded:
+            return
+        for db in self.existing:
+            con = self._connect(db)
+            try:
+                for key in con.execute("SELECT side, result, moves FROM perhaps"):
+                    self.location.setdefault((key[0], key[1], bytes(key[2])), db)
+            finally:
+                con.close()
+        self.location_loaded = True
+
+    def _find_in_shards(self, keys):
+        """Return {key: shard_path} for the given keys found in existing shards."""
+        found = {}
+        keys = set(keys)
+        for db in self.existing:
+            if not keys:
+                break
+            con = self._connect(db)
+            try:
+                for key in keys:
+                    row = con.execute(
+                        "SELECT 1 FROM perhaps WHERE side=? AND result=? AND moves=? LIMIT 1",
+                        (key[0], key[1], key[2])).fetchone()
+                    if row is not None:
+                        found[key] = db
+            finally:
+                con.close()
+            keys -= set(found)
+        return found
+
+    def _close_current(self):
+        if self.con is not None:
+            self.con.close()
+            self.con = None
+            self.cur_path = None
+
+    def _open_new_shard(self):
+        self._close_current()
+        path = self.dir / f"perhaps-{self.next_index:03d}.db"
+        self.next_index += 1
+        self.con = self._connect(path)
+        self.cur_path = path
+        self.existing.append(path)
+        return path
+
+    def add_rows(self, rows):
+        """rows: iterable of (side, result, obs, blob, source); returns number of
+        distinct (side, result, blob) entries written."""
+        merged = {}
+        for side, result, obs, blob, source in rows:
+            blob = bytes(blob)
+            if side not in ("white", "black") or result not in ("win", "draw") or not blob:
+                continue
+            key = (side, result, blob)
+            if key in merged:
+                merged[key][0] += obs
+            else:
+                merged[key] = [int(obs), str(source)]
+        if not merged:
+            self._close_current()
+            return 0
+
+        # Route existing rows back to their shard; collect new rows together.
+        uncached = [k for k in merged if k not in self.location]
+        if uncached:
+            if len(uncached) > 256:
+                self._load_location()
+            else:
+                self.location.update(self._find_in_shards(uncached))
+        by_shard = {}
+        fresh = []
+        for key, (obs, source) in merged.items():
+            target = self.location.get(key)
+            if target is not None:
+                by_shard.setdefault(target, []).append((key, obs, source))
+            else:
+                fresh.append((key, obs, source))
+
+        def write_batch(con, items):
+            con.executemany(
+                UPSERT,
+                [(k[0], k[1], obs, len(k[2]) // 2, k[2], src) for k, obs, src in items],
+            )
+
+        for db, items in by_shard.items():
+            c2 = self._connect(db)
+            try:
+                write_batch(c2, items)
+            finally:
+                c2.close()
+
+        # Fresh rows go to the newest existing shard that still has room, then
+        # to new shards.  Each row is autocommitted, so SQLITE_FULL on insert
+        # never rolls back rows already written and rotation is immediate.
+        i = 0
+        full_shards = set()
+        while i < len(fresh):
+            if self.con is None:
+                reusable = next((p for p in reversed(self.existing) if p not in full_shards), None)
+                if reusable is not None:
+                    self.con = self._connect(reusable)
+                    self.cur_path = reusable
+                    inserted_here = 1   # pre-existing shard: never blame one big row
+                else:
+                    self._open_new_shard()
+                    inserted_here = 0
+            key, obs, source = fresh[i]
+            params = (key[0], key[1], obs, len(key[2]) // 2, key[2], source)
+            try:
+                self.con.execute(UPSERT, params)
+                self.location[key] = self.cur_path
+                inserted_here += 1
+                i += 1
+            except sqlite3.OperationalError as exc:
+                if getattr(exc, "sqlite_errorcode", None) != sqlite3.SQLITE_FULL:
+                    self._close_current()
+                    raise
+                was_full = self.cur_path
+                self._close_current()
+                full_shards.add(was_full)
+                if inserted_here == 0:
+                    raise ValueError("max_db_bytes too small to hold a single row")
+        self._close_current()
+        return len(merged)
 
 
 PGN_EXTRACT = Path(__file__).resolve().parent / "forest" / "pgn-extract-17-21" / "pgn-extract" / "pgn-extract"
@@ -269,30 +323,27 @@ PGN_TAG = re.compile(r'\[(\w+)\s+"(.*)"\]\s*\Z')
 
 
 def records_from_pgn(paths, chessy_name="chessy"):
-    """Turn PGN files into game records with pgn-extract. Its -Wuci output
-    keeps every game's tags followed by the UCI moves and the result, and it
-    rejects illegal move text, so the lines need no further validation. A game
-    whose White or Black tag names Chessy is tagged like a .game record; other
-    games stay untagged legacy records. Unfinished games (*) carry no result
-    and are skipped."""
+    """Turn PGN files into game records with pgn-extract -Wuci (validates move
+    text and writes UCI moves).  Games tagged with Chessy's name follow the
+    tagged .game rules; other games are untagged records."""
     executable = os.environ.get("PGN_EXTRACT", PGN_EXTRACT)
     if not Path(executable).is_file():
         print(f"forest: pgn-extract not found at {executable}; build it or set PGN_EXTRACT",
               file=sys.stderr)
         return []
-    with TemporaryDirectory(prefix="forest-pgn-") as tmp:
+    with TemporaryDirectory(prefix=".forest-pgn-", dir=Path(__file__).resolve().parent) as tmp:
         output = Path(tmp) / "uci.pgn"
         try:
-            proc = subprocess.run([str(executable), f"-o{output}", "-Wuci", *map(str, paths)],
+            proc = subprocess.run([str(executable), f"-o{output}", "-Wuci", "-C", "-V", "-N", *map(str, paths)],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                   text=True, errors="replace")
         except OSError as exc:
             print(f"forest: cannot run {executable}: {exc}", file=sys.stderr)
             return []
+        if proc.returncode != 0 or not output.is_file():
+            print(f"forest: pgn-extract failed: {proc.stderr.strip()}", file=sys.stderr)
+            return []
         lines = output.read_text(encoding="utf-8", errors="replace").splitlines()
-    if proc.returncode != 0:
-        print(f"forest: pgn-extract failed: {proc.stderr.strip()}", file=sys.stderr)
-        return []
     wanted = chessy_name.strip().casefold()
     tags, moves, records = {}, [], []
     for line in lines + [""]:
@@ -303,7 +354,11 @@ def records_from_pgn(paths, chessy_name="chessy"):
             # pgn-extract -Wuci emits uppercase promotion pieces; UCI and the
             # C engine's move_to_str use lowercase.
             moves.extend(token.lower() for token in line.split())
-        elif moves:
+        else:
+            # Blank line: separates tags from movetext, or ends movetext.
+            # Only reset once moves have been read so tags survive to the moves.
+            if not moves:
+                continue
             # Lines with a FEN setup cannot be replayed from the initial position.
             if "FEN" not in tags and tags.get("SetUp") != "1" and moves[-1] in RESULTS:
                 colours = [colour for colour in ("White", "Black")
@@ -316,11 +371,9 @@ def records_from_pgn(paths, chessy_name="chessy"):
 
 
 def add(args):
-    """Append recorded games to the perhaps prefixes as-is and refresh the
-    runtime index. This is the whole post-game step: no replay, no diagnosis,
-    no ranking - the recorded line itself is what the engine follows."""
+    """Append recorded games to forest/perhaps SQLite shards as-is."""
     root = Path(args.forest).resolve()
-    paths = [Path(path) for path in getattr(args, "games", None) or [args.game]]
+    paths = [Path(path) for path in args.games]
     records, status = [], 0
     for path in paths:
         if path.suffix.lower() == ".pgn":
@@ -331,308 +384,356 @@ def add(args):
             records.extend(found)
             continue
         try:
-            first = path.read_text(encoding="utf-8", errors="replace").splitlines()[0]
-        except (OSError, IndexError):
-            print(f"forest: cannot read a game line from {path}", file=sys.stderr)
-            status = 1
-            continue
-        parsed = parse_game_line(first)
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            first = lines[0] if lines else ""
+        except OSError:
+            first = ""
+        parsed = parse_game_line(first) if first else None
         if not parsed:
             print(f"forest: no usable game record in {path}", file=sys.stderr)
             status = 1
             continue
         records.append({"result": parsed[0], "moves": parsed[1], "chessy_color": parsed[2],
                         "source": str(path)})
-    for record in records:
-        record["id"] = game_identity(record)
     entries = perhaps_from_records(records)
     if not entries:
-        # Only Chessy wins were recorded; loss games are only ever input to
-        # `forest.py learn`.
-        print(f"forest: {' '.join(map(str, paths))} is a Chessy win; "
+        print(f"forest: {' '.join(map(str, paths))} has no non-win lines to keep; "
               "perhaps keeps opponent wins and draws only")
         return status
-    previous = read_json(root / "perhaps" / "prefixes.json", {})
-    by_key = {(e["side"], e["result"], " ".join(e["moves"])): e
-              for e in previous.get("prefixes", [])}
-    added = 0
-    for entry in entries:
-        key = (entry["side"], entry["result"], " ".join(entry["moves"]))
-        existing = by_key.get(key)
-        if existing is None:
-            by_key[key] = entry
-            added += 1
-        else:
-            existing["observations"] += 1
-    perhaps = sort_perhaps(list(by_key.values()))
-    prefix_length = previous.get("prefix_length", 0)
-    write_perhaps(root, perhaps, prefix_length)
-    stable = read_json(root / "prefixes" / "stable.json", {}).get("prefixes", [])
-    runtime_index = write_runtime_index(root, stable, perhaps, prefix_length)
-    print(f"forest: added {added} perhaps prefix(es) from {' '.join(map(str, paths))}; "
-          f"{len(perhaps)} kept; index {runtime_index}")
+    max_db_bytes = getattr(args, "max_db_bytes", None) or MAX_DB_BYTES
+    writer = ShardWriter(root, max_db_bytes)
+    count = writer.add_rows(
+        (e["side"], e["result"], e["observations"], pack_moves(e["moves"]), e["source"])
+        for e in entries)
+    print(f"forest: added {count} perhaps entr(ies) from {' '.join(map(str, paths))} "
+          f"into SQLite shards in {writer.dir}")
     return status
-
-
-def learn(args):
-    root = Path(args.forest).resolve()
-    engine = Path(args.engine)
-    if not engine.is_absolute() and not engine.exists():
-        engine = Path(__file__).resolve().parent / engine
-    engine = engine.resolve()
-    observations_path = root / "observations.json"
-
-    records = {}
-    if observations_path.exists() and not args.reset:
-        previous = json.loads(observations_path.read_text(encoding="utf-8"))
-        if previous.get("format") not in (1, 2):
-            raise RuntimeError(f"unsupported forest observations format in {observations_path}")
-        records = {item["id"]: item for item in previous.get("games", [])}
-        # Old cached one-ply analyses were trained under the pre-tempo paradigm.
-        # Keep their game records, but force every cached game through the new
-        # worst-case Piece Economy diagnostic before it can enter the runtime forest.
-        if previous.get("format") != 2 or previous.get("paradigm") != "tempo_pe_v1":
-            for item in records.values():
-                item["analysis_length"] = 0
-
-    incoming = list(collect_games([Path(p).resolve() for p in args.inputs]))
-    if not incoming and not records:
-        print("forest: no valid recorded games found", file=sys.stderr)
-        return 1
-
-    new_count = 0
-    for game in incoming:
-        ident = game_identity(game)
-        if ident in records:
-            continue
-        records[ident] = {
-            "id": ident, "source": game["source"], "result": game["result"],
-            "chessy_color": game.get("chessy_color"), "moves": game["moves"],
-            "loss_side": loss_side_for(game), "analysis_length": 0,
-            "diagnostics": [], "candidate": False, "reason": "not analyzed"}
-        new_count += 1
-
-    all_records = list(records.values())
-    jobs = []
-    for record in all_records:
-        if not record.get("loss_side"):
-            record["analysis_length"] = args.length
-            record["candidate"] = False
-            record["diagnostics"] = []
-            record.pop("first_bad_ply", None)
-            record["reason"] = "not a loss for Chessy's side"
-        elif len(record["moves"]) < args.length:
-            record["analysis_length"] = args.length
-            record["candidate"] = False
-            record["diagnostics"] = []
-            record.pop("first_bad_ply", None)
-            record["reason"] = "game shorter than target prefix"
-        elif record.get("analysis_length") != args.length:
-            jobs.append(record)
-
-    # Loss replays score the fixed-length slice that feeds stable candidates.
-    # Games Chessy did not win are never replayed: their perhaps prefixes
-    # store the recorded line exactly as it was played (no diagnosis, no
-    # quality pass).
-    loss_rows_by_id = {}
-    if jobs:
-        try:
-            all_rows = diagnose_many(engine, [r["moves"][:args.length] for r in jobs],
-                                     getattr(args, "pe_depth", 4), getattr(args, "pe_repeat_cost", 32))
-        except RuntimeError as exc:
-            print(f"forest: batch replay failed: {exc}", file=sys.stderr)
-            return 1
-        for record, rows in zip(jobs, all_rows):
-            loss_rows_by_id[record["id"]] = rows
-    for record in jobs:
-        rows = loss_rows_by_id[record["id"]]
-        record["analysis_length"] = args.length
-        if not rows:
-            record["diagnostics"] = []
-            record["candidate"] = False
-            record["reason"] = "illegal or unreadable move line"
-            continue
-        labels = premises(rows)
-        loss_rows = [r for r in labels if r["side"] == record["loss_side"]]
-        record["diagnostics"] = loss_rows
-        unsafe = [r for r in rows if r["side"] == record["loss_side"]
-                  and r.get("pe_worst", 0) <= -29000]
-        first_bad = min((r["ply"] for r in unsafe), default=None)
-        record["candidate"] = first_bad is None
-        record["first_bad_ply"] = first_bad
-        record["reason"] = None if record["candidate"] else "king safety failure under worst-case PE search"
-
-    buckets = {}
-    report_rows = []
-    analyzed_losses = 0
-    for record in all_records:
-        if record.get("candidate") and record.get("loss_side") and len(record["moves"]) >= args.length:
-            prefix = record["moves"][:args.length]
-            key = (record["loss_side"], " ".join(prefix))
-            entry = buckets.setdefault(key, {"side": record["loss_side"], "moves": prefix,
-                                             "loss_games": [], "positive_games": []})
-            entry["loss_games"].append(record["source"])
-            analyzed_losses += 1
-        report_rows.append({"source": record["source"], "result": record["result"],
-                            "chessy_color": record.get("chessy_color"),
-                            "loss_side": record.get("loss_side"),
-                            "candidate": bool(record.get("candidate")),
-                            "first_bad_ply": record.get("first_bad_ply"),
-                            "diagnostics": record.get("diagnostics", []),
-                            "reason": record.get("reason")})
-
-    # A candidate is side-specific: a line that was bad for White can be
-    # positively validated by a later win/draw for White on that same line.
-    for record in all_records:
-        if len(record["moves"]) < args.length:
-            continue
-        for side in positive_sides_for(record):
-            key = (side, " ".join(record["moves"][:args.length]))
-            entry = buckets.get(key)
-            if entry and record["source"] not in entry["loss_games"]:
-                entry["positive_games"].append({"source": record["source"], "result": record["result"]})
-
-    stable, candidates = [], []
-    for key, entry in sorted(buckets.items()):
-        item = {"side": entry["side"], "moves": entry["moves"], "length": len(entry["moves"]),
-                "loss_support": len(set(entry["loss_games"])),
-                "positive_validation": len({x["source"] for x in entry["positive_games"]}),
-                "loss_games": sorted(set(entry["loss_games"])),
-                "positive_games": sorted(entry["positive_games"], key=lambda x: x["source"])}
-        positive_outcomes = set()
-        for positive in item["positive_games"]:
-            outcome = positive["result"]
-            positive_outcomes.add("draw" if outcome == "draw" else
-                                  "win" if outcome == item["side"] else "loss")
-        item["validated_results"] = sorted(x for x in positive_outcomes if x in ("win", "draw"))
-        if (item["loss_support"] >= args.min_losses and
-                item["positive_validation"] >= args.min_positive):
-            item["status"] = "stable"
-            stable.append(item)
-        else:
-            item["status"] = "candidate"
-            candidates.append(item)
-
-    perhaps = perhaps_from_records(all_records)
-
-    # Persist the replay cache first. Future calls only analyze newly seen games
-    # (or all losses when the requested prefix length changes).
-    atomic_json(observations_path, {"format": 2, "paradigm": "tempo_pe_v1",
-                                    "prefix_length": args.length,
-                                    "games": sorted(all_records, key=lambda x: x["id"])})
-    atomic_json(root / "prefixes" / "stable.json", {
-        "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": args.length, "prefixes": stable})
-    atomic_json(root / "prefixes" / "candidates.json", {
-        "format": 2, "paradigm": "tempo_pe_v1", "prefix_length": args.length, "prefixes": candidates})
-    write_perhaps(root, perhaps, args.length)
-    runtime_index = write_runtime_index(root, stable, perhaps, args.length)
-
-    counts = Counter(r["result"] for r in all_records)
-    chessy_counts = Counter()
-    game_marks = []
-    for record in all_records:
-        color = record.get("chessy_color")
-        if not color:
-            mark = "unknown"
-        elif record["result"] == "draw":
-            mark = "draw"
-        elif record["result"] == color:
-            mark = "win"
-        else:
-            mark = "loss"
-        chessy_counts[mark] += 1
-        if record["result"] == "draw":
-            white_result = black_result = "draw"
-        else:
-            white_result = "win" if record["result"] == "white" else "loss"
-            black_result = "win" if record["result"] == "black" else "loss"
-        game_marks.append({"source": record["source"], "chessy_color": color,
-                           "absolute_result": record["result"], "white_result": white_result,
-                           "black_result": black_result, "chessy_result": mark})
-
-    report = {"format": 2, "paradigm": "tempo_pe_v1", "pe_depth": int(getattr(args, "pe_depth", 4)),
-              "pe_repeat_cost": int(getattr(args, "pe_repeat_cost", 32)), "prefix_length": args.length,
-              "games": len(all_records), "new_games": new_count,
-              "replayed_losses": len(jobs), "results": dict(counts),
-              "chessy_results": dict(chessy_counts), "game_marks": game_marks,
-              "analyzed_loss_games": analyzed_losses,
-              "stable_prefixes": len(stable), "candidate_prefixes": len(candidates),
-              "perhaps_prefixes": len(perhaps),
-              "min_losses": args.min_losses, "min_positive": args.min_positive,
-              "premise_definitions": {
-                  "KING_UNSAFE": "played move allows forced mate against the mover in worst-case Piece Economy search",
-                  "BAD_TEMPO": "negative IC/hold-area delta (diagnostic only; not the forest's hard gate)",
-                  "BAD_EXCHANGE": "capture with negative immediate material net and no AL acceptance",
-                  "BAD_SUPPORT": "LOOSE plus HANG, or negative mutual-support delta with a material threat"},
-              "outcome_metadata": "@chessy=white|black identifies Chessy's side; untagged legacy records use the losing side of the absolute 1-0/0-1 result",
-              "games_detail": report_rows}
-    atomic_json(root / "reports" / "learning.json", report)
-    print(f"forest: {len(all_records)} games ({counts['white']} white wins, {counts['black']} black wins, {counts['draw']} draws); {new_count} new")
-    print(f"forest: replayed {len(jobs)} loss games; {analyzed_losses} loss-derived prefixes at length {args.length}; {len(stable)} stable, {len(candidates)} candidates")
-    print(f"forest: {len(perhaps)} perhaps prefixes kept in {root / 'perhaps' / 'prefixes.json'}")
-    print(f"forest: wrote {root / 'prefixes' / 'stable.json'}")
-    print(f"forest: wrote C runtime index {runtime_index} (stable won > stable draw > perhaps won > perhaps draw)")
-    return 0
 
 
 def show(args):
     root = Path(args.forest).resolve()
-    for name in ("stable", "candidates", "perhaps"):
-        path = (root / "perhaps" / "prefixes.json" if name == "perhaps"
-                else root / "prefixes" / f"{name}.json")
-        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"prefixes": []}
-        if name == "perhaps":
-            items = sorted(data.get("prefixes", []),
-                           key=lambda x: (x["side"], 0 if x["result"] == "win" else 1,
-                                          " ".join(x["moves"])))
+    items = sorted(iter_perhaps_rows(root),
+                   key=lambda x: (x[0], 0 if x[1] == "win" else 1, x[3]))
+    print(f"perhaps: {len(items)}")
+    shown = items if args.all else items[:args.limit]
+    for side, result, obs, blob, _source in shown:
+        print(f"  side={side} result={result} seen={obs} length={len(blob) // 2} "
+              f"{' '.join(unpack_moves(blob))}")
+    if len(shown) < len(items):
+        print(f"  ... {len(items) - len(shown)} more (use --all)")
+    return 0
+
+
+# --- Scid 4 (.si4 index + .sg4 game blobs) import ---
+# Piece-list square order at the standard initial position; Scid move bytes are
+# (piece_list_index << 4) | move_code, so piece identity is tracked by index.
+PAWN_SQDIFF = (7, 8, 9, 7, 8, 9, 7, 8, 9, 7, 8, 9, 7, 8, 9, 16)
+PAWN_PROMO = (0, 0, 0, 5, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 0)
+KNIGHT_SQDIFF = (0, -17, -15, -10, -6, 6, 10, 15, 17, 0, 0, 0, 0, 0, 0, 0)
+KING_SQDIFF = (0, -9, -8, -7, -1, 1, 7, 8, 9)
+STD_LIST0 = (4, 0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+STD_LIST1 = (60, 56, 57, 58, 59, 61, 62, 63, 48, 49, 50, 51, 52, 53, 54, 55)
+
+
+def decode_scid_blob(blob):
+    """Decode a startpos Scid 4 .sg4 blob's main line into packed Move ints
+    (from | to<<6 | promo<<12).  Variations, NAGs and comments are skipped."""
+    n = len(blob)
+    pos = 0
+    while True:
+        if pos >= n:
+            raise ValueError("truncated tag block")
+        b = blob[pos]
+        pos += 1
+        if b == 0:
+            break
+        if b == 255:
+            pos += 3
+            continue
+        if b <= 240:
+            pos += b
+        pos += 1 + blob[pos]
+    if pos >= n or (blob[pos] & 1):
+        raise ValueError("unsupported start position")
+    pos += 1
+
+    # Mailbox board: white pieces 1..6 (P,N,B,R,Q,K), black pieces +8; turn 0/1.
+    bb = [0] * 64
+    init_w = (6, 4, 2, 3, 5, 3, 2, 4)
+    for i, sq in enumerate(STD_LIST0[:8]):
+        bb[sq] = init_w[i]
+    for sq in range(8, 16):
+        bb[sq] = 1
+    for i, sq in enumerate(STD_LIST1[:8]):
+        bb[sq] = init_w[i] + 8
+    for sq in range(48, 56):
+        bb[sq] = 9
+
+    turn, ep_sq = 0, -1
+    lst0, lst1 = list(STD_LIST0), list(STD_LIST1)
+    cnt0 = cnt1 = 16
+    out = []
+    last_move = False
+    pre = None
+    stack = []
+    var_depth = 0
+    budget = 8 * n + 100000
+
+    while True:
+        budget -= 1
+        if budget < 0 or pos >= n:
+            raise ValueError("corrupt move stream")
+        b = blob[pos]
+        pos += 1
+        if b == 15:                      # END_GAME (control codes 11..15 are whole bytes)
+            if stack:
+                raise ValueError("end of game inside a variation")
+            return out
+        if b == 11:                      # NAG (+1 byte)
+            pos += 1
+            continue
+        if b == 12:                      # COMMENT (text lives after END_GAME)
+            continue
+        if b == 13:                      # START variation replacing last move
+            if not last_move:
+                raise ValueError("variation before any move in line")
+            is_boundary = var_depth == 0
+            stack.append((bb, turn, ep_sq, lst0, lst1, cnt0, cnt1, pre, is_boundary))
+            if is_boundary:
+                var_depth = 1
+            bb = pre[0]
+            turn, ep_sq = pre[1], pre[2]
+            lst0, lst1, cnt0, cnt1 = list(pre[3]), list(pre[4]), pre[5], pre[6]
+            pre = None
+            last_move = False
+            continue
+        if b == 14:                      # END variation: restore parent line
+            if not stack:
+                raise ValueError("unmatched variation end")
+            fbb, turn, ep_sq, l0, l1, cnt0, cnt1, _pre, is_boundary = stack.pop()
+            if is_boundary:
+                var_depth = 0
+            bb = fbb[:]
+            lst0, lst1 = l0[:], l1[:]
+            # pre/last_move belong to the frame pushed by START, unchanged below
+            pre = _pre
+            last_move = True
+            continue
+
+        off = 8 if turn else 0
+        pidx, code = b >> 4, b & 15
+        if turn == 0:
+            if pidx >= cnt0:
+                raise ValueError("white piece index out of range")
+            frm = lst0[pidx]
         else:
-            items = sorted(data.get("prefixes", []),
-                           key=lambda x: (x["loss_support"], x["positive_validation"]), reverse=True)
-        print(f"{name}: {len(items)}")
-        shown = items if args.all else items[:args.limit]
-        for item in shown:
-            if name == "perhaps":
-                print(f"  side={item['side']} result={item['result']} seen={item['observations']} "
-                      f"length={item['length']} {' '.join(item['moves'])}")
+            if pidx >= cnt1:
+                raise ValueError("black piece index out of range")
+            frm = lst1[pidx]
+        piece = bb[frm]
+        if piece == 0 or piece < off or piece >= off + 8:
+            raise ValueError("piece color mismatch at from")
+        pt = piece if piece < 8 else piece - 8
+        if pt == 1:
+            to = frm + PAWN_SQDIFF[code] if not turn else frm - PAWN_SQDIFF[code]
+            promo = PAWN_PROMO[code]
+        elif pt == 2:
+            to, promo = frm + KNIGHT_SQDIFF[code], 0
+        elif pt == 3:
+            fd = (code & 7) - (frm & 7)
+            to, promo = (frm - 7 * fd if code >= 8 else frm + 9 * fd), 0
+        elif pt == 5:
+            if code == (frm & 7):
+                if pos >= n:
+                    raise ValueError("truncated queen move")
+                to, pos = blob[pos] - 64, pos + 1
+            elif code >= 8:
+                to = ((code - 8) << 3) | (frm & 7)
             else:
-                print(f"  side={item['side']} n={item['loss_support']} positive={item['positive_validation']}  {' '.join(item['moves'])}")
-        if len(shown) < len(items):
-            print(f"  ... {len(items) - len(shown)} more (use --all)")
+                to = ((frm >> 3) << 3) | code
+            promo = 0
+        elif pt == 4:
+            to = ((code - 8) << 3) | (frm & 7) if code >= 8 else ((frm >> 3) << 3) | code
+            promo = 0
+        elif pt == 6:
+            if code == 0 or code > 10:
+                raise ValueError("bad king code")
+            if code <= 8:
+                to = frm + KING_SQDIFF[code]
+            elif code == 9:
+                to = (frm >> 3) * 8 + 2
+            else:
+                to = (frm >> 3) * 8 + 6
+            promo = 0
+        else:
+            raise ValueError("bad piece type")
+        if to < 0 or to >= 64:
+            raise ValueError("destination off board")
+
+        pre = (bb[:], turn, ep_sq, lst0[:], lst1[:], cnt0, cnt1)
+        new_ep = -1
+        if pt == 1 and (to - frm == 16 or frm - to == 16):
+            new_ep = (frm + to) >> 1
+        cap_sq = -1
+        if pt == 1 and to == ep_sq and bb[to] == 0 and (to & 7) != (frm & 7):
+            cap_sq = (to & 7) | (frm & 56)
+            bb[cap_sq] = 0
+        elif bb[to] != 0:
+            cap_sq = to
+        bb[frm] = 0
+        bb[to] = (promo if promo else pt) + off
+        ep_sq = new_ep
+        turn ^= 1
+
+        side_w = off == 0
+        if side_w:
+            lst0[pidx] = to
+        else:
+            lst1[pidx] = to
+        if pt == 6 and (code == 9 or code == 10):
+            if code == 10:
+                rfrom, rto = (7, 5) if side_w else (63, 61)
+            else:
+                rfrom, rto = (0, 3) if side_w else (56, 59)
+            if side_w:
+                ri = lst0.index(rfrom, 0, cnt0)
+                lst0[ri] = rto
+            else:
+                ri = lst1.index(rfrom, 0, cnt1)
+                lst1[ri] = rto
+            bb[rfrom] = 0
+            bb[rto] = 4 + off
+        if cap_sq >= 0:
+            if side_w:
+                cnt1 -= 1
+                ci = lst1.index(cap_sq, 0, cnt1 + 1)
+                lst1[ci] = lst1[cnt1]
+            else:
+                cnt0 -= 1
+                ci = lst0.index(cap_sq, 0, cnt0 + 1)
+                lst0[ci] = lst0[cnt0]
+        last_move = True
+        if var_depth == 0:
+            out.append(frm | (to << 6) | (promo << 12))
+    # unreachable
+
+
+def scid_select_longest(si_path, count):
+    """Pick the `count` longest non-discard/non-random standard-start games from
+    a Scid .si4 index: returns (game_index, offset, blob_len, plies, result)
+    sorted by descending ply count (ties by ascending game index)."""
+    import numpy as np
+    si_path = Path(si_path)
+    data = si_path.read_bytes()
+    if len(data) < 182 or data[:7] != b"Scid.si":
+        raise ValueError(f"{si_path} is not a Scid 4 index")
+    num_games = int.from_bytes(data[14:17], "big")
+    if len(data) < 182 + 47 * num_games:
+        raise ValueError(f"{si_path} is truncated")
+    arr = np.frombuffer(data, dtype=np.uint8, count=47 * num_games, offset=182).reshape(-1, 47)
+    a = arr.astype(np.int64)
+    flags = (a[:, 7] << 8) | a[:, 8]
+    res = a[:, 21] >> 4
+    nm = a[:, 37] | ((a[:, 38] >> 6) << 8)
+    off = (a[:, 0] << 24) | (a[:, 1] << 16) | (a[:, 2] << 8) | a[:, 3]
+    ln = (a[:, 4] << 8) | a[:, 5] | ((a[:, 6] & 0x80) << 9)
+    mask = ((flags & 9) == 0) & (res >= 1) & (res <= 3) & (nm > 0)
+    idx = np.nonzero(mask)[0]
+    order = idx[np.lexsort((idx, -nm[idx]))][:count]
+    return [(int(g), int(off[g]), int(ln[g]), int(nm[g]), int(res[g])) for g in order]
+
+
+_scid_fd = -1
+
+
+def _scid_worker_init(sg_path):
+    global _scid_fd
+    _scid_fd = os.open(str(sg_path), os.O_RDONLY)
+
+
+def _scid_worker(task):
+    g, off, ln, nm, res = task
+    blob = os.pread(_scid_fd, ln, off)
+    if len(blob) != ln:
+        return None
+    try:
+        mvs = decode_scid_blob(blob)
+    except (ValueError, IndexError):
+        return None
+    if len(mvs) != nm or not mvs:
+        return None
+    return g, res, struct.pack(f"<{len(mvs)}H", *mvs)
+
+
+def import_scid(args):
+    root = Path(args.forest).resolve()
+    sdir = Path(args.dir)
+    si_path = sdir / f"{args.name}.si4"
+    sg_path = sdir / f"{args.name}.sg4"
+    selected = scid_select_longest(si_path, args.count)
+    if not selected:
+        print(f"forest: no selectable games in {si_path}", file=sys.stderr)
+        return 1
+    plies = [t[3] for t in selected]
+    print(f"forest: decoding {len(selected)} longest games from {sg_path} "
+          f"({min(plies)}-{max(plies)} plies)", file=sys.stderr)
+    workers = min(8, os.cpu_count() or 1, len(selected))
+    rows, decoded, skipped = [], 0, 0
+    with mp.Pool(processes=workers, initializer=_scid_worker_init,
+                 initargs=(str(sg_path),)) as pool:
+        for got in pool.imap_unordered(_scid_worker, selected, chunksize=32):
+            if got is None:
+                skipped += 1
+                continue
+            g, res, blob = got
+            decoded += 1
+            source = f"{args.name}.db#{g}"
+            if res == 3:
+                rows.append(("white", "draw", 1, blob, source))
+                rows.append(("black", "draw", 1, blob, source))
+            else:
+                rows.append(("white" if res == 1 else "black", "win", 1, blob, source))
+            if (decoded + skipped) % 10000 == 0:
+                print(f"forest: processed {decoded + skipped}/{len(selected)} games", file=sys.stderr)
+    writer = ShardWriter(root, getattr(args, "max_db_bytes", None) or MAX_DB_BYTES)
+    entries = writer.add_rows(rows)
+    sizes = [f"{p.name}={p.stat().st_size // (1024 * 1024)}MB" for p in perhaps_dbs(root)]
+    print(f"forest: imported {decoded} Scid games ({skipped} skipped) -> {entries} new/merged "
+          f"perhaps rows across {len(sizes)} shard(s): {', '.join(sizes)}")
     return 0
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Chessy lightweight prefix learner")
+    parser = argparse.ArgumentParser(description="Chessy forest archive (SQLite)")
     parser.add_argument("--forest", default=str(Path(__file__).resolve().parent / "forest"),
                         help="forest data directory (default: beside forest.py)")
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("learn", help="replay recorded losses and grow prefix candidates")
-    p.add_argument("inputs", nargs="+", help=".game/.games files or recording directories")
-    p.add_argument("--engine", default=str(Path(__file__).resolve().parent / "chessy"),
-                   help="Chessy executable (default: beside forest.py)")
-    p.add_argument("--length", type=int, default=16, help="target prefix length in plies")
-    p.add_argument("--pe-depth", type=int, default=4, help="worst-case Piece Economy search depth per recorded move")
-    p.add_argument("--pe-repeat-cost", type=int, default=32, help="repeated-piece move penalty in centipawns")
-    p.add_argument("--min-losses", type=int, default=2, help="loss observations required")
-    p.add_argument("--min-positive", type=int, default=1, help="matching win/draw validations required")
-    p.add_argument("--reset", action="store_true", help="discard cached observations and rebuild from inputs")
-    p.set_defaults(func=learn)
-    p = sub.add_parser("add", help="append recorded games to the perhaps prefixes as-is")
+    p = sub.add_parser("add", help="append recorded games to perhaps as-is (SQLite)")
     p.add_argument("games", metavar="game", nargs="+",
                    help=".game file written after a finished game, or a .pgn file (via pgn-extract)")
     p.add_argument("--chessy-name", default="chessy",
                    help="White/Black PGN tag that marks the side Chessy played (default: chessy)")
+    p.add_argument("--max-db-bytes", type=int, default=MAX_DB_BYTES,
+                   help=f"maximum size of each SQLite shard (default: {MAX_DB_BYTES})")
     p.set_defaults(func=add)
-    p = sub.add_parser("show", help="show stable and candidate prefixes")
-    p.add_argument("--limit", type=int, default=20, help="entries per category (default: 20)")
-    p.add_argument("--all", action="store_true", help="show every prefix")
+    p = sub.add_parser("show", help="show perhaps lines")
+    p.add_argument("--limit", type=int, default=20, help="entries to show (default: 20)")
+    p.add_argument("--all", action="store_true", help="show every entry")
     p.set_defaults(func=show)
+    p = sub.add_parser("import-scid", help="import the longest games from a Scid 4 database")
+    p.add_argument("--dir", default="/media/evgeney/bkp1/Chess.db",
+                   help="directory holding <name>.si4 and <name>.sg4")
+    p.add_argument("--name", default="Engines", help="Scid base name (default: Engines)")
+    p.add_argument("--count", type=int, default=60000,
+                   help="number of longest games to import (default: 60000)")
+    p.add_argument("--max-db-bytes", type=int, default=MAX_DB_BYTES,
+                   help=f"maximum size of each SQLite shard (default: {MAX_DB_BYTES})")
+    p.set_defaults(func=import_scid)
     args = parser.parse_args()
-    if args.command == "learn" and (args.length < 1 or args.min_losses < 1 or args.min_positive < 1
-                                     or args.pe_depth < 1 or args.pe_repeat_cost < 1):
-        parser.error("length, min-losses, min-positive, pe-depth and pe-repeat-cost must be positive")
     if args.command == "show" and args.limit < 1:
         parser.error("show --limit must be positive")
+    if args.command == "import-scid" and args.count < 1:
+        parser.error("import-scid --count must be positive")
     return args.func(args)
 
 

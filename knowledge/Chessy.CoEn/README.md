@@ -29,18 +29,22 @@ This is deliberately an experiment, not a claim that raw legal mobility equals i
 
 ### Piece-economy opening guidance (forest/perhaps prefixes)
 
-With `--piece-economy`, from the start of the game the engine first follows a learned opening prefix instead of searching. The guidance is loaded from the `forest/perhaps` archive (default `forest/perhaps/prefixes.json`, override with `CHESSY_PERHAPS=<file>`, disable with `CHESSY_PERHAPS=none`) and applies in this order:
+With `--piece-economy`, from the start of the game the engine first follows a recorded opening line from `forest/perhaps` instead of searching. The archive is a set of SQLite shards in the `forest/perhaps/` directory (`*.db` files, read directly by the engine via system `libsqlite3` — no JSON, no `stable.tsv`, no Python needed at play time). `CHESSY_PERHAPS` controls loading: unset defaults to `forest/perhaps`, a directory loads every `*.db` in it (in `alphasort` order), a file path loads that single `.db`, and `CHESSY_PERHAPS=none` (or an empty value) turns loading off.
+
+Guidance runs whenever any guided mode is active (`guided()` = `--piece-economy`, `--good-positional-pressure`, `--max-legal-moves`, `--q-mobility`, the default-on racy assaults, or `--voters`) and `perhaps` loaded at least one line. When it runs it applies in this order (and `--piece-economy` supplies the fallback evaluator when it is enabled):
 
 1. Among prefixes that cover the current position, follow the one with the **fewest moves per piece** — the same move-concentration idea as the BF evaluator, measured on the recorded side's own moves of the line (first the smallest maximum moves by a single piece, then the fewest repeated moves).
-1.1. Prefer prefixes recorded for the **won side** (result "win").
-1.2. Fall back to **draw** prefixes (result "draw") when no won-side prefix covers the position.
-1.3. Fall back to the **original `--piece-economy` behavior** (the repeat-cost horizon evaluator above) when no prefix matches at all.
+1.1. Prefer prefixes recorded for the **won side** (result `"win"`).
+1.2. Fall back to **draw** prefixes (result `"draw"`) when no won-side prefix covers the position.
+1.3. When no exact prefix move is usable, try the **sub-prefix** and **fusion** steps (see "Sub-prefix switch" and "Fusion"), then fall back to the mode's own behavior — with `--piece-economy` and `--no-fa`, the original piece-economy horizon evaluator above.
 
-**Random initial prefix.** On its first move of a game the engine draws one line at random among the prefixes that are long enough to be played, share the best available result (won before draw) and satisfy `lowest max moves per piece / line max moves per piece >= --tolerance-ratio`. It then follows that line while it remains usable, after which the ranking above applies. The draw differs between runs; `CHESSY_SEED=N` (non-zero) makes it repeatable and `CHESSY_SEED=0` turns it off.
+**Random initial prefix.** On its first move of a game the engine draws one line at random among the prefixes that are long enough to be played, share the best available result (won before draw) and satisfy `lowest max moves per piece / line max moves per piece >= --tolerance-ratio` (default `0.75`, must be in `(0, 1]`). It then follows that line while it remains usable, after which the ranking above applies. `CHESSY_SEED=N` makes the draw repeatable and `CHESSY_SEED=0` turns it off.
 
-Positions are matched by Chessy's full position hash (side to move, castling rights, en-passant state), so a branch is consulted again after transpositions, and the guidance naturally ends once the game leaves every stored line. Within one concentration class, prefixes with more observations win; ties stay deterministic. The layer is a preference, not an obligation: an explicit `EXACT_PREFIX` continuation and a mate in hand still take precedence. The UCI `info string Chessy ...` line reports the source as `piece-economy=prefix(perhaps-won|perhaps-draw, minimal moves per piece)`, and `./chessy --piece-economy why` prints the chosen path. An absent, empty or malformed archive is never an error — it simply means 1.3 applies.
+Positions are matched by Chessy's full position hash (side to move, castling rights, en-passant state), so a branch can be consulted again after transpositions, and exact-prefix guidance naturally ends once the game leaves every stored line. Within one concentration class, prefixes with more observations win. The layer is a preference, not an obligation: an explicit `EXACT_PREFIX` instinct move and a mate in hand still take precedence. The UCI `info string Chessy ...` line reports the source as `piece-economy=prefix(perhaps-won, minimal moves per piece)` (or `perhaps-draw`), and `./chessy --piece-economy why` prints `path: piece-economy prefix (forest/perhaps, won side, minimal moves per piece): ...` and the reason when a gate refuses a move. An absent, empty or malformed archive is never an error — it simply means fallback applies.
 
-**Length rule.** The learner stores every perhaps prefix with the length of the new game it was learned from — a whole-game line, not the fixed `--length` slice — so the guidance can span an entire game (up to 320 stored plies per line; longer lines are truncated, never fatal). **Legality rule.** If a given prefix provides an illegal move, the engine switches to the original `--piece-economy` behavior: a line that breaks at load time is dropped outright, and the suggested move is re-checked against the legal moves at every consultation (with a matching note in `why`), so a bad archive can never produce an illegal or crashing move.
+**Length rule.** Every perhaps line keeps the whole-game length it was recorded from, so guidance can span an entire game. Exact prefix gate 0 requires the line to reach at least the new game's ply count plus the 2nd moment (2 plies): once only one ply remains, the exact prefix is exhausted and sub-prefix / fusion / fallback take over. Lines are stored up to `PE_PFX_MOVES` = **768 plies** at load time (longer lines are truncated, never fatal), and at most `PE_PFX_MAX` = **200,000** lines are loaded. **Legality rule.** Every line is replayed from the initial position and checked for legality at load time — a line with an illegal ply is dropped outright — and the suggested move is still re-checked against the legal moves and safety gates at every consultation.
+
+**Kicks and fast attack in tests.** Kicks (`### Kick list` below) are computed from the loaded `perhaps` lines and apply in every mode unless `CHESSY_KICK=none` or `CHESSY_PERHAPS=none`. Racy assaults (`fa`) are on by default and run after `perhaps` guidance; for pure piece-economy-versus-fallback checks use `--piece-economy` together with `--no-fa` (and `CHESSY_KICK=none` to isolate prefix moves from kicks). `CHESSY_PERHAPS=none` also skips archive loading and kick building, which makes engine startup ~0.05 s instead of ~7–11 s on the full archive.
 
 ## Additional move atoms
 
@@ -201,68 +205,54 @@ For an external-opponent experiment, run `python3 kaa/prefix_trial.py ./chessy "
 
 `./chessy arena N` plays the learned engine against the same engine with learning switched off (frozen, colors alternate); `memory` prints log statistics.
 
-## Partial learning: `./forest`
+## Game archive: `./forest` (`perhaps` in SQLite)
 
-`forest.py` builds a separate, incremental set of fixed-length prefixes from the
-existing `.game` / `.games` recordings. It recognizes `1-0`, `0-1`, and `1/2`
-records (including optional `@branch` and `@chessy=white|black` metadata), diagnoses
-only Chessy's moves in tagged Lichess losses (legacy untagged records use the
-losing side of the absolute result), and uses Chessy's existing one-ply evaluator
-through the machine-readable `forest-line` command. It does not run a deep
-search.
+`forest/perhaps/` holds whole-game lines in SQLite shards (`perhaps-000.db`,
+`perhaps-001.db`, ...) read directly by the C engine at startup. The old stable
+prefix code, `learn` command, JSON archives, `stable.tsv` index,
+`observations.json` cache and `forest-line` / `forest-batch` engine commands have
+been removed.
 
-The three diagnostic premises are intentionally inexpensive proxies:
+Every `.db` file stays **under 100 MB** (`MAX_DB_BYTES = 90_000_000`, enforced
+inside SQLite via `PRAGMA page_size = 4096` and `PRAGMA max_page_count`, with
+autocommit per row so a full shard never rolls back earlier rows). Full shards
+rotate to the next `perhaps-NNN.db`; rows already present are merged in place by
+raising `observations` under `UNIQUE (side, result, moves)`. Each row stores
+`side` (`white`/`black`), `result` (`win`/`draw`), `observations`, `length`
+(whole-game plies), packed `moves` BLOB (little-endian `uint16` per ply:
+`from | to<<6 | promo<<12`), and `source`.
 
-- `BAD_TEMPO`: negative IC / hold-area delta.
-- `BAD_EXCHANGE`: a capture has negative immediate material net and Chessy's AL
-  checker does not accept the exchange.
-- `BAD_SUPPORT`: a loose piece is also under threat, or a negative mutual-support
-  delta coincides with a concrete material threat. This avoids labelling normal
-  opening pawn moves as failures merely because they alter protection links.
+Games are stored as-is (no replay, diagnosis or scoring in Python): a loss is
+kept as the winner's `win` line, a draw for both sides as `draw`, and a Chessy win
+is skipped. Moves are packed with Python's stdlib `sqlite3` / `struct` (`forest.py`
+uses system `libsqlite3`; the engine links `-lsqlite3`). `pgn-extract` is used
+only for `.pgn` input.
 
-A loss-derived prefix is a candidate only when no diagnosed premise occurs
-within its target length. It becomes stable after the same exact prefix is
-seen in at least `--min-losses` loss games for the same side and independently
-appears in at least `--min-positive` games where that side wins or draws. This
-is evidence of repeatability, not a claim that the prefix is universally
-winning. Stable and candidate data are kept separately under `./forest/`; source
-recordings are never modified.
-
-Learning is incremental. `forest/observations.json` caches each game's result,
-full move line and the diagnosis for the configured prefix length. Later runs
-only replay newly seen losses; changing `--length` replays the cached games at
-the new horizon. `--reset` discards the cache and rebuilds it from the supplied
-inputs. The C `forest-batch` path keeps one engine process for the whole corpus,
-and only diagnoses the first N plies, so replay stays inexpensive.
-
-    python3 forest.py learn ./games --length 16
-    python3 forest.py learn ./games --length 16 --min-losses 2 --min-positive 1
-    python3 forest.py show
+    python3 forest.py add game.game                 # add a finished .game record
+    python3 forest.py add games.pgn --chessy-name ChessyBot
+    python3 forest.py show --limit 20               # or --all
+    python3 forest.py import-scid --dir /media/evgeney/bkp1/Chess.db --name Engines --count 60000
+    python3 forest.py --forest /other/forest add game.game
     python3 -m unittest -v test_forest.py
 
-The output files are `forest/prefixes/stable.json`,
-`forest/prefixes/candidates.json`, `forest/prefixes/stable.tsv`,
-`forest/perhaps/prefixes.json`, `forest/observations.json`, and
-`forest/reports/learning.json`. The `stable.tsv`
-file (refreshed by `forest.py learn`) is the compact runtime index loaded directly by the C engine at startup.
-It contains four source tags: `stable_won`, `stable_draw`, `perhaps_won`, and
-`perhaps_draw`. C replays each line and indexes the next move at every position
-where the stored side is to move. After tactical / NOGO / soft-bad safeguards,
-matching prefixes are preferred in exactly this order: stable won, stable draw,
-perhaps won, perhaps draw. If no prefix matches, ordinary instincts continue.
-Within one source tier, confidence and then Chessy's normal evaluation rank
-matching branches. UCI diagnostics report the selected source, such as
-`forest=stable-won confidence=N`. Set `CHESSY_FOREST=none` to disable the
-index, or point that variable at a different runtime TSV file. The `forest-line` and `forest-batch` engine
-commands emit compact JSON diagnostics for the learner; they evaluate recorded
-moves only and do not alter normal UCI play. The initial checked-in forest was
-seeded from `trained.games` (3,694 unique games, 16-ply target).
+`import-scid` reads the Scid 4 index (`<name>.si4`) and game blobs (`<name>.sg4`)
+read-only, picks the `--count` longest standard-start games, decodes main lines
+in parallel processes (skipping variations, NAGs and corrupt blobs) and writes
+shards into `<--forest>/perhaps/` (default `forest/perhaps/` beside `forest.py`).
+
+The checked-in `forest/perhaps/` contains **91,748 rows in 4 shards** (89,997,312 /
+89,997,312 / 33,480,704 / 65,536 bytes): 59,995 of the 60,000 longest Scid games
+(5 corrupt source blobs skipped; 343–721 plies, 91,595 rows including both sides
+of draws) plus 153 non-duplicate legacy rows. The engine loads up to 200,000 lines
+of up to 768 plies, checks every ply for legality on load and silently drops bad
+lines or unreadable/missing databases. See [`forest/README.md`](forest/README.md)
+for the exact schema, packing, shard rotation and Scid format details.
 
 ## Use
 Toggle CoEn atoms with repeatable CLI flags: `--atom-off AP` masks an atom and `--atom-on AP` re-enables it. Flags can appear before or after the command; atom names are case-sensitive (for example `./chessy --atom-off AP why`). All atoms are enabled by default except `good_potential`, which is opt-in because its detector can be noisy. Use `--atom-on good_potential` to enable its detection and influence; `--atom-off good_potential` keeps it fully disabled.
 Set `KAA_RULES=path` to load a different bootstrap rule file; its format is documented in `kaa/README.md`.
 
-    make test                 # perft suite + 20 games vs a random mover
+    make test                 # builds chessy/perft (+ -lsqlite3), unit tests, instinct checks, perft + vsrandom
     ./chessy                  # UCI (cutechess-cli, Arena, ...)
     ./chessy explain [fen]    # context, modules, and every move with its atoms and forced outputs
     ./chessy why [fen]        # the decision path, rules fired, ranking
@@ -366,12 +356,13 @@ When the bot is launched with `-recording <directory>`, every completed Lichess 
 written with its authoritative result (`1-0`, `0-1`, or `1/2`) and `@chessy=white|black`
 metadata. This replaces the engine's provisional unfinished-game record, so resignations
 and timeouts are classified correctly. After each completed game the bridge runs only
-`forest.py add <record>`: the game is appended to `forest/perhaps/prefixes.json` as-is and
-`forest/prefixes/stable.tsv` is rewritten from the existing stable prefixes plus the
-perhaps entries. There is no learning step after a game — no replay, no diagnosis, no
-quality ranking; the recorded line itself is what the engine follows. The next game
-engine process loads the refreshed index; an already-running game keeps its startup
-snapshot.
+`python3 <bot dir>/forest.py add <record>` (serialized under `FOREST_LOCK`), which writes
+the game straight into SQLite shards under `<bot dir>/forest/perhaps/` (`perhaps-NNN.db`,
+each < 100 MB). There is no learning step after a game — no replay, no diagnosis, no
+quality ranking. The next game's engine process loads the refreshed shards at startup;
+an already-running game keeps its startup snapshot. When `-recording` is supplied the
+bot also defaults `CHESSY_PERHAPS` for its engine child to `<bot dir>/forest/perhaps`
+(overridable by setting `CHESSY_PERHAPS` in the environment), so it works from any cwd.
 
 ```bash
 python3 ./lichess_bot.py ./chessy -recording ./games \
@@ -379,16 +370,14 @@ python3 ./lichess_bot.py ./chessy -recording ./games \
 ```
 
 The append is only enabled when `-recording` is supplied. Aborted and no-start games are
-not added to the forest. Games Chessy did not win populate `forest/perhaps/prefixes.json`
-with the whole game line: a loss is stored for the side that won it (the opponent's
-winning line), a draw for both sides, and a Chessy win is not recorded — a game we can
-already win has nothing to teach. Legacy untagged records are assumed to be losses, so
-their winner is recorded. Wins and draws are retained separately, and re-adding an
-identical side/result/move line only raises its observation count — different lines stay
-separate alternatives. The runtime index consults these `perhaps` variants after stable
-wins and stable draws. `forest.py learn` (`--length`, `--min-losses`, `--min-positive`)
-is now a manual step that still builds the loss-derived stable prefixes; `-forest-length`
-remains accepted by the bridge but no longer drives anything after a game.
+not added to the forest. Games Chessy did not win are stored in `forest/perhaps` with
+the whole game line: a loss is stored for the side that won it (`side=<winner>,
+result='win'`), a draw for both sides (`result='draw'`), and a Chessy win is not recorded.
+Untagged records keep their recorded winner. Wins and draws are retained separately, and
+re-adding an identical side/result/move line only raises its `observations` count in the
+shard where that row already lives — different lines stay separate alternatives. The
+engine reads `forest/perhaps` directly through `CHESSY_PERHAPS` (default `forest/perhaps`,
+`<dir|file|none>`), after EXACT_PREFIX and before ordinary instinct/fallback ranking.
 
 ## Good positional pressure (`--good-positional-pressure`)
 
@@ -408,7 +397,7 @@ A third alternative to `--piece-economy` (last flag wins), sharing its prefixes 
 
 ### Kick list: ranked deviations from forest/perhaps
 
-At startup Chessy ranks the losing side's deviations in the `forest/perhaps` archive (`CHESSY_PERHAPS`). No extra file is written. It applies in every mode; prefix following itself is unchanged.
+At startup Chessy ranks the losing side's deviations in the `forest/perhaps` SQLite archive (`CHESSY_PERHAPS`, `<dir|file|none>`). No extra file is written. It applies in every mode when `perhaps` lines are loaded; prefix following itself is unchanged.
 
 A `win` line is also a loss for the other side. A deviation is where the loser left a line in which that side won or drew, or lost more slowly. If the opponent diverged, the loser's reply is ranked.
 

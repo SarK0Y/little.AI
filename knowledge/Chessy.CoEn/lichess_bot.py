@@ -107,7 +107,7 @@ def write_completed_record(recording_dir, game_id, state, chessy_color):
 
 
 def add_game_to_perhaps(record_path):
-    """Append the finished game to forest/perhaps as-is and refresh the index.
+    """Upsert the finished game into forest/perhaps SQLite shards as-is.
 
     Nothing is replayed, diagnosed or ranked after a game: the recorded line
     itself is the lesson, so the bridge only hands the record to forest.py.
@@ -115,8 +115,8 @@ def add_game_to_perhaps(record_path):
     if not record_path:
         return False
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forest.py")
-    # Several Lichess games may finish concurrently. Serialize the read/merge/
-    # atomic-write cycle so the prefix file and the runtime index cannot race.
+    # Several Lichess games may finish concurrently. Serialize forest.py runs
+    # so concurrent game threads never write the same shards at once.
     with FOREST_LOCK:
         proc = subprocess.run([sys.executable, script, "add", record_path],
                               cwd=os.path.dirname(script), text=True,
@@ -313,11 +313,11 @@ class UciEngine:
             env["CHESSY_OPPONENT_PREFIX"] = " ".join(opponent_prefix)
         if chessy_color in ("white", "black"):
             env["CHESSY_GAME_COLOR"] = chessy_color
-        # The engine may run with cwd=its own directory; point it at the
-        # project forest explicitly so custom engine paths still see updates.
-        if "CHESSY_FOREST" not in env:
-            env["CHESSY_FOREST"] = os.path.join(
-                os.path.dirname(os.path.abspath(__file__)), "forest", "prefixes", "stable.tsv")
+        # Point the engine at the project's SQLite perhaps shards even when
+        # it runs with cwd set to its own directory.
+        if "CHESSY_PERHAPS" not in env:
+            env["CHESSY_PERHAPS"] = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "forest", "perhaps")
         args = [engine_path] + list(engine_args or [])
         if recording_dir:
             recording_dir = os.path.abspath(os.path.expanduser(recording_dir))
@@ -390,7 +390,7 @@ class UciEngine:
         self.close()
 
 
-def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, game_id, user_id, forest_length=16):
+def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, game_id, user_id):
     backoff = 1
     last_played_position = None
     engine = None
@@ -483,14 +483,14 @@ def play_game(token, engine_path, engine_args, recording_dir, prefix_path, start
                     if record:
                         print("{}: recorded authoritative result {}".format(
                             game_id, completed_result(completed_state)), file=sys.stderr)
-                        # No learning after a game: the record itself is added to
-                        # forest/perhaps as-is, so forest_length no longer applies here.
+                        # No learning after a game: the record itself is
+                        # added to forest/perhaps as-is.
                         add_game_to_perhaps(record)
                 except OSError as error:
                     print("{}: cannot finalize forest recording: {}".format(game_id, error), file=sys.stderr)
 
 
-def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=None, start_prefix_from=None, forest_length=16):
+def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=None, start_prefix_from=None):
     prefix_path = prefix_path or prefix_store_path()
     with api_request(token, "/api/account") as response:
         user_id = json.load(response)["id"].lower()
@@ -534,7 +534,7 @@ def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=No
 
                             def run_and_forget(current_game):
                                 try:
-                                    play_game(token, engine_path, engine_args or [], recording_dir, prefix_path, start_prefix_from, current_game, user_id, forest_length)
+                                    play_game(token, engine_path, engine_args or [], recording_dir, prefix_path, start_prefix_from, current_game, user_id)
                                 except (OSError, RuntimeError, urllib.error.URLError, json.JSONDecodeError) as error:
                                     print("{}: {}".format(current_game, error), file=sys.stderr)
                                 finally:
@@ -562,7 +562,6 @@ def parse_bot_args(args):
     recording_dir = None
     prefix_path = prefix_store_path()
     start_prefix_from = None
-    forest_length = 16
     engine_path = "./chessy"
     engine_path_set = False
     engine_options_started = False
@@ -604,24 +603,6 @@ def parse_bot_args(args):
             if start_prefix_from < 1:
                 raise ValueError("-start-prefix-from requires a positive ply count")
             i += 1
-        elif arg == "-forest-length":
-            if i + 1 >= len(args):
-                raise ValueError("-forest-length requires a positive ply count")
-            try:
-                forest_length = int(args[i + 1])
-            except ValueError as error:
-                raise ValueError("-forest-length requires a positive ply count") from error
-            if forest_length < 1:
-                raise ValueError("-forest-length requires a positive ply count")
-            i += 2
-        elif arg.startswith("-forest-length="):
-            try:
-                forest_length = int(arg.split("=", 1)[1])
-            except ValueError as error:
-                raise ValueError("-forest-length requires a positive ply count") from error
-            if forest_length < 1:
-                raise ValueError("-forest-length requires a positive ply count")
-            i += 1
         elif arg == "--":
             engine_options_started = True
             engine_args.extend(args[i + 1:])
@@ -634,15 +615,15 @@ def parse_bot_args(args):
             engine_options_started = True
             engine_args.append(arg)
             i += 1
-    return engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, forest_length
+    return engine_path, engine_args, recording_dir, prefix_path, start_prefix_from
 
 
 if __name__ == "__main__":
     try:
-        engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, forest_length = parse_bot_args(sys.argv[1:])
+        engine_path, engine_args, recording_dir, prefix_path, start_prefix_from = parse_bot_args(sys.argv[1:])
     except ValueError as error:
         sys.exit(str(error))
     token = os.environ.get("LICHESS_TOKEN")
     if not token:
         sys.exit("Set LICHESS_TOKEN to a Lichess bot-play token.")
-    run(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from, forest_length)
+    run(token, engine_path, engine_args, recording_dir, prefix_path, start_prefix_from)
