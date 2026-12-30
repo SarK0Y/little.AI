@@ -90,6 +90,12 @@ static const char *mode_name(void) {
 /* notes/prefix attack.md, gate 4: a prefix line is followed only while its
  * moves-per-piece at the ply stays within this ratio of the game's own pace. */
 static double tolerance_ratio = 0.75;
+/* --wall-kick N: the rank a sub-prefix, fusion or fallback move must reach to
+ * be kept.  A move the kick list ranks below this is refused in favour of the
+ * next candidate, and a fallback that picks a move a variant ranks higher is
+ * replaced by that variant.  Default 50: only immediate damage (rank 0) is
+ * refused. */
+static double wall_kick = 50.0;
 
 static int parse_depth_value(const char *s, int *out) {
     char *end = NULL;
@@ -98,6 +104,16 @@ static int parse_depth_value(const char *s, int *out) {
     v = strtol(s, &end, 10);
     if (*end || v < 1 || v > 64) return 0;
     *out = (int)v;
+    return 1;
+}
+
+static int parse_wall_kick_value(const char *s, double *out) {
+    char *end = NULL;
+    double v;
+    if (!s || !*s) return 0;
+    v = strtod(s, &end);
+    if (*end || !(v >= 0.0) || v > 1e6) return 0;
+    *out = v;
     return 1;
 }
 
@@ -301,6 +317,18 @@ static int parse_atom_flags(int *argc, char **argv) {
         } else if (!strncmp(arg, "--threads=", 10)) {
             if (!parse_depth_value(arg + 10, &threads) || threads < 1) {
                 fprintf(stderr, "chessy: --threads requires an integer of 1 or more\n");
+                return 0;
+            }
+            continue;
+        } else if (!strcmp(arg, "--wall-kick")) {
+            if (++i >= *argc || !parse_wall_kick_value(argv[i], &wall_kick)) {
+                fprintf(stderr, "chessy: --wall-kick requires a non-negative number\n");
+                return 0;
+            }
+            continue;
+        } else if (!strncmp(arg, "--wall-kick=", 12)) {
+            if (!parse_wall_kick_value(arg + 12, &wall_kick)) {
+                fprintf(stderr, "chessy: --wall-kick requires a non-negative number\n");
                 return 0;
             }
             continue;
@@ -2838,6 +2866,9 @@ static double kick_rank(uint64_t h, Move m) {
     return kick_find(h, m, &i) ? kick_tab[i].w : KICK_NONE;
 }
 static int kicked(uint64_t h, Move m) { return kick_rank(h, m) < kick_min; }
+/* --wall-kick: a move the kick list ranks below the threshold is refused.  A
+ * move with no rank at all (KICK_NONE) is always kept. */
+static int wall_refused(uint64_t h, Move m) { return kick_rank(h, m) < wall_kick; }
 static int kick_cmp(const void *a, const void *b) {
     const PePfx *x = &pe_pfx[*(const int *)a], *y = &pe_pfx[*(const int *)b];
     for (int i = 0; i < x->nm && i < y->nm; i++)
@@ -3133,6 +3164,7 @@ static Move pe_subprefix_move(const Pos *p, const Cand *cs, int n, int best,
                             (kick_rank(pos_hash(p), cs[i].m) == kick_rank(pos_hash(p), cs[b].m) &&
                              (pick_longest && line[i]->nm != line[b]->nm ? line[i]->nm > line[b]->nm : pe_pfx_prefers(line[i], line[b]))))) b = i;
         if (b < 0) return 0;
+        if (wall_refused(pos_hash(p), cs[b].m)) { line[b] = NULL; continue; }   /* --wall-kick */
         if (!pe_prefix_gate(p, cs, n, best, cs[b].m, line[b], gtrack, 1)) {
             if (won_out) *won_out = line[b]->won;
             return cs[b].m;
@@ -3329,6 +3361,7 @@ static Move pe_fusion_move(const Pos *p, const Cand *cs, int n, int best, const 
                 : sc[i] != sc[b] ? sc[i] > sc[b] : pe_pfx_prefers(x, y)) b = i;
         }
         if (b < 0) return 0;
+        if (wall_refused(pos_hash(p), cs[b].m)) { value[b] = 0; continue; }     /* --wall-kick */
         if (!pe_prefix_gate(p, cs, n, best, cs[b].m, &pe_pfx[line[b]], gtrack, 1)) {
             fz_last = cs[b].m;
             fz_last_won = pe_pfx[line[b]].won;
@@ -4232,8 +4265,10 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
             if (trace && reject)
                 tprintf("  path: %s prefix (forest/perhaps) %s\n", mode_name(), reject);
         }
+        /* --wall-kick: a move the kick list ranks below the threshold is refused,
+         * and the next variant takes over instead of it. */
         Move sm = mate || !sub_enabled ? 0 : pe_subprefix_move(p, cs, n, best, gtrack, &won);
-        if (sm) {
+        if (sm && !wall_refused(pos_hash(p), sm)) {
             if (trace) { char b[8]; move_to_str(sm, b);
                 tprintf("  path: %s sub-prefix (forest/perhaps, %s side): %s, same formation as in a line\n",
                        mode_name(), won ? "won" : "draw", b); }
@@ -4241,7 +4276,7 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
         }
         Move fm = mate || !fusion_enabled ? 0
                 : pe_fusion_move(p, cs, n, best, gtrack, root, gmv, gnm, &won);
-        if (fm) {
+        if (fm && !wall_refused(pos_hash(p), fm)) {
             if (trace) { char b[8]; move_to_str(fm, b);
                 tprintf("  path: %s fusion (forest/perhaps, %s side): %s %s\n",
                        mode_name(), won ? "won" : "draw", b, fz_note); }
@@ -4267,17 +4302,35 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
     if (voters_enabled) {
         voters_mirror_update(root, gmv, gnm, hist, co, p->side);
         Move vm = voters_elect(p, cs, n);
-        if (vm) return vm;
+        if (vm && !wall_refused(pos_hash(p), vm)) return vm;
     }
     if (fa_enabled && !voters_enabled) {
         /* explicit metric flags or CHESSY_POLICY keep their say */
         int fallback = fa_search && cur_policy == P_BASE &&
                        !(piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled);
         Move am = fa_move(p, cs, n, trace, fallback);
-        if (am) {
+        if (am && !wall_refused(pos_hash(p), am)) {
             if (trace) { char b[8]; move_to_str(am, b);
                 tprintf("  path: racy assault: %s (%s)\n", b, fa_note); }
             return am;
+        }
+    }
+    /* --wall-kick: the fallback candidate is refused when the kick list ranks
+     * it below the threshold; the best-ranked alternative takes its place. */
+    {
+        uint64_t h = pos_hash(p);
+        if (best >= 0 && wall_refused(h, cs[best].m)) {
+            int alt = -1;
+            for (int i = 0; i < n; i++)
+                if (i != best && !wall_refused(h, cs[i].m) &&
+                    (alt < 0 || kick_rank(h, cs[i].m) > kick_rank(h, cs[alt].m) ||
+                     (kick_rank(h, cs[i].m) == kick_rank(h, cs[alt].m) && candidate_better(&cs[i], &cs[alt])))) alt = i;
+            if (alt >= 0) {
+                if (trace) { char a[8], b[8]; move_to_str(cs[best].m, a); move_to_str(cs[alt].m, b);
+                    tprintf("  path: %s wall-kick: %s (rank %.3f) refused, %s (rank %.3f) takes its place\n",
+                            mode_name(), a, kick_rank(h, cs[best].m), b, kick_rank(h, cs[alt].m)); }
+                best = alt;
+            }
         }
     }
     if (trace && cs[best].tier == 3) tprintf("  path: a STRONG move exists (mate or free material): the best of them is played\n");
@@ -4923,8 +4976,8 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
         fprintf(f, "  explore=%d, pe_random_on=%d, pick_longest=%d\n", explore, pe_random_on, pick_longest);
         fprintf(f, "  perhaps: pe_pfx_on=%d, lines loaded=%d (cap PE_PFX_MAX=%d, PE_PFX_MOVES=%d), CHESSY_PERHAPS=%s, forest_flag=%s\n",
                 pe_pfx_on, pe_pfx_count, PE_PFX_MAX, PE_PFX_MOVES, env_or_unset("CHESSY_PERHAPS"), forest_path[0] ? forest_path : "(not set)");
-        fprintf(f, "  kicks: kick_count=%d, kick_min=%.3f, CHESSY_KICK=%s, CHESSY_KICK_MIN=%s\n",
-                kick_count, kick_min, env_or_unset("CHESSY_KICK"), env_or_unset("CHESSY_KICK_MIN"));
+        fprintf(f, "  kicks: kick_count=%d, kick_min=%.3f, wall_kick=%.3f, CHESSY_KICK=%s, CHESSY_KICK_MIN=%s\n",
+                kick_count, kick_min, wall_kick, env_or_unset("CHESSY_KICK"), env_or_unset("CHESSY_KICK_MIN"));
         fprintf(f, "  opponent prefix: CHESSY_OPPONENT_PREFIX=%s, opponent_prefix_ply=%d\n",
                 env_or_unset("CHESSY_OPPONENT_PREFIX"), opponent_prefix_ply);
         fprintf(f, "  env knobs: CHESSY_MEM=%s CHESSY_SEED=%s CHESSY_POLICY=%s CHESSY_DEPTH=%s CHESSY_THREADS=%s\n",
@@ -5504,7 +5557,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | -log /path/to/log_dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: -log DIR (write one maximally detailed decision log file per chosen move plus index.tsv into DIR; works in UCI and CLI modes) | --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: -log DIR (write one maximally detailed decision log file per chosen move plus index.tsv into DIR; works in UCI and CLI modes) | --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --wall-kick N (a sub-prefix, fusion or fallback move must rank at least N; default 50) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<dir|file|none> (SQLite forest/perhaps guidance used by --piece-economy from the start of the game; default forest/perhaps)\n");
         return 1;
     }

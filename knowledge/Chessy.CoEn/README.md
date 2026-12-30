@@ -337,8 +337,13 @@ preserved too:
         -start-prefix-from 3 \
         --atom-on IC --atom-off CASTLE
 
-The bridge-specific `-recording`, `-prefix-store`, and `-start-prefix-from`
-options can appear before or after engine options. `-start-prefix-from N`
+The bridge-specific `-recording`, `-prefix-store`, `-start-prefix-from` and
+`--wall-kick` options can appear before or after engine options. `--wall-kick N`
+(also `--wall-kick=N`) is passed on to Chessy as the kick-list rank threshold,
+see "Kick list" above; it must be a non-negative integer and is left out of the
+engine arguments when not given or when the engine binary does not accept it
+(the bridge probes the binary once at startup and drops the flag for an older
+engine instead of losing every game). `-start-prefix-from N`
 sets the maximum initial prefix length to N plies; the actual seed is
 `min(N, floor(first_capture_ply / 2))`. If omitted, the existing half-capture
 rule is used without a cap. Later losses still grow the saved prefix by one
@@ -450,6 +455,8 @@ Over several games, `d` is averaged: games with 14 and 20 plies give rank 17. **
 `-pick-longest-prefix` (or `--pick-longest-prefix`) picks the longest recorded line: among exact prefixes, and among equal ranks in sub-prefix and fusion.
 
 `CHESSY_KICK=none` turns ranking off.
+
+`--wall-kick N` (also `--wall-kick=N`) is the rank threshold a move must reach to be kept: a sub-prefix, fusion or fallback move whose rank is below `N` is refused in favour of the next candidate, and a fallback that picks a move the next variant ranks higher is replaced by that variant. `N` is a non-negative number of plies; the default is `50`, which is high enough that ordinary ranked deviations are kept and only immediate damage (rank 0) is refused. The flag is independent of `CHESSY_KICK_MIN`, which still gates the kick list itself. The value in force is printed in the `-log` header as `wall_kick=`.
 
 Playing strength of this version has not been measured.
 

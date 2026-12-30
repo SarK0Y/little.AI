@@ -253,6 +253,62 @@ class BotArgumentTests(unittest.TestCase):
         ])
         self.assertEqual(start_from, 7)
 
+    def test_wall_kick_is_forwarded_to_the_engine(self):
+        for args in (["--wall-kick", "50"], ["--wall-kick=50"]):
+            with self.subTest(args=args):
+                with mock.patch.object(lichess_bot, "engine_supports_wall_kick", return_value=True):
+                    _engine, engine_args, _recording, _prefix, _start_from = lichess_bot.parse_bot_args(
+                        ["./chessy"] + args)
+                self.assertEqual(engine_args, ["--wall-kick", "50"])
+
+    def test_wall_kick_keeps_other_engine_flags(self):
+        with mock.patch.object(lichess_bot, "engine_supports_wall_kick", return_value=True):
+            _engine, engine_args, _recording, _prefix, _start_from = lichess_bot.parse_bot_args([
+                "./chessy", "--atom-on", "IC", "--wall-kick", "7",
+            ])
+        self.assertEqual(engine_args, ["--atom-on", "IC", "--wall-kick", "7"])
+
+    def test_wall_kick_is_dropped_for_an_engine_that_rejects_it(self):
+        with mock.patch.object(lichess_bot, "engine_supports_wall_kick", return_value=False):
+            _engine, engine_args, _recording, _prefix, _start_from = lichess_bot.parse_bot_args([
+                "./chessy", "--atom-on", "IC", "--wall-kick", "7",
+            ])
+        self.assertEqual(engine_args, ["--atom-on", "IC"])
+
+    def test_wall_kick_is_not_sent_when_absent(self):
+        _engine, engine_args, _recording, _prefix, _start_from = lichess_bot.parse_bot_args([
+            "./chessy", "--atom-on", "IC",
+        ])
+        self.assertEqual(engine_args, ["--atom-on", "IC"])
+
+    def test_wall_kick_reaches_the_engine_process(self):
+        started = {}
+
+        class FakeProcess:
+            def __init__(self, args, **kwargs):
+                started["args"] = args
+                self.stdin = mock.MagicMock()
+                self.stdout = iter(["uciok\n", "readyok\n"])
+                self.poll = lambda: None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+        with mock.patch.object(lichess_bot.subprocess, "Popen", FakeProcess):
+            lichess_bot.UciEngine("./chessy", engine_args=["--wall-kick", "50"])
+        self.assertIn("--wall-kick", started["args"])
+        index = started["args"].index("--wall-kick")
+        self.assertEqual(started["args"][index + 1], "50")
+
+    def test_wall_kick_requires_non_negative_integer(self):
+        for args in (["--wall-kick"], ["--wall-kick", "-3"], ["--wall-kick", "abc"]):
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "--wall-kick requires"):
+                    lichess_bot.parse_bot_args(args)
+
     def test_start_prefix_from_requires_positive_integer(self):
         for args in (["-start-prefix-from"], ["-start-prefix-from", "0"],
                      ["-start-prefix-from", "abc"]):

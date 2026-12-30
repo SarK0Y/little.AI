@@ -552,6 +552,64 @@ def run(token, engine_path, engine_args=None, recording_dir=None, prefix_path=No
             backoff = min(backoff * 2, 30)
 
 
+def parse_wall_kick_value(text):
+    """Parse the --wall-kick rank threshold: a non-negative integer."""
+    try:
+        value = int(text)
+    except (TypeError, ValueError) as error:
+        raise ValueError("--wall-kick requires a non-negative integer rank") from error
+    if value < 0:
+        raise ValueError("--wall-kick requires a non-negative integer rank")
+    return value
+
+
+def engine_supports_wall_kick(engine_path):
+    """True when the engine binary accepts --wall-kick.
+
+    Chessy prints its usage and exits when it meets a flag it does not know, so
+    a probe run is the reliable check.  The probe asks for a mode that finishes
+    immediately, so it never starts a UCI session or reads a forest archive.
+    """
+    try:
+        completed = subprocess.run(
+            [engine_path, "--wall-kick", "50", "explain", "8/8/8/8/8/8/8/K6k w - - 0 1"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    text = (completed.stderr or "") + (completed.stdout or "")
+    return completed.returncode == 0 and "usage: chessy" not in text
+
+
+def normalize_wall_kick_args(engine_args, wall_kick, engine_path=None):
+    """Forward the wrapper's --wall-kick to the engine in one canonical form.
+
+    The wrapper accepts both ``--wall-kick 50`` and ``--wall-kick=50``; the
+    engine is handed the canonical ``--wall-kick 50`` pair once, so the rank
+    threshold is never lost or duplicated when other engine flags follow it.
+    A Chessy build that does not know the flag would print its usage and exit,
+    so the option is dropped for such a binary instead of breaking every game.
+    """
+    result = []
+    skip = False
+    for index, arg in enumerate(engine_args):
+        if skip:
+            skip = False
+            continue
+        if arg == "--wall-kick":
+            skip = True
+            continue
+        if arg.startswith("--wall-kick="):
+            continue
+        result.append(arg)
+    if engine_path is not None and not engine_supports_wall_kick(engine_path):
+        print("lichess_bot: {} does not support --wall-kick; dropping it".format(engine_path),
+              file=sys.stderr)
+        return result
+    result.extend(["--wall-kick", str(wall_kick)])
+    return result
+
+
 def parse_bot_args(args):
     """Separate bridge options from the engine path and opaque engine argv.
 
@@ -562,6 +620,7 @@ def parse_bot_args(args):
     recording_dir = None
     prefix_path = prefix_store_path()
     start_prefix_from = None
+    wall_kick = None
     engine_path = "./chessy"
     engine_path_set = False
     engine_options_started = False
@@ -603,6 +662,14 @@ def parse_bot_args(args):
             if start_prefix_from < 1:
                 raise ValueError("-start-prefix-from requires a positive ply count")
             i += 1
+        elif arg == "--wall-kick":
+            if i + 1 >= len(args):
+                raise ValueError("--wall-kick requires a non-negative integer rank")
+            wall_kick = parse_wall_kick_value(args[i + 1])
+            i += 2
+        elif arg.startswith("--wall-kick="):
+            wall_kick = parse_wall_kick_value(arg.split("=", 1)[1])
+            i += 1
         elif arg == "--":
             engine_options_started = True
             engine_args.extend(args[i + 1:])
@@ -615,6 +682,8 @@ def parse_bot_args(args):
             engine_options_started = True
             engine_args.append(arg)
             i += 1
+    if wall_kick is not None:
+        engine_args = normalize_wall_kick_args(engine_args, wall_kick, engine_path)
     return engine_path, engine_args, recording_dir, prefix_path, start_prefix_from
 
 
