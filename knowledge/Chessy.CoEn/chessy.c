@@ -77,6 +77,7 @@ static int pe_repeat_cost = 32;
 static int fa_enabled = 1;           /* racy assaults; --no-fa */
 static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
 static int fusion_enabled = 1;       /* fusion step; --no-fusion */
+static int forest_enabled = 1;       /* forest/perhaps guidance; -no-forest */
 static int fa_search;                /* --fa-search: search when the race gains nothing */
 /* fa_paths (--fa-paths N, 0 = off) and fa_squeeze (--fa-squeeze) live in SearchState (ss->fa_paths / ss->fa_squeeze). */
 static char forest_path[2048];       /* -forest /path/to/forest: overrides CHESSY_PERHAPS and the forest/perhaps default */
@@ -272,6 +273,9 @@ static int parse_atom_flags(int *argc, char **argv) {
             fa_paths = atoi(argv[++i]);
             if (fa_paths < 0) fa_paths = 0;
             if (fa_paths > 64) fa_paths = 64;
+            continue;
+        } else if (!strcmp(arg, "-no-forest") || !strcmp(arg, "--no-forest")) {
+            forest_enabled = 0;
             continue;
         } else if (!strcmp(arg, "-forest") || !strcmp(arg, "--forest")) {
             if (i + 1 >= *argc) { fprintf(stderr, "%s needs a path\n", arg); return 0; }
@@ -1688,6 +1692,7 @@ static uint64_t opponent_prefix_root_hash;
 
 static int opponent_prefix_load(void) {
     opponent_prefix_count = 0;
+    if (!forest_enabled) return 1;         /* -no-forest: no opponent prefix either */
     const char *prefix = getenv("CHESSY_OPPONENT_PREFIX");
     if (!prefix || !*prefix) return 1;
     Pos p; pos_from_fen(&p, START_FEN);
@@ -1719,6 +1724,7 @@ static int opponent_prefix_load(void) {
 }
 
 static Move opponent_prefix_move(const Pos *p) {
+    if (!forest_enabled) return 0;         /* -no-forest: no prefix following at all */
     if (opponent_prefix_ply < 0 || pos_hash(p) != opponent_prefix_root_hash)
         return 0; /* apply only at the current UCI root, never in search descendants */
     if (opponent_prefix_ply >= opponent_prefix_count) return 0;
@@ -1945,7 +1951,7 @@ static int evaluate_moves(const Pos *p, const uint64_t *hist, int nh, Co *co, Ca
     Move lm[256]; int n = gen_legal(p, lm);
     *ctx = set_context(co, p);
     int base_hold = atom_enabled[A_IC] && !in_check(p, p->side) ? hold_area(p, p->side ^ 1) : -1;
-    BookE *prefix = book_on && atom_enabled[A_PREFIX] ? book_slot(pos_hash(p), 0) : NULL;
+    BookE *prefix = forest_enabled && book_on && atom_enabled[A_PREFIX] ? book_slot(pos_hash(p), 0) : NULL;
     if (prefix && !prefix->stable) prefix = NULL;
     Move opponent_prefix = atom_enabled[A_EXACT_PREFIX] ? opponent_prefix_move(p) : 0;
     if (opponent_prefix) {
@@ -2984,6 +2990,7 @@ static void kick_build(void) {
  * it only means the original piece-economy behavior applies (1.3). */
 static void pe_pfx_load(void) {
     pe_pfx_count = pe_pfx_on = 0;
+    if (!forest_enabled) return;           /* -no-forest: no archive, no kicks, no prefix steps */
     const char *kick = getenv("CHESSY_KICK");
     if (!guided() && kick && !strcmp(kick, "none")) return;   /* kicks apply in every mode */
     const char *path = getenv("CHESSY_PERHAPS");
@@ -4806,6 +4813,7 @@ static void compact_active_line(char *buf, size_t cap) {
     APP(mem_on ? " mem" : " no-mem");
     if (explore) APP(" explore");
     if (pe_pfx_on) APP(" pe-pfx=%d", pe_pfx_count);
+    if (!forest_enabled) APP(" forest=off");
     if (kick_count > 0) APP(" kicks=%d", kick_count);
     if (ap_cur) APP(" ap=%d", ap_cur);
     if (poc_cur) APP(" poc=%d", poc_cur);
@@ -4974,8 +4982,8 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
             fprintf(f, "  self-play book at this position: %s (n=%u, mover pts2=%u)\n", b, be->n, be->pts2);
         } else fprintf(f, "  self-play book at this position: (none)\n");
         fprintf(f, "  explore=%d, pe_random_on=%d, pick_longest=%d\n", explore, pe_random_on, pick_longest);
-        fprintf(f, "  perhaps: pe_pfx_on=%d, lines loaded=%d (cap PE_PFX_MAX=%d, PE_PFX_MOVES=%d), CHESSY_PERHAPS=%s, forest_flag=%s\n",
-                pe_pfx_on, pe_pfx_count, PE_PFX_MAX, PE_PFX_MOVES, env_or_unset("CHESSY_PERHAPS"), forest_path[0] ? forest_path : "(not set)");
+        fprintf(f, "  perhaps: pe_pfx_on=%d, forest_enabled=%d, lines loaded=%d (cap PE_PFX_MAX=%d, PE_PFX_MOVES=%d), CHESSY_PERHAPS=%s, forest_flag=%s\n",
+                pe_pfx_on, forest_enabled, pe_pfx_count, PE_PFX_MAX, PE_PFX_MOVES, env_or_unset("CHESSY_PERHAPS"), forest_path[0] ? forest_path : "(not set)");
         fprintf(f, "  kicks: kick_count=%d, kick_min=%.3f, wall_kick=%.3f, CHESSY_KICK=%s, CHESSY_KICK_MIN=%s\n",
                 kick_count, kick_min, wall_kick, env_or_unset("CHESSY_KICK"), env_or_unset("CHESSY_KICK_MIN"));
         fprintf(f, "  opponent prefix: CHESSY_OPPONENT_PREFIX=%s, opponent_prefix_ply=%d\n",
@@ -5557,7 +5565,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | -log /path/to/log_dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: -log DIR (write one maximally detailed decision log file per chosen move plus index.tsv into DIR; works in UCI and CLI modes) | --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --wall-kick N (a sub-prefix, fusion or fallback move must rank at least N; default 50) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: -log DIR (write one maximally detailed decision log file per chosen move plus index.tsv into DIR; works in UCI and CLI modes) | --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | -no-forest (switch every forest/perhaps prefix step and the kick list off) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --wall-kick N (a sub-prefix, fusion or fallback move must rank at least N; default 50) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<dir|file|none> (SQLite forest/perhaps guidance used by --piece-economy from the start of the game; default forest/perhaps)\n");
         return 1;
     }
