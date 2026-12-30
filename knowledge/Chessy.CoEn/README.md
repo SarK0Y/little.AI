@@ -106,6 +106,44 @@ Example, back-rank check (2 workable moves): the tier ranking prefers `e1d2` (Po
       depth 6: node budget (6000) exhausted, keeping the result of depth 5
     engine plays: e1e2
 
+## Decision logs: `-log /path/to/log_dir`
+
+Pass `-log DIR` (alias `--log DIR`) to write one maximally detailed plain-text log file for **every move decision** into `DIR`. It works in UCI mode (`./chessy -log DIR`) and in CLI modes (`bestmove`, `why`, `vsrandom`, `selfplay`, `duel`, `arena`, `train`), before or after the mode and FEN like the other flags:
+
+    ./chessy -log /path/to/log_dir                      # UCI: one .log file per `go` decision
+    ./chessy bestmove "6k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1" -log /path/to/log_dir
+    ./chessy -log /path/to/log_dir --piece-economy vsrandom 10
+
+- **Directory handling.** `DIR` is created (including missing parent directories) if it does not exist, and may already exist. If the `-log` argument is missing/empty or `DIR` cannot be created or is an existing regular file, Chessy prints a message to stderr and exits with code 2 before starting. If `DIR` becomes unwritable mid-run, Chessy warns on stderr and still plays the move.
+- **UCI stdout stays clean.** All decision trace output is routed into the log file, so stdout carries only protocol lines (`id`, `uciok`, `info string ...`, `bestmove ...`). Without `-log`, `trace` still defaults to stdout, so `./chessy why` output is unchanged. (`why` combined with `-log` captures the live `choose` trace into the `.log` file and still prints `why`'s numbered explanation sections on stdout.)
+- **What counts as a decision.** Each real move decision made through `choose()` is logged once, including UCI `go`, `bestmove`, `why`, and game loops (`vsrandom`, `selfplay`, `duel`, `arena`, `train`). Internal counterfactual branch playouts in `replay_losses` and prefix-growth rollout playouts in `prefix_iteration` are suppressed so training rollouts do not flood the directory, and search-tree nodes never create files.
+- **File names (collision-safe across processes).** Each log is written to a hidden `.decision-<pid>-<seq>.tmp` file and atomically renamed once complete, to:
+
+      [<sanitized CHESSY_GAME_ID>-]<YYYYMMDD-HHMMSS>-<pid>-<seq6>-ply<N>-<w|b>-<move>.log
+
+  `<seq6>` restarts at 1 per process and `<pid>` is the process id, so several Chessy processes (for example concurrent bot games) can share one `DIR` without overwriting each other's `.log` files. Positions with no legal moves (checkmate/stalemate) also get a log, with `CHOSEN MOVE: none` and `legal move count: 0`.
+- **`index.tsv`.** Appended to in `DIR` after each completed log (header `epoch\tseq\tpid\tply\tmove\tms\tfen_before\tfen_after` written once when the file is empty), giving a quick tab-separated index of all logged decisions.
+
+Each `.log` file has a header block plus seven numbered sections:
+
+1. **Position** — header metadata (wall-clock timestamp and epoch, caller such as `uci:go depth 4` or `cli:bestmove`, full command line, working directory, PID, per-process sequence, `CHESSY_GAME_ID`/`CHESSY_GAME_COLOR`), FEN before the move, position hash, fullmove number and side to move, halfmove clock, castling rights, en-passant square, whether the side to move is in check, how often the position hash occurs in history, legal move count, root FEN and game ply `gnm`, the UCI moves played from root, history hash count, an ASCII board, and the complete list of legal moves in UCI notation.
+2. **Engine configuration at decision time** — policy (`POLNAME`), `small_set`, `node_limit`, `max_depth`, `threads`, `guided()` and `mode_name()`, piece-economy / GPP / MLM / QM settings (`pe_repeat_cost`, `tolerance_ratio`, etc.), `fa` / `fa_search` / `fa_squeeze` / `fa_paths` / sub-prefix / fusion flags, voter flags and per-voter on/off states, memory and book stats and the self-play book entry at this hash (if any), `explore` / `pe_random_on` / `pick_longest`, `perhaps` lines loaded and `CHESSY_PERHAPS`, kick-list counts and thresholds, opponent prefix state, key `CHESSY_*` environment variables, disabled atoms, and the full piece list with squares.
+3. **Live decision trace** — the full `choose` trace captured with `trace` enabled into the file: `path:` lines (which instinct/prefix/sub-prefix/fusion/voter/STRONG branch ran, plus prefix gate refusals and kick-list/mate-in-one guard replacements), `workable set:` line, brute-force `depth N:` lines with node counts (or `fa_move` racy-assault path analysis), and guard overrides. Because this trace comes from `choose` itself, the move logged here is exactly the move played, including post-`choose_move` guard replacements.
+4. **Chosen move summary** — `CHOSEN MOVE` in UCI, numeric move code, from/to squares and promotion, position hash after, FEN after, side to move and check status after, resulting game state (`ongoing`, `checkmate`, `stalemate`, `50-move rule reached`) and opponent legal reply count, post-move repetition count, `from_prefix`, `kick_rank`, `allows_mate_in_one(chosen)`, `fa_last`/`fa_note` and `voters_last`/`voters_note`, elapsed decision time in ms, and node/search counter deltas (`nodes`, `bf_calls`, `bf_nodes`).
+5. **LCM context and atom masks** — phase (opening/middlegame/endgame), material balance, TRADE polarity flip, modules on/off, and for every atom (`N_ATOMS`): `atom_enabled`, L1 `mask.on`, L2 `mask.flip`, L3 `mask.emp`.
+6. **Chosen candidate in detail** and 7. **All root candidates** — section 6 breaks down the chosen candidate; section 7 prints a summary table of **all** legal candidates in CoEn best-first order (rank, move, tier, instinct rank name and number, key, gain, loss, net, AP, IC, Poc, forced NOGO/STRONG, `<-- CHOSEN` marker) followed by a full individual breakdown of **every** candidate: move code and squares, tier, instinct rank, key, support, all five DPLL forced outputs (`STRONG GOOD BAD FORBID NOGO` as `forced-true(1)` / `false(0)` / `open(2)` / `contradiction(-1)`), material metrics (`gain`, `threat`, `net`, `al_loss`, `al_heavy_ply`), mobility/tempo/position metrics (`ourmob`, `oppmoves`, `poc`, `ic_delta`, `pst`, `clr_delta`), `ap`, memory (`memn`, `mempct`), fatal checker (`offense`, `nfatal`, `fatal_loss`, `fatal_kind`), mate-threat checker (`h2_mate`, `h2_ply`), mutual support (`ms_after`, `ms_delta`, `ms_broken`, `ms_fresh`), `kick_rank`/`kicked`/`allows_mate_in_one`, active atoms, masked atoms, non-zero raw observations `obs[]`, and every CoEn rule that fired for that candidate (`[MODULE] antecedent -> output`).
+
+Notes: sections 6–7 re-run `evaluate_moves` on the root position after `choose` finishes (without re-running `choose`, so the played move is never changed); raw integer sentinels are printed verbatim (for example `al_heavy_ply=2147483647` when no heavy loss applies). Logging adds one extra `evaluate_moves` pass plus file I/O per decision and typically writes tens of KB per `.log` file.
+
+### Logging Lichess bot decisions
+
+`lichess_bot.py` forwards engine flags unchanged, so `-log` works there too (use an absolute path so it does not depend on the bot's working directory):
+
+    python3 lichess_bot.py ./chessy -log /path/to/log_dir
+    python3 lichess_bot.py ./chessy -recording ./lichess-recordings -log /path/to/log_dir
+
+When `CHESSY_GAME_ID` is set (as with `-recording` on the bot), its sanitized form is included in each log's filename so logs can be matched to recorded games.
+
 ## Policy: the workable set narrows with every move
 Chess is a game of prefixes: stay on a workable line or collapse. For each position CoEn derives the **workable set** W: legal moves not marked NOGO (loses material by static exchange, or forbidden), and not soft-BAD if that leaves anything. Then:
 1. a STRONG move (mate, free material) is always taken;
@@ -257,6 +295,7 @@ Set `KAA_RULES=path` to load a different bootstrap rule file; its format is docu
     ./chessy explain [fen]    # context, modules, and every move with its atoms and forced outputs
     ./chessy why [fen]        # the decision path, rules fired, ranking
     ./chessy bestmove [fen]
+    ./chessy -log /path/to/log_dir   # write one maximally detailed log per decision (UCI or CLI)
     ./chessy duel 100 bf base  # policy against policy (CHESSY_MEM=none CHESSY_BOOK=none for rules only)
     ./chessy vsrandom N
     ./chessy train 6 100 400 2 4   # self-play + failure replay, measures each round (about 40 s/round)

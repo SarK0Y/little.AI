@@ -23,6 +23,7 @@ test: all
 	./test_assault
 	python3 -m unittest -v test_lichess_bot.py
 	python3 -m unittest -v test_forest.py
+	python3 -m unittest -v test_decision_log.py
 	@test "$$(./perft 4)" = 197281 && echo "perft startpos d4 ok"
 	@test "$$(./perft 3 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1')" = 97862 && echo "perft kiwipete d3 ok"
 	@test "$$(./perft 4 '8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1')" = 43238 && echo "perft pos3 d4 ok"
