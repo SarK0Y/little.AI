@@ -165,6 +165,8 @@ static int voters_set_list(const char *s) {
     return 1;
 }
 static char log_dir[2048];             /* -log DIR: write one maximally detailed log file per decision into DIR */
+static char compact_log_dir[2048];     /* -compact-log DIR: one log file per game, only info that affects each move */
+static int coen_pick_kind;             /* how choose_inner decided: 0 = traced branch, 1 = CoEn candidate ranking, 2 = guard override */
 static char saved_cmdline[2048];
 static char log_caller[128] = "choose";
 
@@ -266,6 +268,13 @@ static int parse_atom_flags(int *argc, char **argv) {
                 return 0;
             }
             snprintf(log_dir, sizeof log_dir, "%s", argv[i]);
+            continue;
+        } else if (!strcmp(arg, "-compact-log") || !strcmp(arg, "--compact-log")) {
+            if (++i >= *argc || !argv[i][0] || !ensure_dir(argv[i])) {
+                fprintf(stderr, "chessy: %s requires a writable directory path%s%s\n", arg, i < *argc ? ": " : "", i < *argc ? argv[i] : "");
+                return 0;
+            }
+            snprintf(compact_log_dir, sizeof compact_log_dir, "%s", argv[i]);
             continue;
         } else if (!strcmp(arg, "--fa-squeeze")) {
             fa_squeeze = 1;
@@ -2514,6 +2523,7 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
         atomic_store(&nodes, 0);
         brute_force_par(p, nc, &root_track, order, &best);
         bf_nodes += atomic_load(&nodes);
+        if (trace) { char b[8]; move_to_str(best, b); tprintf("  path: brute force picked %s\n", b); }
         return best;
     }
     atomic_store(&nodes, 0);
@@ -2539,6 +2549,7 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
         if (alpha > 29000) break;                                    /* mate found */
     }
     bf_nodes += atomic_load(&nodes);
+    if (trace) { char b[8]; move_to_str(best, b); tprintf("  path: brute force picked %s\n", b); }
     return best;
 }
 
@@ -4185,6 +4196,7 @@ static Move voters_elect(const Pos *p, const Cand *cs, int n) {
 
 static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack,
                         const Pos *root, const Move *gmv, int gnm) {
+    coen_pick_kind = 0;
     Cand cs[256]; Ctx ctx;
     int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
     if (!n) return 0;
@@ -4310,7 +4322,12 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
             return brute_force(p, cand, nw);
         }
         if (mlm_enabled) return cs[mlm_pick(p, cs, n)].m;
-        if (pol == P_RNG || pol == P_RNGBF) return cs[W[rnd() % (unsigned)nw]].m;
+        if (pol == P_RNG || pol == P_RNGBF) {
+            int pi = W[rnd() % (unsigned)nw];
+            if (trace) { char b[8]; move_to_str(cs[pi].m, b);
+                tprintf("  path: policy %s random pick from %d workable moves: %s\n", POLNAME[pol], nw, b); }
+            return cs[pi].m;
+        }
         if (pol == P_VIOLENT || pol == P_KILL) {                                         /* kill rate: capture, check, narrow */
             Pos q = *p; q.side ^= 1; q.ep = -1; Move tl[256]; int nullmob = gen_legal(&q, tl);
             int bi = W[0], bk = -1000000;
@@ -4319,6 +4336,8 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
                 int kill = c->ev.gain * 2 + (c->ev.obs[A_CHECK] ? 200 : 0) + (nullmob - c->ev.oppmoves) * 8 - c->ev.threat + (int)(rnd() % 7);
                 if (kill > bk) { bk = kill; bi = W[i]; }
             }
+            if (trace) { char b[8]; move_to_str(cs[bi].m, b);
+                tprintf("  path: policy %s kill score %d: %s chosen among %d workable moves\n", POLNAME[pol], bk, b, nw); }
             return cs[bi].m;
         }
 
@@ -4334,7 +4353,16 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
         for (int i = 0; i < n; i++)
             if (cs[i].instinct_rank == cs[best].instinct_rank && cs[i].key >= cs[best].key - 2) pool[k++] = i;
         best = pool[rnd() % k];
+        if (trace) {
+            char b[8], plist[512] = ""; size_t u = 0; move_to_str(cs[best].m, b);
+            for (int i = 0; i < k && u < sizeof(plist) - 10; i++) {
+                char pm[8]; move_to_str(cs[pool[i]].m, pm);
+                u += (size_t)snprintf(plist + u, sizeof(plist) - u, "%s%s", i ? " " : "", pm);
+            }
+            tprintf("  path: explore: random pick from %d near-top candidates [%s]: %s\n", k, plist, b);
+        }
     }
+    coen_pick_kind = 1;
     return cs[best].m;
 }
 
@@ -4366,9 +4394,16 @@ static Move choose_inner(const Pos *p, const uint64_t *hist, int nh, Co *co, con
     for (int i = 0; i < n; i++)
         if (!allows_mate_in_one(p, cs[i].m) && (best < 0 || kick_rank(h, cs[i].m) > kick_rank(h, cs[best].m) ||
                 (kick_rank(h, cs[i].m) == kick_rank(h, cs[best].m) && candidate_better(&cs[i], &cs[best])))) best = i;
-    if (best < 0 || cs[best].m == m) return m;
+    if (best < 0 || cs[best].m == m) {
+        coen_pick_kind = 0;
+        if (trace) { char a[8]; move_to_str(m, a);
+            tprintf("  path: %s guard: keeps %s (kick_rank=%.3f; %s)\n", banned ? "kick-list" : "mate-in-one", a,
+                    kick_rank(h, m), best < 0 ? "no move avoids mate in one" : "it is still the best-ranked safe move"); }
+        return m;
+    }
     if (trace) { char a[8], b[8]; move_to_str(m, a); move_to_str(cs[best].m, b);
         tprintf("  path: %s guard: %s replaces %s\n", banned ? "kick-list" : "mate-in-one", b, a); }
+    coen_pick_kind = 2;
     return cs[best].m;
 }
 
@@ -4656,32 +4691,161 @@ static void print_eval_detail(FILE *f, Co *co, const Pos *p, uint64_t h, const C
     print_derivation_to(f, co, c);
 }
 
+static void log_safe_id(char *out, size_t cap) {
+    int k = 0;
+    const char *gid = getenv("CHESSY_GAME_ID");
+    if (gid && cap >= 2) {
+        for (const unsigned char *q = (const unsigned char *)gid; *q && k < 64; q++)
+            if ((*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') || (*q >= '0' && *q <= '9') || *q == '_' || *q == '-')
+                out[k++] = (char)*q;
+        if (k && (size_t)k + 1 < cap) out[k++] = '-';
+    }
+    out[k] = 0;
+}
+
+/* ---------- compact game log (-compact-log DIR): one file per game, only what decided each move ---------- */
+static FILE *compact_fp;
+static Pos compact_last_pos;
+static int compact_last_gnm, compact_atexit_done;
+static unsigned long compact_game_seq;
+static char compact_active[1024];
+
+static void compact_log_end(const Game *g) {
+    if (!compact_fp) return;
+    const Pos *pos = g ? &g->pos : &compact_last_pos;
+    Move lg[256]; int n = gen_legal(pos, lg), res = -1;
+    const char *reason = "game not finished at log close";
+    if (!n) { res = in_check(pos, pos->side) ? (pos->side == WHITE ? 0 : 2) : 1; reason = in_check(pos, pos->side) ? "checkmate" : "stalemate"; }
+    else if (pos->half >= 100) { res = 1; reason = "50-move rule"; }
+    fprintf(compact_fp, "\nend: result=%s (%s)\n", res_str(res), reason);
+    if (g && g->nm > 0) {
+        fprintf(compact_fp, "moves (%d plies):", g->nm);
+        for (int i = 0; i < g->nm; i++) { char b[8]; move_to_str(g->mv[i], b); fprintf(compact_fp, " %s", b); }
+        fprintf(compact_fp, "\n");
+    }
+    fclose(compact_fp);
+    compact_fp = NULL;
+}
+static void compact_log_atexit(void) { compact_log_end(NULL); }
+
+static void compact_active_line(char *buf, size_t cap) {
+    size_t u = 0; buf[0] = 0; const char *s = "";
+#define APP(...) do { if (u < cap) { int w_ = snprintf(buf + u, cap - u, __VA_ARGS__); if (w_ > 0) u += (size_t)w_; } } while (0)
+    APP("policy=%s depth=%d nodes=%ld", POLNAME[cur_policy], max_depth, node_limit);
+    if (threads > 1) APP(" threads=%d", threads);
+    if (cur_policy != P_BASE) APP(" small=%d", small_set);
+    if (piece_economy_enabled) APP(" pe(cost=%d)", pe_repeat_cost);
+    if (gpp_enabled) APP(" gpp");
+    if (mlm_enabled) APP(" mlm");
+    if (qm_enabled) APP(" qm");
+    if (!fa_enabled) APP(" no-fa");
+    else if (fa_search || fa_paths || fa_squeeze) {
+        APP(" fa(");
+        if (fa_search) { APP("%ssearch", s); s = ","; }
+        if (fa_paths) { APP("%spaths=%d", s, fa_paths); s = ","; }
+        if (fa_squeeze) { APP("%ssqueeze", s); s = ","; }
+        APP(")");
+    }
+    if (voters_enabled) APP(mirror_rule ? " voters+mirror" : " voters");
+    if (!sub_enabled) APP(" no-sub");
+    if (!fusion_enabled) APP(" no-fusion");
+    if (!book_on) APP(" no-book");
+    APP(mem_on ? " mem" : " no-mem");
+    if (explore) APP(" explore");
+    if (pe_pfx_on) APP(" pe-pfx=%d", pe_pfx_count);
+    if (kick_count > 0) APP(" kicks=%d", kick_count);
+    if (ap_cur) APP(" ap=%d", ap_cur);
+    if (poc_cur) APP(" poc=%d", poc_cur);
+    if (fatal_cur) APP(" fatal=%d", fatal_cur);
+    if (ms_cur) APP(" ms=%d", ms_cur);
+    if (threat_cur) APP(" threat=%d", threat_cur);
+    if (narrow_w_g) APP(" narrow=%d", narrow_w_g);
+    s = "";
+    for (int a = 0; a < N_INPUT; a++) if (!atom_enabled[a]) {
+        APP("%s%s", s[0] ? s : " atom-off=", NAMES[a]); s = ",";
+    }
+    if (opponent_prefix_ply >= 0 && opponent_prefix_count > 0) APP(" opp-prefix=%d", opponent_prefix_count);
+#undef APP
+}
+
+/* First differing check in candidate_better between x (chosen) and y (runner-up): the exact reason x beat y. */
+static void cand_decisive_diff(const Cand *x, const Cand *y, char *out, size_t cap) {
+    char r1[32], r2[32];
+    if ((x->instinct_rank == R_EXACT_PREFIX) != (y->instinct_rank == R_EXACT_PREFIX))
+        snprintf(out, cap, "EXACT_PREFIX rank");
+    else if ((atom_enabled[A_MATE] && x->ev.obs[A_MATE]) != (atom_enabled[A_MATE] && y->ev.obs[A_MATE]))
+        snprintf(out, cap, "mate-in-hand MATE atom (%d vs %d)", !!x->ev.obs[A_MATE], !!y->ev.obs[A_MATE]);
+    else if ((x->f[0] == 1) != (y->f[0] == 1))
+        snprintf(out, cap, "STRONG forced (%d vs %d)", x->f[0] == 1, y->f[0] == 1);
+    else if ((x->f[4] != 1) != (y->f[4] != 1))
+        snprintf(out, cap, "not NOGO (nogo=%d vs %d)", x->f[4] == 1, y->f[4] == 1);
+    else if ((x->tier >= 0) != (y->tier >= 0))
+        snprintf(out, cap, "tier >= 0 (tier %d vs %d)", x->tier, y->tier);
+    else if (x->tier < 0 && x->ev.net != y->ev.net)
+        snprintf(out, cap, "smaller material loss net=%d vs %d", x->ev.net, y->ev.net);
+    else if ((x->instinct_rank == R_PREFIX) != (y->instinct_rank == R_PREFIX))
+        snprintf(out, cap, "book PREFIX rank");
+    else if (x->instinct_rank != y->instinct_rank)
+        snprintf(out, cap, "instinct rank %s vs %s", rank_name_log(x->instinct_rank, r1, sizeof r1),
+                 rank_name_log(y->instinct_rank, r2, sizeof r2));
+    else if (x->instinct_rank == R_IC && x->ev.ic_delta != y->ev.ic_delta)
+        snprintf(out, cap, "IC reduction ic_delta=%d vs %d", x->ev.ic_delta, y->ev.ic_delta);
+    else if (x->key != y->key)
+        snprintf(out, cap, "CoEn key=%lld vs %lld", (long long)x->key, (long long)y->key);
+    else
+        snprintf(out, cap, "exact tie on ranking fields (chosen first in candidate order)");
+}
+
+static FILE *compact_open_game(const Pos *p, const Pos *root, const char *tstamp, const char *tstamp_compact) {
+    if (compact_fp) return compact_fp;
+    if (!ensure_dir(compact_log_dir)) {
+        fprintf(stderr, "chessy: -compact-log cannot access directory '%s'; decision not logged\n", compact_log_dir);
+        return NULL;
+    }
+    unsigned long gseq = ++compact_game_seq;
+    char safe_id[80], final_path[4096];
+    log_safe_id(safe_id, sizeof safe_id);
+    snprintf(final_path, sizeof final_path, "%s/%s%s-%ld-g%04lu.log",
+             compact_log_dir, safe_id, tstamp_compact, (long)getpid(), gseq);
+    FILE *f = fopen(final_path, "w");
+    if (!f) {
+        fprintf(stderr, "chessy: -compact-log cannot write '%s'; decision not logged\n", final_path);
+        return NULL;
+    }
+    compact_fp = f;
+    compact_last_pos = root ? *root : *p;
+    if (!compact_atexit_done) { atexit(compact_log_atexit); compact_atexit_done = 1; }
+    fprintf(f, "Chessy.CoEn compact game log\nstarted: %s  pid=%ld  game_seq=%lu\n", tstamp, (long)getpid(), gseq);
+    const char *gid = getenv("CHESSY_GAME_ID");
+    if (gid && *gid) fprintf(f, "game id: %s\n", gid);
+    char rfen[100]; pos_to_fen(root ? root : p, rfen);
+    fprintf(f, "%s: %s\n", root ? "start FEN" : "position FEN", rfen);
+    if (getenv("CHESSY_SEED")) fprintf(f, "CHESSY_SEED: %s\n", getenv("CHESSY_SEED"));
+    compact_active[0] = 0;
+    return f;
+}
+
 static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const PieceTrack *gtrack,
                    const Pos *root, const Move *gmv, int gnm) {
-    if (!log_dir[0] || decision_log_busy) return choose_inner(p, hist, nh, co, gtrack, root, gmv, gnm);
-    if (!ensure_dir(log_dir)) {
-        fprintf(stderr, "chessy: -log cannot access directory '%s'; decision not logged\n", log_dir);
+    if ((!log_dir[0] && !compact_log_dir[0]) || decision_log_busy)
         return choose_inner(p, hist, nh, co, gtrack, root, gmv, gnm);
-    }
     unsigned long seq = ++decision_log_seq;
-    char tmp_path[4096], final_path[4096];
-    snprintf(tmp_path, sizeof tmp_path, "%s/.decision-%ld-%lu.tmp", log_dir, (long)getpid(), seq);
-    FILE *f = fopen(tmp_path, "w");
-    if (!f) {
-        fprintf(stderr, "chessy: -log cannot write '%s'; decision not logged\n", tmp_path);
-        return choose_inner(p, hist, nh, co, gtrack, root, gmv, gnm);
+    char tmp_path[4096] = "", final_path[4096];
+    FILE *f = NULL;
+    if (log_dir[0]) {
+        if (!ensure_dir(log_dir)) fprintf(stderr, "chessy: -log cannot access directory '%s'; detailed decision not logged\n", log_dir);
+        else {
+            snprintf(tmp_path, sizeof tmp_path, "%s/.decision-%ld-%lu.tmp", log_dir, (long)getpid(), seq);
+            f = fopen(tmp_path, "w");
+            if (!f) fprintf(stderr, "chessy: -log cannot write '%s'; detailed decision not logged\n", tmp_path);
+        }
+        if (!f && !compact_log_dir[0]) return choose_inner(p, hist, nh, co, gtrack, root, gmv, gnm);
     }
     decision_log_busy = 1;
 
     char fen[100], root_fen[100], epb[4], castb[8];
     pos_to_fen(p, fen);
     if (root) pos_to_fen(root, root_fen); else snprintf(root_fen, sizeof root_fen, "%s", START_FEN);
-    castb[0] = 0;
-    if (p->castle & 1) strcat(castb, "K");
-    if (p->castle & 2) strcat(castb, "Q");
-    if (p->castle & 4) strcat(castb, "k");
-    if (p->castle & 8) strcat(castb, "q");
-    if (!castb[0]) strcpy(castb, "-");
     time_t now = time(NULL);
     struct tm tmv;
     localtime_r(&now, &tmv);
@@ -4691,95 +4855,110 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     long long nodes_before = atomic_load(&nodes), bf_calls_before = bf_calls, bf_nodes_before = bf_nodes;
-
-    fprintf(f, "================================================================================\n");
-    fprintf(f, "Chessy.CoEn decision log #%lu\n", seq);
-    fprintf(f, "================================================================================\n");
-    fprintf(f, "timestamp:          %s (epoch %ld)\n", tstamp, (long)now);
-    fprintf(f, "caller:             %s\n", log_caller);
-    fprintf(f, "command line:       %s\n", saved_cmdline);
-    char cwd[2048];
-    fprintf(f, "working directory:  %s\n", getcwd(cwd, sizeof cwd) ? cwd : "(unknown)");
-    fprintf(f, "process id:         %ld\n", (long)getpid());
-    fprintf(f, "sequence in pid:    %lu\n", seq);
-    fprintf(f, "game id:            %s\n", env_or_unset("CHESSY_GAME_ID"));
-    fprintf(f, "game color hint:    %s\n", env_or_unset("CHESSY_GAME_COLOR"));
-
     Move legal[256];
     int nlegal = gen_legal(p, legal);
     uint64_t h = pos_hash(p);
-    fprintf(f, "\n1. Position\n");
-    fprintf(f, "  FEN before move:  %s\n", fen);
-    fprintf(f, "  position hash:    0x%016llx\n", (unsigned long long)h);
-    fprintf(f, "  fullmove number:  %d, side to move: %s\n", p->full, p->side == WHITE ? "white" : "black");
-    fprintf(f, "  halfmove clock:   %d (plies since last capture/pawn move; 50-move draw at 100)\n", p->half);
-    fprintf(f, "  castling rights:  %s\n", castb);
-    fprintf(f, "  en passant sq:    %s\n", sq_str_log(p->ep, epb));
-    fprintf(f, "  in check now:     %s\n", in_check(p, p->side) ? "yes" : "no");
-    fprintf(f, "  repetition:       current position hash occurs %d time(s) in history including now\n", count_hash_in_hist(hist, nh, h));
-    fprintf(f, "  legal move count: %d\n", nlegal);
-    fprintf(f, "  root FEN:         %s\n", root_fen);
-    fprintf(f, "  game ply (gnm):   %d\n", root ? gnm : -1);
-    fprintf(f, "  moves from root:  ");
-    if (root && gmv && gnm > 0) {
-        for (int i = 0; i < gnm; i++) { char b[8]; move_to_str(gmv[i], b); fprintf(f, "%s%s", i ? " " : "", b); }
-    } else fprintf(f, "%s", root && gmv ? "(0 moves, at game root)" : "(not supplied by caller)");
-    fprintf(f, "\n  history hashes:   %d\n", nh);
-    fprintf(f, "\n  board (uppercase = White, lowercase = Black):\n");
-    board_log(f, p);
-    fprintf(f, "\n  legal moves:");
-    for (int i = 0; i < nlegal; i++) { char b[8]; move_to_str(legal[i], b); fprintf(f, " %s", b); }
-    fprintf(f, "\n");
 
-    fprintf(f, "\n2. Engine configuration at decision time\n");
-    fprintf(f, "  policy: %s, small_set=%d, node_limit=%ld, max_depth=%d, threads=%d\n",
-            POLNAME[cur_policy], small_set, node_limit, max_depth, threads);
-    fprintf(f, "  guided()=%d, mode_name()=%s\n", guided(), mode_name());
-    fprintf(f, "  piece_economy=%d (pe_repeat_cost=%d cp, tolerance_ratio=%.4f), gpp=%d, mlm=%d, qm=%d\n",
-            piece_economy_enabled, pe_repeat_cost, tolerance_ratio, gpp_enabled, mlm_enabled, qm_enabled);
-    fprintf(f, "  fa=%d (fa_search=%d, fa_squeeze=%d, fa_paths=%d), sub_prefix=%d, fusion=%d\n",
-            fa_enabled, fa_search, fa_squeeze, fa_paths, sub_enabled, fusion_enabled);
-    fprintf(f, "  voters=%d, mirror_rule=%d, voter_mask=0x%x (", voters_enabled, mirror_rule, voter_mask);
-    for (int v = 0; v < N_VOTERS; v++) fprintf(f, "%s%s:%s", v ? " " : "", VOTER_NAME[v], voter_on(v) ? "on" : "off");
-    fprintf(f, ")\n");
-    fprintf(f, "  mem_on=%d (mem_games=%ld, mem_pos=%ld), book_on=%d (stable book entries=%ld)\n",
-            mem_on, mem_games, mem_pos, book_on, book_count());
-    BookE *be = book_on ? book_slot(h, 0) : NULL;
-    if (be && be->stable) {
-        char b[8]; move_to_str(be->m, b);
-        fprintf(f, "  self-play book at this position: %s (n=%u, mover pts2=%u)\n", b, be->n, be->pts2);
-    } else fprintf(f, "  self-play book at this position: (none)\n");
-    fprintf(f, "  explore=%d, pe_random_on=%d, pick_longest=%d\n", explore, pe_random_on, pick_longest);
-    fprintf(f, "  perhaps: pe_pfx_on=%d, lines loaded=%d (cap PE_PFX_MAX=%d, PE_PFX_MOVES=%d), CHESSY_PERHAPS=%s, forest_flag=%s\n",
-            pe_pfx_on, pe_pfx_count, PE_PFX_MAX, PE_PFX_MOVES, env_or_unset("CHESSY_PERHAPS"), forest_path[0] ? forest_path : "(not set)");
-    fprintf(f, "  kicks: kick_count=%d, kick_min=%.3f, CHESSY_KICK=%s, CHESSY_KICK_MIN=%s\n",
-            kick_count, kick_min, env_or_unset("CHESSY_KICK"), env_or_unset("CHESSY_KICK_MIN"));
-    fprintf(f, "  opponent prefix: CHESSY_OPPONENT_PREFIX=%s, opponent_prefix_ply=%d\n",
-            env_or_unset("CHESSY_OPPONENT_PREFIX"), opponent_prefix_ply);
-    fprintf(f, "  env knobs: CHESSY_MEM=%s CHESSY_SEED=%s CHESSY_POLICY=%s CHESSY_DEPTH=%s CHESSY_THREADS=%s\n",
-            env_or_unset("CHESSY_MEM"), env_or_unset("CHESSY_SEED"), env_or_unset("CHESSY_POLICY"),
-            env_or_unset("CHESSY_DEPTH"), env_or_unset("CHESSY_THREADS"));
-    fprintf(f, "  env knobs: CHESSY_AP=%s CHESSY_POC=%s CHESSY_FATAL=%s CHESSY_THREAT=%s CHESSY_MUTUAL=%s CHESSY_ACTIONMAP=%s CHESSY_NARROW=%s\n",
-            env_or_unset("CHESSY_AP"), env_or_unset("CHESSY_POC"), env_or_unset("CHESSY_FATAL"), env_or_unset("CHESSY_THREAT"),
-            env_or_unset("CHESSY_MUTUAL"), env_or_unset("CHESSY_ACTIONMAP"), env_or_unset("CHESSY_NARROW"));
-    fprintf(f, "  disabled atoms:"); { int any = 0;
-        for (int a = 0; a < N_INPUT; a++) if (!atom_enabled[a]) { fprintf(f, " %s", NAMES[a]); any = 1; }
-        if (!any) fprintf(f, " (none)"); }
-    fprintf(f, "\n  pieces on board (<side><PieceType>(<square>), side w/b, type P/N/B/R/Q/K):");
-    sq_list_log(p, cwd, sizeof cwd);
-    fprintf(f, "%s\n", cwd);
+    if (f) {
+        castb[0] = 0;
+        if (p->castle & 1) strcat(castb, "K");
+        if (p->castle & 2) strcat(castb, "Q");
+        if (p->castle & 4) strcat(castb, "k");
+        if (p->castle & 8) strcat(castb, "q");
+        if (!castb[0]) strcpy(castb, "-");
+        fprintf(f, "================================================================================\n");
+        fprintf(f, "Chessy.CoEn decision log #%lu\n", seq);
+        fprintf(f, "================================================================================\n");
+        fprintf(f, "timestamp:          %s (epoch %ld)\n", tstamp, (long)now);
+        fprintf(f, "caller:             %s\n", log_caller);
+        fprintf(f, "command line:       %s\n", saved_cmdline);
+        char cwd[2048];
+        fprintf(f, "working directory:  %s\n", getcwd(cwd, sizeof cwd) ? cwd : "(unknown)");
+        fprintf(f, "process id:         %ld\n", (long)getpid());
+        fprintf(f, "sequence in pid:    %lu\n", seq);
+        fprintf(f, "game id:            %s\n", env_or_unset("CHESSY_GAME_ID"));
+        fprintf(f, "game color hint:    %s\n", env_or_unset("CHESSY_GAME_COLOR"));
 
-    fprintf(f, "\n3. Decision path (live trace of choose_inner)\n");
-    fprintf(f, "--------------------------------------------------------------------------------\n");
+        fprintf(f, "\n1. Position\n");
+        fprintf(f, "  FEN before move:  %s\n", fen);
+        fprintf(f, "  position hash:    0x%016llx\n", (unsigned long long)h);
+        fprintf(f, "  fullmove number:  %d, side to move: %s\n", p->full, p->side == WHITE ? "white" : "black");
+        fprintf(f, "  halfmove clock:   %d (plies since last capture/pawn move; 50-move draw at 100)\n", p->half);
+        fprintf(f, "  castling rights:  %s\n", castb);
+        fprintf(f, "  en passant sq:    %s\n", sq_str_log(p->ep, epb));
+        fprintf(f, "  in check now:     %s\n", in_check(p, p->side) ? "yes" : "no");
+        fprintf(f, "  repetition:       current position hash occurs %d time(s) in history including now\n", count_hash_in_hist(hist, nh, h));
+        fprintf(f, "  legal move count: %d\n", nlegal);
+        fprintf(f, "  root FEN:         %s\n", root_fen);
+        fprintf(f, "  game ply (gnm):   %d\n", root ? gnm : -1);
+        fprintf(f, "  moves from root:  ");
+        if (root && gmv && gnm > 0) {
+            for (int i = 0; i < gnm; i++) { char b[8]; move_to_str(gmv[i], b); fprintf(f, "%s%s", i ? " " : "", b); }
+        } else fprintf(f, "%s", root && gmv ? "(0 moves, at game root)" : "(not supplied by caller)");
+        fprintf(f, "\n  history hashes:   %d\n", nh);
+        fprintf(f, "\n  board (uppercase = White, lowercase = Black):\n");
+        board_log(f, p);
+        fprintf(f, "\n  legal moves:");
+        for (int i = 0; i < nlegal; i++) { char b[8]; move_to_str(legal[i], b); fprintf(f, " %s", b); }
+        fprintf(f, "\n");
+
+        fprintf(f, "\n2. Engine configuration at decision time\n");
+        fprintf(f, "  policy: %s, small_set=%d, node_limit=%ld, max_depth=%d, threads=%d\n",
+                POLNAME[cur_policy], small_set, node_limit, max_depth, threads);
+        fprintf(f, "  guided()=%d, mode_name()=%s\n", guided(), mode_name());
+        fprintf(f, "  piece_economy=%d (pe_repeat_cost=%d cp, tolerance_ratio=%.4f), gpp=%d, mlm=%d, qm=%d\n",
+                piece_economy_enabled, pe_repeat_cost, tolerance_ratio, gpp_enabled, mlm_enabled, qm_enabled);
+        fprintf(f, "  fa=%d (fa_search=%d, fa_squeeze=%d, fa_paths=%d), sub_prefix=%d, fusion=%d\n",
+                fa_enabled, fa_search, fa_squeeze, fa_paths, sub_enabled, fusion_enabled);
+        fprintf(f, "  voters=%d, mirror_rule=%d, voter_mask=0x%x (", voters_enabled, mirror_rule, voter_mask);
+        for (int v = 0; v < N_VOTERS; v++) fprintf(f, "%s%s:%s", v ? " " : "", VOTER_NAME[v], voter_on(v) ? "on" : "off");
+        fprintf(f, ")\n");
+        fprintf(f, "  mem_on=%d (mem_games=%ld, mem_pos=%ld), book_on=%d (stable book entries=%ld)\n",
+                mem_on, mem_games, mem_pos, book_on, book_count());
+        BookE *be = book_on ? book_slot(h, 0) : NULL;
+        if (be && be->stable) {
+            char b[8]; move_to_str(be->m, b);
+            fprintf(f, "  self-play book at this position: %s (n=%u, mover pts2=%u)\n", b, be->n, be->pts2);
+        } else fprintf(f, "  self-play book at this position: (none)\n");
+        fprintf(f, "  explore=%d, pe_random_on=%d, pick_longest=%d\n", explore, pe_random_on, pick_longest);
+        fprintf(f, "  perhaps: pe_pfx_on=%d, lines loaded=%d (cap PE_PFX_MAX=%d, PE_PFX_MOVES=%d), CHESSY_PERHAPS=%s, forest_flag=%s\n",
+                pe_pfx_on, pe_pfx_count, PE_PFX_MAX, PE_PFX_MOVES, env_or_unset("CHESSY_PERHAPS"), forest_path[0] ? forest_path : "(not set)");
+        fprintf(f, "  kicks: kick_count=%d, kick_min=%.3f, CHESSY_KICK=%s, CHESSY_KICK_MIN=%s\n",
+                kick_count, kick_min, env_or_unset("CHESSY_KICK"), env_or_unset("CHESSY_KICK_MIN"));
+        fprintf(f, "  opponent prefix: CHESSY_OPPONENT_PREFIX=%s, opponent_prefix_ply=%d\n",
+                env_or_unset("CHESSY_OPPONENT_PREFIX"), opponent_prefix_ply);
+        fprintf(f, "  env knobs: CHESSY_MEM=%s CHESSY_SEED=%s CHESSY_POLICY=%s CHESSY_DEPTH=%s CHESSY_THREADS=%s\n",
+                env_or_unset("CHESSY_MEM"), env_or_unset("CHESSY_SEED"), env_or_unset("CHESSY_POLICY"),
+                env_or_unset("CHESSY_DEPTH"), env_or_unset("CHESSY_THREADS"));
+        fprintf(f, "  env knobs: CHESSY_AP=%s CHESSY_POC=%s CHESSY_FATAL=%s CHESSY_THREAT=%s CHESSY_MUTUAL=%s CHESSY_ACTIONMAP=%s CHESSY_NARROW=%s\n",
+                env_or_unset("CHESSY_AP"), env_or_unset("CHESSY_POC"), env_or_unset("CHESSY_FATAL"), env_or_unset("CHESSY_THREAT"),
+                env_or_unset("CHESSY_MUTUAL"), env_or_unset("CHESSY_ACTIONMAP"), env_or_unset("CHESSY_NARROW"));
+        fprintf(f, "  disabled atoms:"); { int any = 0;
+            for (int a = 0; a < N_INPUT; a++) if (!atom_enabled[a]) { fprintf(f, " %s", NAMES[a]); any = 1; }
+            if (!any) fprintf(f, " (none)"); }
+        fprintf(f, "\n  pieces on board (<side><PieceType>(<square>), side w/b, type P/N/B/R/Q/K):");
+        sq_list_log(p, cwd, sizeof cwd);
+        fprintf(f, "%s\n", cwd);
+
+        fprintf(f, "\n3. Decision path (live trace of choose_inner)\n");
+        fprintf(f, "--------------------------------------------------------------------------------\n");
+    }
+
+    char *tbuf = NULL; size_t tsz = 0;
+    FILE *tm = open_memstream(&tbuf, &tsz);
     int keep_trace = trace;
-    trace_fp = f;
+    trace_fp = tm ? tm : (f ? f : NULL);
     trace = 1;
     Move m = choose_inner(p, hist, nh, co, gtrack, root, gmv, gnm);
     trace = keep_trace;
     trace_fp = NULL;
+    if (tm) fclose(tm);
     clock_gettime(CLOCK_MONOTONIC, &t1);
     double ms_spent = (t1.tv_sec - t0.tv_sec) * 1000.0 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
-    fprintf(f, "--------------------------------------------------------------------------------\n");
+    if (f) {
+        fprintf(f, "%s", tbuf ? tbuf : "");
+        fprintf(f, "--------------------------------------------------------------------------------\n");
+    }
 
     char ms[8];
     if (m) move_to_str(m, ms); else strcpy(ms, "none");
@@ -4795,96 +4974,151 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
         state_after = nlegal_after ? (after.half >= 100 ? "50-move rule reached" : "ongoing")
                                    : (in_check(&after, after.side) ? "checkmate (side to move mated)" : "stalemate");
     }
-    fprintf(f, "\n4. Chosen move summary\n");
-    fprintf(f, "  CHOSEN MOVE: %s\n", ms);
-    if (m) {
-        char sqf[4], sqt[4];
-        fprintf(f, "  code=%u from=%s to=%s promo=%d  position hash after=0x%016llx\n",
-                (unsigned)m, sq_str_log(MFROM(m), sqf), sq_str_log(MTO(m), sqt), MPROMO(m), (unsigned long long)pos_hash(&after));
+
+    if (compact_log_dir[0]) {
+        int gnm_eff = root ? gnm : (p->full * 2 - (p->side == WHITE ? 2 : 0));
+        if (compact_fp && gnm_eff < compact_last_gnm) compact_log_end(NULL);   /* position went backwards: new game */
+        FILE *cf = compact_open_game(p, root, tstamp, tstamp_compact);
+        if (cf) {
+            compact_last_gnm = gnm_eff;
+            compact_last_pos = m ? after : *p;
+            fprintf(cf, "\n-- ply %d (%s) --\n", gnm_eff, p->side == WHITE ? "white" : "black");
+            fprintf(cf, "fen: %s\n", fen);
+            if (root && gmv && gnm > 0) { char pb[8]; move_to_str(gmv[gnm - 1], pb); fprintf(cf, "after: %s\n", pb); }
+            char act[1024]; compact_active_line(act, sizeof act);
+            if (strcmp(act, compact_active)) {
+                fprintf(cf, "active: %s\n", act);
+                snprintf(compact_active, sizeof compact_active, "%s", act);
+            }
+            if (tbuf && tbuf[0]) fputs(tbuf, cf);
+            if (m) fprintf(cf, "move: %s (%s)\n", ms, state_after);
+            else fprintf(cf, "move: none (%s)\n", in_check(p, p->side) ? "checkmate, no legal moves" : "stalemate, no legal moves");
+
+            if ((coen_pick_kind == 1 && !explore) || coen_pick_kind == 2) {
+                Cand cs[256]; Ctx ctx;
+                int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
+                const char *ph[] = {"opening", "middlegame", "endgame"}, *bl[] = {"behind", "even", "ahead"};
+                if (coen_pick_kind == 1 && !explore) {
+                    int ci = -1, ri = -1;
+                    for (int i = 0; i < n; i++) if (cs[i].m == m) ci = i;
+                    for (int i = 0; i < n; i++) if (i != ci && (ri < 0 || candidate_better(&cs[i], &cs[ri]))) ri = i;
+                    if (ci >= 0 && ri >= 0) {
+                        char why[192], rm[8]; move_to_str(cs[ri].m, rm);
+                        cand_decisive_diff(&cs[ci], &cs[ri], why, sizeof why);
+                        fprintf(cf, "why: %s over runner-up %s [LCM phase=%s bal=%s%s]\n",
+                                why, rm, ph[ctx.phase], bl[ctx.bal + 1], ctx.bal < 0 ? ", TRADE flipped" : "");
+                    }
+                } else if (coen_pick_kind == 2) {
+                    int ci = -1, ri = -1, nsafe = 0;
+                    for (int i = 0; i < n; i++) {
+                        if (cs[i].m == m) ci = i;
+                        if (!allows_mate_in_one(p, cs[i].m)) {
+                            nsafe++;
+                            if (cs[i].m != m && (ri < 0 || kick_rank(h, cs[i].m) > kick_rank(h, cs[ri].m) ||
+                                    (kick_rank(h, cs[i].m) == kick_rank(h, cs[ri].m) && candidate_better(&cs[i], &cs[ri])))) ri = i;
+                        }
+                    }
+                    if (m && ri >= 0) {
+                        char rm[8], why[192] = ""; move_to_str(cs[ri].m, rm);
+                        double km = kick_rank(h, m), kr = kick_rank(h, cs[ri].m);
+                        int tied = km == kr && ci >= 0;
+                        if (tied) cand_decisive_diff(&cs[ci], &cs[ri], why, sizeof why);
+                        fprintf(cf, "guard-pick: %d mate-safe moves; kick_rank %.3f vs rival %s %.3f%s%s\n",
+                                nsafe, km, rm, kr, tied ? "; tie broken by " : "", tied ? why : "");
+                    } else {
+                        fprintf(cf, "guard-pick: %d mate-safe moves\n", nsafe);
+                    }
+                }
+            }
+            fflush(cf);
+        }
     }
-    fprintf(f, "  FEN after move:     %s\n", fen_after);
-    fprintf(f, "  side to move after: %s, opponent in check after: %s\n",
-            m ? (after.side == WHITE ? "white" : "black") : "-", m && in_check(&after, after.side) ? "yes" : "no");
-    fprintf(f, "  game state after:   %s (legal replies for opponent: %d)\n", state_after, nlegal_after);
-    if (m) fprintf(f, "  post-move position hash occurrences in history + this move: %d\n", count_hash_in_hist(hist, nh, pos_hash(&after)) + 1);
-    fprintf(f, "  from_prefix=%d  kick_rank=%.3f  allows_mate_in_one(chosen)=%s\n",
-            from_prefix, m ? kick_rank(h, m) : KICK_NONE, m ? (allows_mate_in_one(p, m) ? "yes" : "no") : "no");
-    char fl[8] = "-", vl[8] = "-";
-    if (fa_last) move_to_str(fa_last, fl);
-    if (voters_last) move_to_str(voters_last, vl);
-    fprintf(f, "  fa_last=%s  fa_note=\"%s\"\n  voters_last=%s  voters_note=\"%s\"\n", fl, fa_note, vl, voters_note);
-    fprintf(f, "  decision time: %.3f ms  (nodes delta this decision: %lld; search bf_calls +%lld, bf_nodes +%lld)\n",
-            ms_spent, (long long)(atomic_load(&nodes) - nodes_before), (long long)(bf_calls - bf_calls_before), (long long)(bf_nodes - bf_nodes_before));
+    free(tbuf);
 
-    Cand cs[256]; Ctx ctx;
-    int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
-    int ci = -1;
-    for (int i = 0; i < n; i++) if (m && cs[i].m == m) ci = i;
+    if (f) {
+        fprintf(f, "\n4. Chosen move summary\n");
+        fprintf(f, "  CHOSEN MOVE: %s\n", ms);
+        if (m) {
+            char sqf[4], sqt[4];
+            fprintf(f, "  code=%u from=%s to=%s promo=%d  position hash after=0x%016llx\n",
+                    (unsigned)m, sq_str_log(MFROM(m), sqf), sq_str_log(MTO(m), sqt), MPROMO(m), (unsigned long long)pos_hash(&after));
+        }
+        fprintf(f, "  FEN after move:     %s\n", fen_after);
+        fprintf(f, "  side to move after: %s, opponent in check after: %s\n",
+                m ? (after.side == WHITE ? "white" : "black") : "-", m && in_check(&after, after.side) ? "yes" : "no");
+        fprintf(f, "  game state after:   %s (legal replies for opponent: %d)\n", state_after, nlegal_after);
+        if (m) fprintf(f, "  post-move position hash occurrences in history + this move: %d\n", count_hash_in_hist(hist, nh, pos_hash(&after)) + 1);
+        fprintf(f, "  from_prefix=%d  kick_rank=%.3f  allows_mate_in_one(chosen)=%s\n",
+                from_prefix, m ? kick_rank(h, m) : KICK_NONE, m ? (allows_mate_in_one(p, m) ? "yes" : "no") : "no");
+        char fl[8] = "-", vl[8] = "-";
+        if (fa_last) move_to_str(fa_last, fl);
+        if (voters_last) move_to_str(voters_last, vl);
+        fprintf(f, "  fa_last=%s  fa_note=\"%s\"\n  voters_last=%s  voters_note=\"%s\"\n", fl, fa_note, vl, voters_note);
+        fprintf(f, "  decision time: %.3f ms  (nodes delta this decision: %lld; search bf_calls +%lld, bf_nodes +%lld)\n",
+                ms_spent, (long long)(atomic_load(&nodes) - nodes_before), (long long)(bf_calls - bf_calls_before), (long long)(bf_nodes - bf_nodes_before));
 
-    fprintf(f, "\n5. LCM context and atom masks at root position\n");
-    const char *ph[] = {"opening", "middlegame", "endgame"}, *bl[] = {"behind", "even", "ahead"};
-    fprintf(f, "  phase=%s (%d), material balance=%s (%d), TRADE polarity flipped=%s\n",
-            ph[ctx.phase], ctx.phase, bl[ctx.bal + 1], ctx.bal, ctx.bal < 0 ? "yes" : "no");
-    fprintf(f, "  modules on: ");
-    { int any = 0; for (int i = 0; i < N_MOD; i++) if (co->module_on[i]) { fprintf(f, " %s", MODNAMES[i]); any = 1; }
-      if (!any) fprintf(f, " (none)"); }
-    fprintf(f, "\n  modules off:");
-    { int any = 0; for (int i = 0; i < N_MOD; i++) if (!co->module_on[i]) { fprintf(f, " %s", MODNAMES[i]); any = 1; }
-      if (!any) fprintf(f, " (none)"); }
-    fprintf(f, "\n  per-atom masks (index NAME: atom_enabled, L1 mask.on, L2 mask.flip, L3 mask.emp):\n");
-    for (int a = 0; a < N_ATOMS; a++)
-        fprintf(f, "    [%2d] %-16s enabled=%d on=%d flip=%d emp=%d\n",
-                a, NAMES[a], atom_enabled[a], co->mask[a].on, co->mask[a].flip, co->mask[a].emp);
+        Cand cs[256]; Ctx ctx;
+        int n = evaluate_moves(p, hist, nh, co, cs, &ctx);
+        int ci = -1;
+        for (int i = 0; i < n; i++) if (m && cs[i].m == m) ci = i;
 
-    fprintf(f, "\n6. Chosen candidate in detail\n");
-    if (ci >= 0) print_eval_detail(f, co, p, h, &cs[ci], m);
-    else fprintf(f, "  (chosen move is not in the root candidate list: %s)\n", nlegal ? "m=0 / no legal move chosen" : "position has no legal moves");
+        fprintf(f, "\n5. LCM context and atom masks at root position\n");
+        const char *ph[] = {"opening", "middlegame", "endgame"}, *bl[] = {"behind", "even", "ahead"};
+        fprintf(f, "  phase=%s (%d), material balance=%s (%d), TRADE polarity flipped=%s\n",
+                ph[ctx.phase], ctx.phase, bl[ctx.bal + 1], ctx.bal, ctx.bal < 0 ? "yes" : "no");
+        fprintf(f, "  modules on: ");
+        { int any = 0; for (int i = 0; i < N_MOD; i++) if (co->module_on[i]) { fprintf(f, " %s", MODNAMES[i]); any = 1; }
+          if (!any) fprintf(f, " (none)"); }
+        fprintf(f, "\n  modules off:");
+        { int any = 0; for (int i = 0; i < N_MOD; i++) if (!co->module_on[i]) { fprintf(f, " %s", MODNAMES[i]); any = 1; }
+          if (!any) fprintf(f, " (none)"); }
+        fprintf(f, "\n  per-atom masks (index NAME: atom_enabled, L1 mask.on, L2 mask.flip, L3 mask.emp):\n");
+        for (int a = 0; a < N_ATOMS; a++)
+            fprintf(f, "    [%2d] %-16s enabled=%d on=%d flip=%d emp=%d\n",
+                    a, NAMES[a], atom_enabled[a], co->mask[a].on, co->mask[a].flip, co->mask[a].emp);
 
-    /* CoEn best-first ranking (independent of what guidance stages did above). */
-    qsort(cs, n, sizeof *cs, cmp_desc);
-    fprintf(f, "\n7. All %d root candidates in CoEn best-first order (full per-candidate breakdown)\n", n);
-    fprintf(f, "  %-4s %-6s %4s %14s %12s %6s %6s %6s %8s %6s %7s %4s %4s %s\n",
-            "rk", "move", "tier", "instinct", "key", "gain", "loss", "net", "AP", "ic", "poc", "nogo", "strong", "note");
-    for (int i = 0; i < n; i++) {
-        char b[8], rb[32]; move_to_str(cs[i].m, b);
-        fprintf(f, "  %-4d %-6s %4d %14s %12lld %6d %6d %6d %8lld %6d %7.2f %4d %4d %s\n",
-                i + 1, b, cs[i].tier, rank_name_log(cs[i].instinct_rank, rb, sizeof rb), (long long)cs[i].key,
-                cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net, (long long)cs[i].ev.ap, cs[i].ev.ic_delta, cs[i].ev.poc / 1000.0,
-                cs[i].f[4], cs[i].f[0], cs[i].m == m ? "<-- CHOSEN" : "");
-    }
-    for (int i = 0; i < n; i++) {
-        char b[8]; move_to_str(cs[i].m, b);
-        fprintf(f, "\n  ---- candidate #%d of %d: %s%s ----\n", i + 1, n, b, cs[i].m == m ? " (CHOSEN)" : "");
-        print_eval_detail(f, co, p, h, &cs[i], m);
-    }
+        fprintf(f, "\n6. Chosen candidate in detail\n");
+        if (ci >= 0) print_eval_detail(f, co, p, h, &cs[ci], m);
+        else fprintf(f, "  (chosen move is not in the root candidate list: %s)\n", nlegal ? "m=0 / no legal move chosen" : "position has no legal moves");
 
-    fclose(f);
-    char safe_id[80] = "";
-    const char *gid = getenv("CHESSY_GAME_ID");
-    if (gid) {
-        int k = 0;
-        for (const unsigned char *q = (const unsigned char *)gid; *q && k < 64; q++)
-            if ((*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') || (*q >= '0' && *q <= '9') || *q == '_' || *q == '-')
-                safe_id[k++] = (char)*q;
-        safe_id[k] = 0;
-        if (k) strcat(safe_id, "-");
-    }
-    snprintf(final_path, sizeof final_path, "%s/%s%s-%ld-%06lu-ply%d-%s-%s.log",
-             log_dir, safe_id, tstamp_compact, (long)getpid(), seq,
-             root ? gnm : p->full * 2 - (p->side == WHITE ? 2 : 0), p->side == WHITE ? "w" : "b", ms);
-    if (rename(tmp_path, final_path) != 0) {
-        remove(tmp_path);
-        fprintf(stderr, "chessy: -log could not finalize '%s'\n", final_path);
-    } else {
-        char idx_path[4096];
-        snprintf(idx_path, sizeof idx_path, "%s/index.tsv", log_dir);
-        FILE *ix = fopen(idx_path, "a");
-        if (ix) {
-            if (fseek(ix, 0, SEEK_END) == 0 && ftell(ix) == 0)
-                fprintf(ix, "epoch\tseq\tpid\tply\tmove\tms\tfen_before\tfen_after\n");
-            fprintf(ix, "%ld\t%lu\t%ld\t%d\t%s\t%.3f\t%s\t%s\n",
-                    (long)now, seq, (long)getpid(), root ? gnm : -1, ms, ms_spent, fen, fen_after);
-            fclose(ix);
+        /* CoEn best-first ranking (independent of what guidance stages did above). */
+        qsort(cs, n, sizeof *cs, cmp_desc);
+        fprintf(f, "\n7. All %d root candidates in CoEn best-first order (full per-candidate breakdown)\n", n);
+        fprintf(f, "  %-4s %-6s %4s %14s %12s %6s %6s %6s %8s %6s %7s %4s %4s %s\n",
+                "rk", "move", "tier", "instinct", "key", "gain", "loss", "net", "AP", "ic", "poc", "nogo", "strong", "note");
+        for (int i = 0; i < n; i++) {
+            char b[8], rb[32]; move_to_str(cs[i].m, b);
+            fprintf(f, "  %-4d %-6s %4d %14s %12lld %6d %6d %6d %8lld %6d %7.2f %4d %4d %s\n",
+                    i + 1, b, cs[i].tier, rank_name_log(cs[i].instinct_rank, rb, sizeof rb), (long long)cs[i].key,
+                    cs[i].ev.gain, cs[i].ev.threat, cs[i].ev.net, (long long)cs[i].ev.ap, cs[i].ev.ic_delta, cs[i].ev.poc / 1000.0,
+                    cs[i].f[4], cs[i].f[0], cs[i].m == m ? "<-- CHOSEN" : "");
+        }
+        for (int i = 0; i < n; i++) {
+            char b[8]; move_to_str(cs[i].m, b);
+            fprintf(f, "\n  ---- candidate #%d of %d: %s%s ----\n", i + 1, n, b, cs[i].m == m ? " (CHOSEN)" : "");
+            print_eval_detail(f, co, p, h, &cs[i], m);
+        }
+
+        fclose(f);
+        char safe_id[80];
+        log_safe_id(safe_id, sizeof safe_id);
+        snprintf(final_path, sizeof final_path, "%s/%s%s-%ld-%06lu-ply%d-%s-%s.log",
+                 log_dir, safe_id, tstamp_compact, (long)getpid(), seq,
+                 root ? gnm : p->full * 2 - (p->side == WHITE ? 2 : 0), p->side == WHITE ? "w" : "b", ms);
+        if (rename(tmp_path, final_path) != 0) {
+            remove(tmp_path);
+            fprintf(stderr, "chessy: -log could not finalize '%s'\n", final_path);
+        } else {
+            char idx_path[4096];
+            snprintf(idx_path, sizeof idx_path, "%s/index.tsv", log_dir);
+            FILE *ix = fopen(idx_path, "a");
+            if (ix) {
+                if (fseek(ix, 0, SEEK_END) == 0 && ftell(ix) == 0)
+                    fprintf(ix, "epoch\tseq\tpid\tply\tmove\tms\tfen_before\tfen_after\n");
+                fprintf(ix, "%ld\t%lu\t%ld\t%d\t%s\t%.3f\t%s\t%s\n",
+                        (long)now, seq, (long)getpid(), root ? gnm : -1, ms, ms_spent, fen, fen_after);
+                fclose(ix);
+            }
         }
     }
     decision_log_busy = 0;
