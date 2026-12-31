@@ -35,6 +35,7 @@ This is deliberately an experiment, not a claim that raw legal mobility equals i
 1.1. **Standard defense/attack for the strong opening**: the line gave no move this turn (the game left it, the line is exhausted, or a gate refused it) but the game is still in its opening phase, so the position is settled the way theory settles a deviation — material first, before any recorded perhaps line is consulted:
     - **attack** — a mate in hand, or the best capture that wins material outright (static `net > 0`): the standard refutation of a loose deviation;
     - **defense** — the opponent wins material on its next move if we pass (a real threat stands against us): the standard answer is the best-ranked move that leaves nothing behind (`threat == 0`), not a recorded line that may walk into it.
+    - **development** — no tactic: pick the best-ranked normal opening move (develop an undeveloped knight/bishop, castle, or a central pawn `c`–`f`; never a non-castling king move, and a queen move only when it wins material outright), so a quiet deviation doesn't fall into a random instinct like a king shuffle.
 2. Fallback to the **prefix** (the usual piece-economy opening guidance below).
 3. Fallback to the **sub-prefix**.
 4. Fallback to **fusion**.

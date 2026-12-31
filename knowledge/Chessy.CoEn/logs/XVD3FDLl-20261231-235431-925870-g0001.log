@@ -1,0 +1,79 @@
+Chessy.CoEn compact game log
+started: 2026-12-31 23:54:31 +0300  pid=925870  game_seq=1
+game id: XVD3FDLl
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 9 (black) --
+fen: rnbqk2r/ppp1ppbp/3p1np1/8/2PPP3/2N2N2/PP3PPP/R1BQKB1R b KQkq - 1 5
+after: g1f3
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91816 strong-opening=(random) kicks=5647 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): e8g8
+move: e8g8 (ongoing)
+
+-- ply 11 (black) --
+fen: rnbq1rk1/ppp1ppbp/3p1np1/8/2PPP3/2N2N2/PP2BPPP/R1BQK2R b KQ - 3 6
+after: f1e2
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): e7e5
+move: e7e5 (ongoing)
+
+-- ply 13 (black) --
+fen: rnbq1rk1/ppp2pbp/3p1np1/4P3/2P1P3/2N2N2/PP2BPPP/R1BQK2R b KQ - 0 7
+after: d4e5
+  path: strong-opening standard defense (Queen's Indian Defence): f6d7, removes the threat the deviation made
+move: f6d7 (ongoing)
+
+-- ply 15 (black) --
+fen: rnbq1rk1/pppn1pbp/3P2p1/8/2P1P3/2N2N2/PP2BPPP/R1BQK2R b KQ - 0 8
+after: e5d6
+  path: voters fusion (forest/perhaps, draw side): d7f6 reaches a line's formation
+move: d7f6 (ongoing)
+
+-- ply 17 (black) --
+fen: rnbq1rk1/ppp2pbp/3P1np1/4P3/2P5/2N2N2/PP2BPPP/R1BQK2R b KQ - 0 9
+after: e4e5
+  path: strong-opening standard defense (Queen's Indian Defence): f6d7, removes the threat the deviation made
+move: f6d7 (ongoing)
+
+-- ply 19 (black) --
+fen: rnbq1rk1/ppPn1pbp/6p1/4P3/2P5/2N2N2/PP2BPPP/R1BQK2R b KQ - 0 10
+after: d6c7
+  path: strong-opening standard attack (Queen's Indian Defence): d8c7, the deviation offers material
+move: d8c7 (ongoing)
+
+-- ply 21 (black) --
+fen: rnb2rk1/ppqn1pbp/6p1/3NP3/2P5/5N2/PP2BPPP/R1BQK2R b KQ - 1 11
+after: c3d5
+  path: voters: pe=c7d8(w2) mlm=c7c5(w3) fa=c7c5(w0) fa-search=c7c5(w3) fa-squeeze=c7a5(w3) qm=c7d8(w5) ic=c7a5(w1) -> c7d8 (weight 7)
+move: c7d8 (ongoing)
+
+-- ply 23 (black) --
+fen: rnbq1rk1/pp1n1pbp/6p1/3NP1B1/2P5/5N2/PP2BPPP/R2QK2R b KQ - 3 12
+after: c1g5
+  path: voters: pe=f7f6(w3) mlm=d8a5(w3) fa=-(w0) fa-search=f7f6(w3) fa-squeeze=d8a5(w4) qm=d8a5(w6) ic=d8a5(w1) -> d8a5 (weight 14)
+move: d8a5 (ongoing)
+
+-- ply 25 (black) --
+fen: rnb2rk1/pp1n1pbp/6p1/q2NP1B1/1PP5/5N2/P3BPPP/R2QK2R b KQ b3 0 13
+after: b2b4
+  path: voters: pe=a5a6(w4) mlm=a5a3(w4) fa=-(w0) fa-search=a5a3(w4) fa-squeeze=a5a3(w5) qm=a5a6(w7) ic=a5b4(w1) -> a5a3 (weight 13)
+move: a5a3 (ongoing)
+
+-- ply 27 (black) --
+fen: rnb2rk1/pp1n1pbp/6p1/3NP3/1PP5/q4N2/P3BPPP/R1BQK2R b KQ - 2 14
+after: g5c1
+  path: voters: pe=a3a6(w5) mlm=a3a6(w4) fa=-(w0) fa-search=a3a6(w4) fa-squeeze=a3a6(w6) qm=a3a6(w8) ic=a3b4(w1) -> a3a6 (weight 27)
+move: a3a6 (ongoing)
+
+-- ply 29 (black) --
+fen: rnb2rk1/pp1n1pbp/q5p1/3NP3/1PP5/5N2/PB2BPPP/R2QK2R b KQ - 4 15
+after: c1b2
+  path: voters: pe=b7b6(w5) mlm=d7e5(w4) fa=-(w0) fa-search=b7b6(w4) fa-squeeze=d7b6(w6) qm=d7b6(w8) ic=a6c4(w1) -> d7b6 (weight 14)
+move: d7b6 (ongoing)
+
+-- ply 31 (black) --
+fen: rnb2rk1/pp3pbp/qn4p1/2PNP3/1P6/5N2/PB2BPPP/R2QK2R b KQ - 0 16
+after: c4c5
+  path: voters: pe=b6c4(w5) mlm=b6c4(w4) fa=-(w0) fa-search=b6c4(w4) fa-squeeze=b6c4(w6) qm=b6c4(w8) ic=a6e2(w1) -> b6c4 (weight 27)
+move: b6c4 (ongoing)
+
+end: result=* (game not finished at log close)

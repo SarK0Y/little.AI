@@ -4735,6 +4735,28 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
                         }
                     }
                 }
+                /* No tactic: a quiet deviation left the line.  Keep playing normal
+                 * opening chess (develop, castle, or a central pawn) instead of
+                 * falling into a random instinct like a king shuffle. */
+                {
+                    int std = -1;
+                    for (int i = 0; i < n; i++) {
+                        int from = MFROM(cs[i].m), to = MTO(cs[i].m), t = PTYPE(p->sq[from]);
+                        int home = p->side == WHITE ? 0 : 7, ok = 0;
+                        if (t == KING) ok = abs((to & 7) - (from & 7)) == 2; /* castle only */
+                        else if (t == QUEEN) ok = cs[i].ev.gain > 0 && cs[i].ev.net > 0;
+                        else if ((t == KNIGHT || t == BISHOP) && (from >> 3) == home) ok = 1;
+                        else if (t == PAWN) { int f = to & 7; ok = f >= 2 && f <= 5; }
+                        if (!ok) continue;
+                        if (std < 0 || candidate_better(&cs[i], &cs[std])) std = i;
+                    }
+                    if (std >= 0 && !wall_refused(pos_hash(p), cs[std].m)) {
+                        if (trace) { char b[8]; move_to_str(cs[std].m, b);
+                            tprintf("  path: strong-opening standard development (%s): %s\n", OPENINGS[so_idx].name, b); }
+                        so_std_last = cs[std].m; so_std_kind = 0;
+                        return cs[std].m;
+                    }
+                }
             }
         }
     }

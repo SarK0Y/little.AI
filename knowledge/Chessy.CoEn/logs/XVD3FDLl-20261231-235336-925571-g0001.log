@@ -1,0 +1,29 @@
+Chessy.CoEn compact game log
+started: 2026-12-31 23:53:36 +0300  pid=925571  game_seq=1
+game id: XVD3FDLl
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 1 (black) --
+fen: rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1
+after: d2d4
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91815 strong-opening=(random) kicks=5646 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): g8f6
+move: g8f6 (ongoing)
+
+-- ply 3 (black) --
+fen: rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2
+after: c2c4
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): g7g6
+move: g7g6 (ongoing)
+
+-- ply 5 (black) --
+fen: rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3
+after: b1c3
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): f8g7
+move: f8g7 (ongoing)
+
+-- ply 7 (black) --
+fen: rnbqk2r/ppppppbp/5np1/8/2PPP3/2N5/PP3PPP/R1BQKBNR b KQkq e3 0 4
+after: e2e4
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): d7d6
+move: d7d6 (ongoing)
