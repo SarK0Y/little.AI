@@ -86,10 +86,12 @@ static int fa_search;                /* --fa-search: search when the race gains 
 static char forest_path[2048];       /* -forest /path/to/forest: overrides CHESSY_PERHAPS and the forest/perhaps default */
 static int voters_enabled;            /* --voters: the metrics vote for the next move */
 static int mirror_rule;               /* --mirror-rule: weight the votes by opponent-prediction hits */
-static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled || voters_enabled; }
+static int strong_opening_on;         /* -strong-opening [NAME]: the built-in opening line first (see OPENINGS) */
+static int strong_opening_named = -1;/* the named opening's index; -1 = draw one at random each game */
+static int guided(void) { return piece_economy_enabled || gpp_enabled || mlm_enabled || qm_enabled || fa_enabled || voters_enabled || strong_opening_on; }
 static const char *mode_name(void) {
     return voters_enabled ? "voters" : qm_enabled ? "q-mobility" : mlm_enabled ? "max-legal-moves" : gpp_enabled ? "good-positional-pressure"
-         : piece_economy_enabled ? "piece-economy" : "racy-assaults";
+         : piece_economy_enabled ? "piece-economy" : fa_enabled ? "racy-assaults" : strong_opening_on ? "strong-opening" : "racy-assaults";
 }
 /* notes/prefix attack.md, gate 4: a prefix line is followed only while its
  * moves-per-piece at the ply stays within this ratio of the game's own pace. */
@@ -100,6 +102,83 @@ static double tolerance_ratio = 0.75;
  * replaced by that variant.  Default 50: only immediate damage (rank 0) is
  * refused. */
 static double wall_kick = 50.0;
+
+/* ---------- strong openings (-strong-opening [NAME]) ----------
+ * A built-in table of well-established opening lines, followed from the start
+ * of the game AHEAD of every other guidance step: the perhaps exact prefix,
+ * the sub-prefix, fusion, and the mode's own behavior, in this order.  With a
+ * NAME the named opening runs; with the bare flag one of the openings is
+ * drawn at random on the engine's first move of every game (CHESSY_SEED=N
+ * makes the draw repeatable).  Positions are matched by the full position
+ * hash, so either colour can follow a line and a transposition back into it
+ * resumes it; once the game leaves the line, or the line is exhausted, the
+ * steps below take over in their usual order.  The lines are checked for
+ * legality when they are first used; a bad line is simply not a guide. */
+typedef struct { const char *name; const char *moves; } StrongOpening;
+static const StrongOpening OPENINGS[] = {
+    {"Italian Game",           "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3"},
+    {"Ruy Lopez",              "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7"},
+    {"Scotch Game",            "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6"},
+    {"Vienna Game",            "e2e4 e7e5 b1c3 g8f6 f2f4 e5f4 g1f3"},
+    {"Sicilian Defence",       "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6"},
+    {"French Defence",         "e2e4 e7e6 d2d4 d7d5 b1c3 g8f6"},
+    {"Caro-Kann Defence",      "e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4"},
+    {"Pirc Defence",           "e2e4 d7d6 d2d4 g8f6 b1c3 g7g6"},
+    {"Scandinavian Defence",   "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6"},
+    {"Queen's Gambit",         "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 g1f3 f8e7"},
+    {"Slav Defence",           "d2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3"},
+    {"King's Indian Defence",  "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8"},
+    {"Grünfeld Defence",       "d2d4 g8f6 c2c4 g7g6 b1c3 d7d5 c4d5 f6d5"},
+    {"Nimzo-Indian Defence",   "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4"},
+    {"Queen's Indian Defence", "d2d4 g8f6 c2c4 e7e6 g1f3 b7b6"},
+    {"Catalan Opening",        "d2d4 g8f6 c2c4 e7e6 g1f3 d7d5 g2g3 f8e7 f1g2 e8g8"},
+    {"English Opening",        "c2c4 e7e5 g1f3 b8c6 b1c3 g8f6 g2g3 d7d5 c4d5 f6d5"},
+    {"King's Indian Attack",   "g1f3 d7d5 g2g3 c7c5 f1g2 g8f6 e1g1 b8c6"},
+    {"London System",          "d2d4 d7d5 g1f3 g8f6 c1f4 e7e6 e2e3 f8d6"},
+    {"Réti Opening",           "g1f3 d7d5 c2c4 g8f6 b2b3 c7c6 c1b2"},
+    {"Dutch Defence",          "d2d4 f7f5 c2c4 g8f6 g1f3 e7e6 g2g3 f8e7"},
+    {"Petrov Defence",         "e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4"},
+};
+#define N_OPENINGS ((int)(sizeof OPENINGS / sizeof *OPENINGS))
+#define SO_MAX_PLIES 16               /* the table lines are at most 16 plies */
+static int so_ci_eq(const char *a, const char *b) {          /* case-insensitive equality */
+    while (*a && *b) {
+        char ca = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a, cb = *b >= 'A' && *b <= 'Z' ? *b + 32 : *b;
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return !*a && !*b;
+}
+static int so_ci_pref(const char *a, const char *b) {        /* b is a strict case-insensitive prefix of a */
+    while (*b) {
+        if (!*a) return 0;
+        char ca = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a, cb = *b >= 'A' && *b <= 'Z' ? *b + 32 : *b;
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a != 0;                    /* the whole name is the exact form, not a prefix */
+}
+/* The index of the opening called NAME: an exact case-insensitive match first,
+ * then a unique prefix ("sicilian" -> Sicilian Defence).  -1 = ambiguous,
+ * -2 = no such opening. */
+static int strong_opening_index(const char *name) {
+    for (int i = 0; i < N_OPENINGS; i++) if (so_ci_eq(OPENINGS[i].name, name)) return i;
+    int hit = -2;
+    for (int i = 0; i < N_OPENINGS; i++)
+        if (so_ci_pref(OPENINGS[i].name, name)) {
+            if (hit >= 0) return -1;    /* two or more openings share the prefix */
+            hit = i;
+        }
+    return hit;
+}
+/* The mode words -strong-opening may be followed by without the word being
+ * taken for an opening name (then an opening is drawn at random instead). */
+static int so_is_mode(const char *s) {
+    static const char *modes[] = {"build-forest", "explain", "why", "bestmove", "vsrandom", "selfplay",
+                                  "arena", "train", "duel", "prefix", "book", "stats", "memory"};
+    for (size_t k = 0; k < sizeof modes / sizeof *modes; k++) if (!strcmp(s, modes[k])) return 1;
+    return 0;
+}
 
 static int parse_depth_value(const char *s, int *out) {
     char *end = NULL;
@@ -284,6 +363,37 @@ static int parse_atom_flags(int *argc, char **argv) {
             if (i + 1 >= *argc) { fprintf(stderr, "%s needs a path\n", arg); return 0; }
             snprintf(forest_path, sizeof forest_path, "%s", argv[++i]);
             setenv("CHESSY_PERHAPS", forest_path, 1);   /* the flag wins over the env and the default */
+            continue;
+        } else if (!strcmp(arg, "-strong-opening") || !strcmp(arg, "--strong-opening")) {
+            strong_opening_on = 1;
+            if (i + 1 < *argc) {          /* a name (or its unique prefix), not the next flag or mode word */
+                const char *nx = argv[i + 1];
+                if (nx[0] && nx[0] != '-') {
+                    int idx = strong_opening_index(nx);
+                    if (idx >= 0) { strong_opening_named = idx; i++; }
+                    else if (!so_is_mode(nx)) {   /* not a mode word either: a real opening name that failed */
+                        fprintf(stderr, "chessy: %s: %s opening '%s' (available:", arg,
+                                idx == -1 ? "ambiguous" : "unknown", nx);
+                        for (int k = 0; k < N_OPENINGS; k++) fprintf(stderr, "%s%s", k ? "," : "", OPENINGS[k].name);
+                        fprintf(stderr, ")\n");
+                        return 0;
+                    }              /* a mode word: leave it in place, the opening is drawn at random */
+                }
+            }
+            continue;
+        } else if (!strncmp(arg, "--strong-opening=", 17) || !strncmp(arg, "-strong-opening=", 16)) {
+            strong_opening_on = 1;
+            const char *name = !strncmp(arg, "--", 2) ? arg + 17 : arg + 16;
+            if (!*name) { fprintf(stderr, "chessy: %s= requires an opening name\n", arg); return 0; }
+            int idx = strong_opening_index(name);
+            if (idx < 0) {
+                fprintf(stderr, "chessy: %s: %s opening '%s' (available:", arg,
+                        idx == -1 ? "ambiguous" : "unknown", name);
+                for (int k = 0; k < N_OPENINGS; k++) fprintf(stderr, "%s%s", k ? "," : "", OPENINGS[k].name);
+                fprintf(stderr, ")\n");
+                return 0;
+            }
+            strong_opening_named = idx;
             continue;
         } else if (!strcmp(arg, "-log") || !strcmp(arg, "--log")) {
             if (++i >= *argc || !argv[i][0] || !ensure_dir(argv[i])) {
@@ -3267,6 +3377,85 @@ static void pe_pfx_pick(const Pos *p, const PieceTrack *gtrack) {
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
     pe_pfx_picked = &pe_pfx[pool[(z ^ (z >> 31)) % (unsigned)k]];
 }
+/* ---------- strong openings: the chosen line, as a one-line PePfx ----------
+ * The moves of the table lines are parsed and legality-checked once, then the
+ * opening of the game is built into a PePfx for the engine's own colour - the
+ * same position-hash consultation the perhaps prefix uses.  The draw happens on
+ * the engine's first move of the game (track_ply < 2, the moment pe_pfx_pick
+ * also uses), so a random opening is re-drawn every game and a named one is
+ * simply rebuilt for the engine's colour. */
+static Move SO_MOVE[N_OPENINGS][SO_MAX_PLIES];
+static int SO_LEN[N_OPENINGS];
+static int so_moves_loaded;
+static void so_moves_init(void) {
+    if (so_moves_loaded) return;
+    so_moves_loaded = 1;
+    for (int i = 0; i < N_OPENINGS; i++) {
+        Pos pos; pos_from_fen(&pos, START_FEN);
+        char buf[192]; snprintf(buf, sizeof buf, "%s", OPENINGS[i].moves);
+        char *save = NULL;
+        int nm = 0, bad = 0;
+        for (char *tok = strtok_r(buf, " ", &save); tok; tok = strtok_r(NULL, " ", &save)) {
+            Move m = str_to_move(&pos, tok);
+            if (!m || nm >= SO_MAX_PLIES) { bad = 1; break; }    /* dropped, never fatal */
+            SO_MOVE[i][nm++] = m;
+            pos = make_move(&pos, m);
+        }
+        if (!bad && nm) SO_LEN[i] = nm;
+        else fprintf(stderr, "chessy: strong opening '%s' is not a legal line; ignoring it\n", OPENINGS[i].name);
+    }
+}
+static PeWide so_wide;                /* the built line of the current game */
+static PePfx so_line;
+static int so_idx = -1;               /* the opening of the current game; -1 = none */
+static int so_last_ply = -1;
+static void strong_opening_pick(const Pos *p, const PieceTrack *gtrack) {
+    if (!gtrack) return;
+    int ply = track_ply(gtrack);
+    if (so_idx >= 0 && (ply < 2 || ply < so_last_ply)) so_idx = -1;  /* a new game began */
+    if (so_idx >= 0) { so_last_ply = ply; return; }                  /* already set for this game */
+    if (!strong_opening_on) { so_last_ply = ply; return; }
+    so_moves_init();
+    int idx = strong_opening_named;
+    if (idx < 0) {                    /* no name: draw one of the openings at random */
+        uint64_t z = (pe_rnd_state += 0x9e3779b97f4a7c15ULL);      /* splitmix64 */
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+        idx = (int)((z ^ (z >> 31)) % (unsigned)N_OPENINGS);
+    }
+    if (idx < 0 || idx >= N_OPENINGS || !SO_LEN[idx]) { so_last_ply = ply; return; }
+    if (!pe_pfx_build(SO_MOVE[idx], SO_LEN[idx], p->side, 1, 1, &so_wide, 1)) { so_last_ply = ply; return; }
+    so_line = (PePfx){ so_wide.mv, so_wide.h, so_wide.form, so_wide.next, 1,
+                       so_wide.nm, so_wide.nh, so_wide.side, 1, so_wide.max_moves, so_wide.repeat_moves };
+    so_idx = idx;
+    so_last_ply = ply;
+}
+/* The strong opening's move at this position, or 0 when the game is off the line. */
+static Move strong_opening_move(const Pos *p) {
+    return so_idx >= 0 ? pe_pfx_next(&so_line, pos_hash(p)) : 0;
+}
+/* The strong opening's own gates.  Curated theory lines - unlike the perhaps
+ * prefix - are allowed to offer material: the Queen's Gambit c2c4 is a real
+ * pawn offer that static exchange calls a loss, so gate 3 of pe_prefix_gate
+ * (no more material loss than the mode's own move) and gate 4 (pace) do not
+ * apply.  Legality, king safety, mate-in-one and the kick list still do. */
+static const char *so_gate(const Pos *p, const Cand *cs, int n, Move pm) {
+    int idx = -1;
+    for (int i = 0; i < n; i++) if (cs[i].m == pm) { idx = i; break; }
+    if (idx < 0) return "provides an illegal move";                     /* gate 1 */
+    if (kicked(pos_hash(p), pm)) return "is on the kick list";
+    Pos q = make_move(p, pm);
+    if (in_check(&q, p->side)) return "leaves the king in check";       /* gate 2 */
+    {
+        Move lm[256];
+        int cnt = gen_legal(&q, lm);
+        Fatal fi;
+        fatal_move_checker(&q, lm, cnt, p->side, &fi);
+        if (fi.kind == 3) return "walks into mate in one";              /* gate 2 */
+    }
+    return NULL;
+}
+
 /* The guided move at this position: the drawn initial line while it is usable,
  * otherwise the best matching prefix's next own move.
  * Won-side prefixes outrank draw prefixes (1.1 over 1.2); no match -> 0, the
@@ -4452,6 +4641,34 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
             tprintf("  path: EXACT_PREFIX instinct: %s\n", b); }
         return cs[best].m;
     }
+    /* -strong-opening [NAME]: the built-in opening line runs FIRST, ahead of
+     * every other guidance step.  On the engine's first move of the game the
+     * line is fixed - the named one, or a random opening of the table - and
+     * while the game stays on it the line's next move is played, subject to
+     * the same safety gates as the perhaps prefix (a mate in hand and the
+     * EXACT_PREFIX instinct still take precedence).  Once the line is
+     * exhausted, or the game leaves it, the steps below apply in their usual
+     * order: the perhaps prefix, the sub-prefix, fusion, and the mode's own
+     * behavior. */
+    if (strong_opening_on) {
+        strong_opening_pick(p, gtrack);
+        Move om = strong_opening_move(p);
+        if (om) {
+            int mate = 0;               /* a mate in hand still outranks the opening line */
+            for (int i = 0; i < n; i++)
+                if (atom_enabled[A_MATE] && cs[i].ev.obs[A_MATE]) mate = 1;
+            const char *reject = so_gate(p, cs, n, om);
+            if (!reject && !mate) {
+                if (trace) { char b[8]; move_to_str(om, b);
+                    tprintf("  path: strong-opening (%s): %s\n", OPENINGS[so_idx].name, b); }
+                from_prefix = 1;
+                return om;
+            }
+            if (trace) { char b[8]; move_to_str(om, b);
+                tprintf("  path: strong-opening (%s) refuses %s: %s\n", OPENINGS[so_idx].name, b,
+                        reject ? reject : "a mate in hand outranks the opening line"); }
+        }
+    }
     /* Piece-economy opening guidance, applied from the start of the game:
      * follow the forest/perhaps prefix with the fewest moves per piece, won
      * side first, draws as the fallback.  Without a matching prefix (or with
@@ -4702,12 +4919,14 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
             Pos q = make_move(p, chosen);
             printf(" own_next_moves=%d", mlm_mobility(&q, p->side));
         }
+        int bi = 0;                                /* what the original behavior would play */
+        for (int k = 1; k < n; k++) if (candidate_better(&cs[k], &cs[bi])) bi = k;
+        if (so_idx >= 0 && strong_opening_move(p) == chosen && !so_gate(p, cs, n, chosen))
+            printf(" strong-opening=%s", OPENINGS[so_idx].name);
         if (guided() && pe_pfx_on) {
             int won = 0;
             const PePfx *line = NULL;
             Move pm = pe_prefix_move(p, gtrack ? track_ply(gtrack) : 0, &won, &line);
-            int bi = 0;                        /* what the original piece-economy behavior would play */
-            for (int k = 1; k < n; k++) if (candidate_better(&cs[k], &cs[bi])) bi = k;
             if (pm == chosen && !pe_prefix_gate(p, cs, n, bi, pm, line, gtrack, 0))
                 printf(" %s=prefix(perhaps-%s, minimal moves per piece)",
                        mode_name(), won ? "won" : "draw");
@@ -5018,6 +5237,7 @@ static void compact_active_line(char *buf, size_t cap) {
     APP(mem_on ? " mem" : " no-mem");
     if (explore) APP(" explore");
     if (pe_pfx_on) APP(" pe-pfx=%d", pe_pfx_count);
+    if (strong_opening_on) APP(" strong-opening=%s", strong_opening_named >= 0 ? OPENINGS[strong_opening_named].name : "(random)");
     if (!forest_enabled) APP(" forest=off");
     if (kick_count > 0) APP(" kicks=%d", kick_count);
     if (ap_cur) APP(" ap=%d", ap_cur);
@@ -5187,6 +5407,10 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
             fprintf(f, "  self-play book at this position: %s (n=%u, mover pts2=%u)\n", b, be->n, be->pts2);
         } else fprintf(f, "  self-play book at this position: (none)\n");
         fprintf(f, "  explore=%d, pe_random_on=%d, pick_longest=%d\n", explore, pe_random_on, pick_longest);
+        fprintf(f, "  strong opening: %s%s, current=%s (guidance order: strong opening -> prefix -> sub-prefix -> fusion -> mode)\n",
+                strong_opening_on ? "on" : "off",
+                strong_opening_on ? (strong_opening_named >= 0 ? " (named)" : " (random each game)") : "",
+                so_idx >= 0 ? OPENINGS[so_idx].name : "(none)");
         fprintf(f, "  perhaps: pe_pfx_on=%d, forest_enabled=%d, lines loaded=%d (cap PE_PFX_MAX=%d, PE_PFX_MOVES=%d), CHESSY_PERHAPS=%s, forest_flag=%s\n",
                 pe_pfx_on, forest_enabled, pe_pfx_count, PE_PFX_MAX, PE_PFX_MOVES, env_or_unset("CHESSY_PERHAPS"), forest_path[0] ? forest_path : "(not set)");
         fprintf(f, "  kicks: kick_count=%d, kick_min=%.3f, wall_kick=%.3f, CHESSY_KICK=%s, CHESSY_KICK_MIN=%s\n",
@@ -5784,7 +6008,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | -log /path/to/log_dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: -log DIR (write one maximally detailed decision log file per chosen move plus index.tsv into DIR; works in UCI and CLI modes) | --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --forest-bin | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | -no-forest (switch every forest/perhaps prefix step and the kick list off) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --wall-kick N (a sub-prefix, fusion or fallback move must rank at least N; default 50) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: -log DIR (write one maximally detailed decision log file per chosen move plus index.tsv into DIR; works in UCI and CLI modes) | -strong-opening [NAME] (follow a built-in strong opening line from the start of the game, AHEAD of the prefix steps: with no NAME one of the openings is drawn at random on the first move of every game, otherwise the named opening runs; once the game leaves the line or the line is exhausted, the guidance falls back to the perhaps prefix, sub-prefix, fusion, and the mode's own behavior; NAME is matched case-insensitively, in full or as a unique prefix, e.g. 'Sicilian'; also --strong-opening=NAME) | --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --forest-bin | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | -no-forest (switch every forest/perhaps prefix step and the kick list off; the built-in strong openings are not forest data, so -strong-opening keeps working after it) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --wall-kick N (a sub-prefix, fusion or fallback move must rank at least N; default 50) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<dir|file|none> (SQLite forest/perhaps guidance used by --piece-economy from the start of the game; default forest/perhaps)\n");
         return 1;
     }
