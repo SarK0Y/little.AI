@@ -17,6 +17,8 @@
 #include <stdatomic.h>
 #include <limits.h>
 #include <sys/stat.h>
+#include <sys/mman.h>
+#include <fcntl.h>
 #include <errno.h>
 #include <dirent.h>
 #include <time.h>
@@ -74,6 +76,7 @@ static _Thread_local SearchState *ss = &main_ss;
  * fewest moves per piece (won side first, draws as fallback); see the
  * piece-economy opening guidance section just before the policies. */
 static int pe_repeat_cost = 32;
+static int pe_use_bin;               /* --forest-bin: use forest.bin; off by default */
 static int fa_enabled = 1;           /* racy assaults; --no-fa */
 static int sub_enabled = 1;          /* sub-prefix step; --no-sub-prefix */
 static int fusion_enabled = 1;       /* fusion step; --no-fusion */
@@ -302,6 +305,9 @@ static int parse_atom_flags(int *argc, char **argv) {
             continue;
         } else if (!strcmp(arg, "--no-fa-squeeze")) {
             fa_squeeze = 0;
+            continue;
+        } else if (!strcmp(arg, "--forest-bin")) {
+            pe_use_bin = 1;
             continue;
         } else if (!strcmp(arg, "--fa-search")) {
             fa_search = 1;
@@ -2622,7 +2628,7 @@ static Move brute_force(const Pos *p, const Move *cand, int nc) {
  * to the same gates. */
 #define PE_PFX_MAX 200000
 #define PE_PFX_MOVES 768              /* whole-game lines; longest recording is 721 plies */
-typedef struct {
+typedef struct {                        /* a line being replayed */
     Move mv[PE_PFX_MOVES];              /* the stored line, from the initial position */
     uint64_t h[PE_PFX_MOVES / 2];       /* positions where the recorded side is to move */
     uint64_t form[PE_PFX_MOVES / 2];    /* the recorded side's own pieces there (sub-prefix key) */
@@ -2630,9 +2636,18 @@ typedef struct {
     long observations;
     int nm, nh, side, won;              /* won: 1 = result "win", 0 = "draw" */
     int max_moves, repeat_moves;         /* piece-economy concentration of the line */
+} PeWide;
+typedef struct {                        /* a loaded line: the same, at its real length */
+    const Move *mv;
+    const uint64_t *h, *form;
+    const Move *next;
+    long observations;
+    int nm, nh, side, won;
+    int max_moves, repeat_moves;
 } PePfx;
 static PePfx pe_pfx[PE_PFX_MAX];
 static int pe_pfx_count, pe_pfx_on;
+static int pe_building;              /* building forest.bin: index every line fully */
 
 /* Is prefix a a better guide than b?  The won side first (1.1), then the
  * fewest moves per piece (1), then observations, then the line itself so the
@@ -2735,9 +2750,8 @@ check_king:;
  * the line's move concentration.  An illegal line is simply not a usable
  * guide; it is dropped, never fatal - which means the original piece-economy
  * behavior keeps applying for the positions it would have covered. */
-static int pe_pfx_build(const Move *mv, int nm, int side, int won, long obs, PePfx *e) {
-    int guide = guided();               /* kicks only read mv/nm/side/won */
-    memset(e, 0, guide ? sizeof *e : offsetof(PePfx, h));
+static int pe_pfx_build(const Move *mv, int nm, int side, int won, long obs, PeWide *e, int guide) {               /* kicks only read mv/nm/side/won */
+    memset(e, 0, guide ? sizeof *e : offsetof(PeWide, h));
     Pos pos; pos_from_fen(&pos, START_FEN);
     PieceTrack own;
     if (guide) piece_track_init(&pos, &own);
@@ -2770,13 +2784,29 @@ static int pe_pfx_build(const Move *mv, int nm, int side, int won, long obs, PeP
 typedef struct { Move mv[PE_PFX_MOVES]; int nm, side, won; long obs; } PeRaw;
 static PeRaw *pe_raw; static int pe_raw_n, pe_raw_cap;
 
-typedef struct { PeRaw *raw; PePfx *out; int first, end; } PePfxWorker;
+typedef struct { PeRaw *raw; PePfx *out; int first, end, guide; } PePfxWorker;
+/* One block per line: h, form (8-byte), then next and mv. */
+static int pe_pfx_pack(const PeWide *w, PePfx *e) {
+    size_t own = (size_t)w->nh, plies = (size_t)w->nm;
+    char *blk = malloc(own * 2 * sizeof(uint64_t) + (own + plies) * sizeof(Move));
+    if (!blk) return 0;
+    uint64_t *h = (uint64_t *)blk, *form = h + own;
+    Move *next = (Move *)(form + own), *mv = next + own;
+    memcpy(h, w->h, own * sizeof *h); memcpy(form, w->form, own * sizeof *form);
+    memcpy(next, w->next, own * sizeof *next); memcpy(mv, w->mv, plies * sizeof *mv);
+    *e = (PePfx){mv, h, form, next, w->observations, w->nm, w->nh, w->side, w->won, w->max_moves, w->repeat_moves};
+    return 1;
+}
 static void *pe_pfx_worker(void *arg) {
     PePfxWorker *w = arg;
+    PeWide *tmp = malloc(sizeof *tmp);
     for (int i = w->first; i < w->end; i++) {      /* contiguous slice: no false sharing */
         PeRaw *r = &w->raw[i];
-        if (!pe_pfx_build(r->mv, r->nm, r->side, r->won, r->obs, &w->out[i])) w->out[i].nm = 0;
+        w->out[i].nm = 0;
+        if (tmp && pe_pfx_build(r->mv, r->nm, r->side, r->won, r->obs, tmp, w->guide) && !pe_pfx_pack(tmp, &w->out[i]))
+            w->out[i].nm = 0;
     }
+    free(tmp);
     return NULL;
 }
 
@@ -2985,6 +3015,145 @@ static void kick_build(void) {
     fprintf(stderr, "chessy: forest/perhaps deviations ranked %d, immediate: %d, refused: %d\n", kick_count, top, out);
 }
 
+typedef struct { const uint64_t *key; const uint32_t *line; size_t n; } FzSet;
+static FzSet fz_exact, fz_form;
+static int fz_built;
+static int fz_build(void);
+/* ---------- forest.bin: the replayed forest, saved once and memory-mapped ----------
+ * `chessy build-forest` writes it next to the shards (<dir>/forest.bin, or
+ * <file>.bin).  It holds what loading computes: the lines at their real length,
+ * the kick table and the fusion index.  With --forest-bin it is used while its signature
+ * matches the shards (names, sizes, times) and the format; a stale one is
+ * rebuilt after a normal load.  Without the flag it is never read or written. */
+#define FB_VERSION 1            /* bump when the meaning of any stored field changes */
+typedef struct {
+    char magic[8];
+    uint64_t sig, count, own, plies, kicks, exact, forms;
+} FbHead;
+typedef struct { uint64_t own, ply; long observations; int nm, nh, side, won, max_moves, repeat_moves; } FbLine;
+
+static uint64_t fb_mix(uint64_t h, const void *p, size_t n) {
+    for (size_t i = 0; i < n; i++) { h ^= ((const unsigned char *)p)[i]; h *= 1099511628211ULL; }
+    return h;
+}
+static uint64_t fb_signature(const char *path) {
+    int fixed[6] = {FB_VERSION, PE_PFX_MAX, PE_PFX_MOVES, (int)sizeof(Move), (int)sizeof(Kick), (int)sizeof(FbLine)};
+    uint64_t h = fb_mix(1469598103934665603ULL, fixed, sizeof fixed);
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+    struct dirent **list = NULL;
+    int n = S_ISDIR(st.st_mode) ? scandir(path, &list, NULL, alphasort) : 0;
+    for (int i = -1; i < n; i++) {
+        char full[2048];
+        if (i < 0) { if (S_ISDIR(st.st_mode)) continue; snprintf(full, sizeof full, "%s", path); }
+        else {
+            size_t L = strlen(list[i]->d_name);
+            int db = L > 3 && !strcmp(list[i]->d_name + L - 3, ".db");
+            snprintf(full, sizeof full, "%s/%s", path, list[i]->d_name);
+            h = db ? fb_mix(h, list[i]->d_name, L) : h;
+            free(list[i]);
+            if (!db) continue;
+        }
+        struct stat s;
+        if (stat(full, &s) != 0) continue;
+        uint64_t v[3] = {(uint64_t)s.st_size, (uint64_t)s.st_mtim.tv_sec, (uint64_t)s.st_mtim.tv_nsec};
+        h = fb_mix(h, v, sizeof v);
+    }
+    if (n >= 0) free(list);
+    return h;
+}
+static void fb_name(const char *path, char *out, size_t cap) {
+    struct stat st;
+    if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) snprintf(out, cap, "%s/forest.bin", path);
+    else snprintf(out, cap, "%s.bin", path);
+}
+static int fb_put(FILE *f, const void *p, size_t bytes) {       /* sections start on 8 bytes */
+    static const char zero[8];
+    return fwrite(p, 1, bytes, f) == bytes && fwrite(zero, 1, -bytes & 7, f) == (-bytes & 7);
+}
+/* Writes the loaded forest.  Returns the file size, 0 on failure. */
+static long fb_write(const char *bin, uint64_t sig) {
+    if (!fz_build()) return 0;
+    FbHead head = {"CHFOREST", sig, (uint64_t)pe_pfx_count, 0, 0, (uint64_t)kick_count, fz_exact.n, fz_form.n};
+    FbLine *rec = malloc(((size_t)pe_pfx_count + 1) * sizeof *rec);
+    if (!rec) return 0;
+    for (int i = 0; i < pe_pfx_count; i++) {
+        const PePfx *e = &pe_pfx[i];
+        rec[i] = (FbLine){head.own, head.plies, e->observations, e->nm, e->nh, e->side, e->won, e->max_moves, e->repeat_moves};
+        head.own += (uint64_t)e->nh; head.plies += (uint64_t)e->nm;
+    }
+    char tmp[2100];
+    snprintf(tmp, sizeof tmp, "%s.%ld.tmp", bin, (long)getpid());
+    FILE *f = fopen(tmp, "wb");
+    int ok = f && fb_put(f, &head, sizeof head) && fb_put(f, rec, (size_t)pe_pfx_count * sizeof *rec);
+    free(rec);
+    for (int part = 0; part < 4 && ok; part++) {       /* h, form, next, mv: each one pool */
+        for (int i = 0; i < pe_pfx_count && ok; i++) {
+            const PePfx *e = &pe_pfx[i];
+            const void *p = part == 0 ? (const void *)e->h : part == 1 ? (const void *)e->form
+                          : part == 2 ? (const void *)e->next : (const void *)e->mv;
+            size_t bytes = part < 2 ? (size_t)e->nh * sizeof(uint64_t)
+                         : (size_t)(part == 2 ? e->nh : e->nm) * sizeof(Move);
+            ok = fwrite(p, 1, bytes, f) == bytes;
+        }
+        size_t all = part < 2 ? head.own * sizeof(uint64_t) : (part == 2 ? head.own : head.plies) * sizeof(Move);
+        static const char zero[8];
+        ok = ok && fwrite(zero, 1, -all & 7, f) == (-all & 7);
+    }
+    ok = ok && fb_put(f, kick_tab, (size_t)kick_count * sizeof *kick_tab)
+            && fb_put(f, fz_exact.key, fz_exact.n * sizeof(uint64_t)) && fb_put(f, fz_exact.line, fz_exact.n * sizeof(uint32_t))
+            && fb_put(f, fz_form.key, fz_form.n * sizeof(uint64_t)) && fb_put(f, fz_form.line, fz_form.n * sizeof(uint32_t));
+    long size = ok ? ftell(f) : 0;
+    if (f && fclose(f) != 0) ok = 0;
+    if (!ok || rename(tmp, bin) != 0) { remove(tmp); return 0; }
+    return size;
+}
+/* 1 = loaded, 0 = no file, -1 = stale or damaged */
+static int fb_read(const char *bin, uint64_t sig) {
+    int fd = open(bin, O_RDONLY);
+    if (fd < 0) return 0;
+    struct stat st;
+    FbHead head;
+    if (fstat(fd, &st) != 0 || read(fd, &head, sizeof head) != (ssize_t)sizeof head ||
+        memcmp(head.magic, "CHFOREST", 8) || head.sig != sig || head.count > PE_PFX_MAX ||
+        head.own > (uint64_t)st.st_size || head.plies > (uint64_t)st.st_size || head.kicks > (uint64_t)st.st_size ||
+        head.exact > head.own || head.forms > head.own) { close(fd); return -1; }
+#define FB_PAD(b) (((size_t)(b) + 7) & ~(size_t)7)
+    size_t len[11] = {sizeof head, head.count * sizeof(FbLine), head.own * 8, head.own * 8,
+                      head.own * sizeof(Move), head.plies * sizeof(Move), head.kicks * sizeof(Kick),
+                      head.exact * 8, head.exact * 4, head.forms * 8, head.forms * 4};
+    size_t off[11], total = 0;
+    for (int i = 0; i < 11; i++) { off[i] = total; total += FB_PAD(len[i]); }
+    char *m = total == (size_t)st.st_size ? mmap(NULL, total, PROT_READ, MAP_SHARED, fd, 0) : MAP_FAILED;
+    close(fd);
+    if (m == MAP_FAILED) return -1;
+    const FbLine *rec = (const FbLine *)(m + off[1]);
+    const uint64_t *h = (const uint64_t *)(m + off[2]), *form = (const uint64_t *)(m + off[3]);
+    const Move *next = (const Move *)(m + off[4]), *mv = (const Move *)(m + off[5]);
+    for (uint64_t i = 0; i < head.count; i++) {
+        const FbLine *r = &rec[i];
+        if (r->nm < 1 || r->nm > PE_PFX_MOVES || r->nh < 0 || r->own + (uint64_t)r->nh > head.own ||
+            r->ply + (uint64_t)r->nm > head.plies) { munmap(m, total); return -1; }
+        pe_pfx[i] = (PePfx){mv + r->ply, h + r->own, form + r->own, next + r->own,
+                            r->observations, r->nm, r->nh, r->side, r->won, r->max_moves, r->repeat_moves};
+    }
+    pe_pfx_count = (int)head.count;
+    pe_pfx_on = pe_pfx_count > 0;
+    fz_exact = (FzSet){(const uint64_t *)(m + off[7]), (const uint32_t *)(m + off[8]), head.exact};
+    fz_form = (FzSet){(const uint64_t *)(m + off[9]), (const uint32_t *)(m + off[10]), head.forms};
+    fz_built = 1;
+    const char *env = getenv("CHESSY_KICK"), *min = getenv("CHESSY_KICK_MIN");
+    if (min && atof(min) >= 0) kick_min = atof(min);
+    kick_count = 0;
+    if ((env && !strcmp(env, "none")) || pe_pfx_count < 2) return 1;
+    kick_tab = (Kick *)(m + off[6]);                     /* read only from here on */
+    kick_count = (int)head.kicks;
+    int top = 0, out = 0;
+    for (int i = 0; i < kick_count; i++) { top += kick_tab[i].imm; out += kick_tab[i].w < kick_min; }
+    fprintf(stderr, "chessy: forest/perhaps deviations ranked %d, immediate: %d, refused: %d\n", kick_count, top, out);
+    return 1;
+}
+
 /* Loaded only when --piece-economy is on: the guidance is part of the
  * piece-economy logic.  An absent or malformed archive is never an error;
  * it only means the original piece-economy behavior applies (1.3). */
@@ -2998,6 +3167,21 @@ static void pe_pfx_load(void) {
     if (!*path || !strcmp(path, "none")) return;
     struct stat st;
     if (stat(path, &st) != 0) return;      /* an absent forest is a normal memoryless/fallback setup */
+    char bin[2060];
+    fb_name(path, bin, sizeof bin);
+    uint64_t sig = fb_signature(path);
+    int refresh = 0;
+    if (!pe_building && pe_use_bin) {
+        int got = fb_read(bin, sig);
+        if (got == 1) return;
+        if (got < 0) {
+            fprintf(stderr, "chessy: %s is out of date: loading the shards and rebuilding it\n", bin);
+            refresh = pe_building = 1;
+            pe_pfx_count = 0;
+        }
+    }
+    const char *keep_kick = getenv("CHESSY_KICK");
+    int kicks_off = keep_kick && !strcmp(keep_kick, "none");
     pe_raw_n = 0;
     if (S_ISDIR(st.st_mode)) {
         struct dirent **list = NULL;
@@ -3023,7 +3207,7 @@ static void pe_pfx_load(void) {
         pthread_t tid[64]; PePfxWorker w[64]; int started[64] = {0};
         for (int t = 0; t < nt; t++) {
             w[t] = (PePfxWorker){ pe_raw, pe_pfx, (int)((long long)pe_raw_n * t / nt),
-                                  (int)((long long)pe_raw_n * (t + 1) / nt) };
+                                  (int)((long long)pe_raw_n * (t + 1) / nt), guided() || pe_building };
             if (pthread_create(&tid[t], NULL, pe_pfx_worker, &w[t]) != 0) pe_pfx_worker(&w[t]);
             else started[t] = 1;
         }
@@ -3037,7 +3221,14 @@ static void pe_pfx_load(void) {
     }
     free(pe_raw); pe_raw = NULL; pe_raw_n = pe_raw_cap = 0;
     pe_pfx_on = pe_pfx_count > 0;
+    if (pe_building && kicks_off) unsetenv("CHESSY_KICK");      /* the file holds the table */
     kick_build();
+    if (refresh) {
+        if (!fb_write(bin, sig)) fprintf(stderr, "chessy: could not write %s\n", bin);
+        pe_building = 0;
+    }
+    if (pe_building && kicks_off) setenv("CHESSY_KICK", "none", 1);
+    if (refresh && kicks_off) { setenv("CHESSY_KICK", "none", 1); kick_count = 0; }
 }
 /* The line's move at position h, or 0 when the line does not cover it. */
 static Move pe_pfx_next(const PePfx *e, uint64_t h) {
@@ -3194,45 +3385,59 @@ static Move pe_subprefix_move(const Pos *p, const Cand *cs, int n, int best,
  * had are no targets (no walking in circles).  --no-fusion turns it off. */
 #define FZ_DEPTH 3
 #define FZ_MARGIN 50
-typedef struct { uint64_t key; int line; } FzSlot;
-typedef struct { FzSlot *s; size_t mask; } FzSet;
-static FzSet fz_exact, fz_form;
-static int fz_built;
 static Move fz_last;                     /* the last fusion decision, for the info line */
 static int fz_last_won;
 static char fz_note[64];
 
-static void fz_put(FzSet *t, uint64_t key, int line) {
-    size_t i = (size_t)key & t->mask;
-    while (t->s[i].line >= 0 && t->s[i].key != key) i = (i + 1) & t->mask;
-    if (t->s[i].line < 0 || pe_pfx_prefers(&pe_pfx[line], &pe_pfx[t->s[i].line]))
-        t->s[i] = (FzSlot){key, line};               /* the best line per position */
-}
 static int fz_get(const FzSet *t, uint64_t key) {
-    for (size_t i = (size_t)key & t->mask; t->s[i].line >= 0; i = (i + 1) & t->mask)
-        if (t->s[i].key == key) return t->s[i].line;
-    return -1;
-}
-/* Index every own-move position and formation of every line, once. */
-static int fz_build(void) {
-    if (fz_built) return fz_exact.s && fz_form.s;
-    fz_built = 1;
-    size_t total = 1, cap = 64;
-    for (int j = 0; j < pe_pfx_count; j++) total += (size_t)pe_pfx[j].nh;
-    while (cap < 2 * total) cap <<= 1;
-    FzSet *set[2] = {&fz_exact, &fz_form};
-    for (int c = 0; c < 2; c++) {
-        set[c]->s = malloc(cap * sizeof(FzSlot));
-        if (!set[c]->s) return 0;
-        set[c]->mask = cap - 1;
-        for (size_t i = 0; i < cap; i++) set[c]->s[i] = (FzSlot){0, -1};
+    size_t lo = 0, hi = t->n;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (t->key[mid] < key) lo = mid + 1; else hi = mid;
     }
-    for (int j = 0; j < pe_pfx_count; j++)
-        for (int k = 0; k < pe_pfx[j].nh; k++) {
-            fz_put(&fz_exact, pe_pfx[j].h[k], j);
-            fz_put(&fz_form, pe_pfx[j].form[k], j);
-        }
+    return lo < t->n && t->key[lo] == key ? (int)t->line[lo] : -1;
+}
+typedef struct { uint64_t key; uint32_t line; } FzPair;
+/* Stable radix sort by key, 16 bits a pass: equal keys stay in line order. */
+static int fz_sort(FzPair **v, size_t n) {
+    FzPair *src = *v, *dst = malloc((n + 1) * sizeof *dst);
+    size_t *at = malloc(65536 * sizeof *at);
+    if (!dst || !at) { free(dst); free(at); return 0; }
+    for (int shift = 0; shift < 64; shift += 16) {
+        memset(at, 0, 65536 * sizeof *at);
+        for (size_t i = 0; i < n; i++) at[src[i].key >> shift & 65535]++;
+        for (size_t d = 0, sum = 0; d < 65536; d++) { size_t c = at[d]; at[d] = sum; sum += c; }
+        for (size_t i = 0; i < n; i++) dst[at[src[i].key >> shift & 65535]++] = src[i];
+        FzPair *t = src; src = dst; dst = t;
+    }
+    free(dst); free(at);
+    *v = src;
     return 1;
+}
+/* One set: every own position (or formation) with the best line holding it. */
+static int fz_set(int form, FzSet *out) {
+    size_t total = 0, k = 0, u = 0;
+    for (int j = 0; j < pe_pfx_count; j++) total += (size_t)pe_pfx[j].nh;
+    FzPair *v = malloc((total + 1) * sizeof *v);
+    if (!v) return 0;
+    for (int j = 0; j < pe_pfx_count; j++)
+        for (int i = 0; i < pe_pfx[j].nh; i++)
+            v[k++] = (FzPair){form ? pe_pfx[j].form[i] : pe_pfx[j].h[i], (uint32_t)j};
+    if (!fz_sort(&v, total)) { free(v); return 0; }
+    for (size_t i = 0; i < total; i++)            /* in line order: ties go to the earlier line */
+        if (!u || v[i].key != v[u - 1].key) v[u++] = v[i];
+        else if (pe_pfx_prefers(&pe_pfx[v[i].line], &pe_pfx[v[u - 1].line])) v[u - 1] = v[i];
+    uint64_t *key = malloc((u + 1) * sizeof *key);
+    uint32_t *line = malloc((u + 1) * sizeof *line);
+    if (!key || !line) { free(v); free(key); free(line); return 0; }
+    for (size_t i = 0; i < u; i++) { key[i] = v[i].key; line[i] = v[i].line; }
+    free(v);
+    *out = (FzSet){key, line, u};
+    return 1;
+}
+static int fz_build(void) {
+    if (!fz_built) fz_built = fz_set(0, &fz_exact) && fz_set(1, &fz_form) ? 1 : -1;
+    return fz_built == 1;
 }
 
 typedef struct {
@@ -5430,6 +5635,20 @@ int main(int argc, char **argv) {
     if (getenv("CHESSY_BOOK_OFF")) book_on = 0;
     book_load();
     if (!opponent_prefix_load()) return 1;
+    if (!strcmp(mode, "build-forest")) {
+        const char *path = argc > 2 ? argv[2] : getenv("CHESSY_PERHAPS");
+        if (!path) path = "forest/perhaps";
+        setenv("CHESSY_PERHAPS", path, 1);
+        unsetenv("CHESSY_KICK");
+        pe_building = 1;
+        pe_pfx_load();
+        char bin[2060];
+        fb_name(path, bin, sizeof bin);
+        long size = pe_pfx_count ? fb_write(bin, fb_signature(path)) : 0;
+        if (!size) { fprintf(stderr, "chessy: no forest.bin written (no lines in %s, or no space)\n", path); return 1; }
+        printf("%s: %d lines, %ld MB\n", bin, pe_pfx_count, size >> 20);
+        return 0;
+    }
     pe_pfx_load();                        /* forest/perhaps guidance for --piece-economy (never fatal) */
     if (getenv("CHESSY_POLICY")) { int pi = policy_from_name(getenv("CHESSY_POLICY")); if (pi >= 0) cur_policy = pi; }
     if (getenv("CHESSY_FATAL")) fatal_env = fatal_cur = atoi(getenv("CHESSY_FATAL"));
@@ -5565,7 +5784,7 @@ int main(int argc, char **argv) {
                mem_games, mem_decided, mem_pos, mem_path() ? mem_path() : "(disabled)");
     } else {
         fprintf(stderr, "usage: chessy [-recording /path/to/dir | -log /path/to/log_dir | explain [fen] | why [fen] | bestmove [fen] | vsrandom N | selfplay N | arena N | train ROUNDS GAMES ARENA [ALTS [DECISIONS]] | duel N POL_A POL_B | prefix ITER [ARENA EVERY ALTS ROLLS] | book | stats | memory]   (no args: UCI)\n"
-                        "flags: -log DIR (write one maximally detailed decision log file per chosen move plus index.tsv into DIR; works in UCI and CLI modes) | --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | -no-forest (switch every forest/perhaps prefix step and the kick list off) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --wall-kick N (a sub-prefix, fusion or fallback move must rank at least N; default 50) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
+                        "flags: -log DIR (write one maximally detailed decision log file per chosen move plus index.tsv into DIR; works in UCI and CLI modes) | --depth N (1..64; default 6) | --piece-economy | --no-piece-economy | --good-positional-pressure (alternative to --piece-economy) | --no-good-positional-pressure | --max-legal-moves | --no-max-legal-moves | --q-mobility | --no-q-mobility | --voters [LIST] (the metrics vote; LIST picks the voters, comma-separated: pe, mlm, fa, fa-search, fa-squeeze, qm, ic; --no-voters) | --mirror-rule (weight the votes by opponent-prediction hits; --no-mirror-rule) | --no-fa | --no-sub-prefix | --no-fusion | --forest-bin | --fa-search | --fa-paths N | -forest /path/to/forest (SQLite forest/perhaps guidance; wins over $CHESSY_PERHAPS and the forest/perhaps default) | -no-forest (switch every forest/perhaps prefix step and the kick list off) | --fa-squeeze (with --fa-paths: every move must cut the rival's good paths, zero is the goal; --no-fa-squeeze) | --pe-repeat-cost N (1..64; default 32 cp) | --threads N (1..64; default 1; also $CHESSY_THREADS) | --tolerance-ratio X (0 < X <= 1; default 0.75; prefix moves-per-piece gate) | --wall-kick N (a sub-prefix, fusion or fallback move must rank at least N; default 50) | --atom-on NAME | --atom-off NAME (repeatable; NAME is a CoEn atom)\n"
                         "env: CHESSY_MEM=<file|none>  CHESSY_SEED=<n>  CHESSY_MINN=<games needed to trust a remembered result, default 5>  CHESSY_LESSON=<lesson weight, default = MINN>  CHESSY_REPLAY=<alternatives replayed per loss>  CHESSY_FATAL=<1|0 fatal_move_checker> CHESSY_THREAT=<1|0 mate_threat_checker, depth 4 over the four highest-ranked enemy heavies> CHESSY_AP=<weight of Assault Potential, default 10, 0 = off>  CHESSY_POC=<weight of the Poc rule, default 0> CHESSY_ACTIONMAP=<1|0 per-mover kill/block priorities (pawn: block pawns, kill heavies asap; knight/bishop: kill non-pawns)> CHESSY_THREADS=<1..64> CHESSY_POLICY=<base|rng|bf|rngbf|violent|kill> CHESSY_SMALL=<n> CHESSY_NODES CHESSY_DEPTH  CHESSY_BOOK=<file|none>  CHESSY_BOOK_OFF=1  CHESSY_PFX_EPS  CHESSY_PFX_MAXPLY  CHESSY_PERHAPS=<dir|file|none> (SQLite forest/perhaps guidance used by --piece-economy from the start of the game; default forest/perhaps)\n");
         return 1;
     }

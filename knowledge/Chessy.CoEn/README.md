@@ -29,7 +29,7 @@ This is deliberately an experiment, not a claim that raw legal mobility equals i
 
 ### Piece-economy opening guidance (forest/perhaps prefixes)
 
-With `--piece-economy`, from the start of the game the engine first follows a recorded opening line from `forest/perhaps` instead of searching. The archive is a set of SQLite shards in the `forest/perhaps/` directory (`*.db` files, read directly by the engine via system `libsqlite3` — no JSON, no `stable.tsv`, no Python needed at play time). The `-forest /path/to/forest` flag (also `--forest`) points the engine at another archive directory or single `.db` file; it wins over `CHESSY_PERHAPS` and the default. `CHESSY_PERHAPS` controls loading when no flag is given: unset defaults to `forest/perhaps`, a directory loads every `*.db` in it (in `alphasort` order), a file path loads that single `.db`, and `CHESSY_PERHAPS=none` (or an empty value) turns loading off.
+With `--piece-economy`, from the start of the game the engine first follows a recorded opening line from `forest/perhaps` instead of searching. The archive is a set of SQLite shards in the `forest/perhaps/` directory (`*.db` files, read directly by the engine via system `libsqlite3` — no JSON, no `stable.tsv`, no Python needed at play time). The `-forest /path/to/forest` flag (also `--forest`) points the engine at another archive directory or single `.db` file; it wins over `CHESSY_PERHAPS` and the default. `CHESSY_PERHAPS` controls loading when no flag is given: unset defaults to `forest/perhaps`, a directory loads every `*.db` in it (in `alphasort` order), a file path loads that single `.db`, and `CHESSY_PERHAPS=none` (or an empty value) turns loading off. `-no-forest` (also `--no-forest`) switches all of it off: no archive or kick loading, no exact prefix, sub-prefix or fusion guidance, and no book-prefix or `CHESSY_OPPONENT_PREFIX` moves — the engine uses its normal policy path (`forest_enabled=0` in `-log` decision logs).
 
 Guidance runs whenever any guided mode is active (`guided()` = `--piece-economy`, `--good-positional-pressure`, `--max-legal-moves`, `--q-mobility`, the default-on racy assaults, or `--voters`) and `perhaps` loaded at least one line. When it runs it applies in this order (and `--piece-economy` supplies the fallback evaluator when it is enabled):
 
@@ -43,8 +43,6 @@ Guidance runs whenever any guided mode is active (`guided()` = `--piece-economy`
 Positions are matched by Chessy's full position hash (side to move, castling rights, en-passant state), so a branch can be consulted again after transpositions, and exact-prefix guidance naturally ends once the game leaves every stored line. Within one concentration class, prefixes with more observations win. The layer is a preference, not an obligation: an explicit `EXACT_PREFIX` instinct move and a mate in hand still take precedence. The UCI `info string Chessy ...` line reports the source as `piece-economy=prefix(perhaps-won, minimal moves per piece)` (or `perhaps-draw`), and `./chessy --piece-economy why` prints `path: piece-economy prefix (forest/perhaps, won side, minimal moves per piece): ...` and the reason when a gate refuses a move. An absent, empty or malformed archive is never an error — it simply means fallback applies.
 
 **Length rule.** Every perhaps line keeps the whole-game length it was recorded from, so guidance can span an entire game. Exact prefix gate 0 requires the line to reach at least the new game's ply count plus the 2nd moment (2 plies): once only one ply remains, the exact prefix is exhausted and sub-prefix / fusion / fallback take over. Lines are stored up to `PE_PFX_MOVES` = **768 plies** at load time (longer lines are truncated, never fatal), and at most `PE_PFX_MAX` = **200,000** lines are loaded. **Legality rule.** Every line is replayed from the initial position and checked for legality at load time — a line with an illegal ply is dropped outright — and the suggested move is still re-checked against the legal moves and safety gates at every consultation.
-
-**Switching the forest off.** `-no-forest` (also `--no-forest`) turns every forest/perhaps prefix step off at once: the archive is not loaded, the kick list is not built, and the exact prefix, sub-prefix, fusion, book (`PREFIX`) and opponent-prefix steps are all skipped — the mode's own behaviour (piece economy, racy assaults, the policy) plays alone. It is the single switch for "no prefixes"; `CHESSY_PERHAPS=none` only skips loading, and `--no-sub-prefix` / `--no-fusion` skip one step each.
 
 **Kicks and fast attack in tests.** Kicks (`### Kick list` below) are computed from the loaded `perhaps` lines and apply in every mode unless `CHESSY_KICK=none` or `CHESSY_PERHAPS=none`. Racy assaults (`fa`) are on by default and run after `perhaps` guidance; for pure piece-economy-versus-fallback checks use `--piece-economy` together with `--no-fa` (and `CHESSY_KICK=none` to isolate prefix moves from kicks). `CHESSY_PERHAPS=none` also skips archive loading and kick building, which makes engine startup ~0.05 s instead of ~7–11 s on the full archive.
 
@@ -339,13 +337,8 @@ preserved too:
         -start-prefix-from 3 \
         --atom-on IC --atom-off CASTLE
 
-The bridge-specific `-recording`, `-prefix-store`, `-start-prefix-from` and
-`--wall-kick` options can appear before or after engine options. `--wall-kick N`
-(also `--wall-kick=N`) is passed on to Chessy as the kick-list rank threshold,
-see "Kick list" above; it must be a non-negative integer and is left out of the
-engine arguments when not given or when the engine binary does not accept it
-(the bridge probes the binary once at startup and drops the flag for an older
-engine instead of losing every game). `-start-prefix-from N`
+The bridge-specific `-recording`, `-prefix-store`, and `-start-prefix-from`
+options can appear before or after engine options. `-start-prefix-from N`
 sets the maximum initial prefix length to N plies; the actual seed is
 `min(N, floor(first_capture_ply / 2))`. If omitted, the existing half-capture
 rule is used without a cap. Later losses still grow the saved prefix by one
@@ -458,7 +451,7 @@ Over several games, `d` is averaged: games with 14 and 20 plies give rank 17. **
 
 `CHESSY_KICK=none` turns ranking off.
 
-`--wall-kick N` (also `--wall-kick=N`) is the rank threshold a move must reach to be kept: a sub-prefix, fusion or fallback move whose rank is below `N` is refused in favour of the next candidate, and a fallback that picks a move the next variant ranks higher is replaced by that variant. `N` is a non-negative number of plies; the default is `50`, which is high enough that ordinary ranked deviations are kept and only immediate damage (rank 0) is refused. The flag is independent of `CHESSY_KICK_MIN`, which still gates the kick list itself. The value in force is printed in the `-log` header as `wall_kick=`.
+**Wall kick (`--wall-kick N`, also `--wall-kick=N`).** A move with kick rank below `N` (`wall_refused`) is refused by every step after the exact prefix: sub-prefix and fusion skip it in favour of the next variant, while a refused voters' or racy-assault pick falls through to the fallback. If the fallback's own pick is refused, it is replaced by the highest-ranked unrefused legal move (ties broken by the normal CoEn candidate order), and `why` traces `wall-kick: ... refused, ... takes its place`. Moves with no kick rank (`KICK_NONE`) always pass. Default `50.0`: since a rank is `0` for immediate damage and otherwise the average plies from deviation to fatal loss, `50` refuses moves ranked below 50 plies (use `--wall-kick 0` to refuse nothing, since ranks are never negative). `N` must be a non-negative number up to `1e6`; invalid values exit with status 2. The threshold is logged in `-log` files as `wall_kick=...` (`kicks:` line).
 
 Playing strength of this version has not been measured.
 
@@ -497,3 +490,7 @@ With `--fa-paths`, each side's first 8 paths are also played out (two attacker m
 ### FA squeeze (`--fa-squeeze`, off by default)
 
 An attrition rule over the `--fa-paths` lists (turning it on sets `--fa-paths 8` if no number was given): every move should take good paths off the rival's list, with an empty list as the goal, while our own stays open. A move's squeeze rank is 4 points per path removed from the rival's list, +8 when their list collapses to zero, and +1 while our own list still holds a path (or had none to lose). Among the safe candidates (not losing material, no winning path handed over) the largest squeeze rank wins; the weighted-list gain and then the search score break ties. The one-ply-deeper check of the lists' choice still applies, and `why` prints both lists' path counts. Playing strength of this version has not been measured.
+
+## forest.bin (optional fast start)
+
+`./chessy build-forest [dir|file]` (default `forest/perhaps`) replays the shards once and writes `forest.bin` beside them: the lines at their real length, the kick table and the fusion index. Pass `--forest-bin` to memory-map it instead of replaying; processes running at the same time share it. Without the flag the file is never read or written and the shards are loaded as usual. With the flag, a missing file means a normal load; a file that no longer matches the shards (name, size or time) is rewritten after a normal load, which takes longer than usual, so run `build-forest` after updating the forest. The file is large (about 0.7 GB for 92k lines): keep it out of git.
