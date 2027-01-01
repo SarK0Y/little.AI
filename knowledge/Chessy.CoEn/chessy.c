@@ -3410,27 +3410,42 @@ static PePfx so_line;
 static int so_idx = -1;               /* the opening of the current game; -1 = none */
 static int so_last_ply = -1;
 static Move so_std_last;              /* 1.1: the last standard defense/attack move, for the info line */
-static int so_std_kind;               /* 1.1: 0 none, 1 attack, 2 defense */
+static int so_std_kind;               /* 0 none, 1 attack, 2 defense, 3 development */
+/* Is the game still on opening i, with a move of ours left in it? */
+static int so_fits(const Pos *p, int i) {
+    Pos w; pos_from_fen(&w, START_FEN);
+    uint64_t h = pos_hash(p);
+    for (int k = 0; k < SO_LEN[i]; k++) {
+        if (pos_hash(&w) == h) return 1;
+        w = make_move(&w, SO_MOVE[i][k]);
+    }
+    return 0;
+}
+
 static void strong_opening_pick(const Pos *p, const PieceTrack *gtrack) {
     if (!gtrack) return;
     int ply = track_ply(gtrack);
     if (so_idx >= 0 && (ply < 2 || ply < so_last_ply)) so_idx = -1;  /* a new game began */
-    if (so_idx >= 0) { so_last_ply = ply; return; }                  /* already set for this game */
-    if (!strong_opening_on) { so_last_ply = ply; return; }
+    so_last_ply = ply;
+    if (!strong_opening_on) return;
     so_moves_init();
+    /* a drawn opening the game has left gives way to one it is still on */
+    if (so_idx >= 0 && (strong_opening_named >= 0 || so_fits(p, so_idx))) return;
     int idx = strong_opening_named;
-    if (idx < 0) {                    /* no name: draw one of the openings at random */
+    if (idx < 0) {                    /* no name: draw among the openings that fit the moves played */
+        int fit[N_OPENINGS], nf = 0;
+        for (int i = 0; i < N_OPENINGS; i++) if (SO_LEN[i] && so_fits(p, i)) fit[nf++] = i;
+        if (!nf) return;              /* none: an opening already chosen stays, for 1.1 */
         uint64_t z = (pe_rnd_state += 0x9e3779b97f4a7c15ULL);      /* splitmix64 */
         z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
         z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-        idx = (int)((z ^ (z >> 31)) % (unsigned)N_OPENINGS);
+        idx = fit[(z ^ (z >> 31)) % (unsigned)nf];
     }
-    if (idx < 0 || idx >= N_OPENINGS || !SO_LEN[idx]) { so_last_ply = ply; return; }
-    if (!pe_pfx_build(SO_MOVE[idx], SO_LEN[idx], p->side, 1, 1, &so_wide, 1)) { so_last_ply = ply; return; }
+    if (idx < 0 || idx >= N_OPENINGS || !SO_LEN[idx]) return;
+    if (!pe_pfx_build(SO_MOVE[idx], SO_LEN[idx], p->side, 1, 1, &so_wide, 1)) return;
     so_line = (PePfx){ so_wide.mv, so_wide.h, so_wide.form, so_wide.next, 1,
                        so_wide.nm, so_wide.nh, so_wide.side, 1, so_wide.max_moves, so_wide.repeat_moves };
     so_idx = idx;
-    so_last_ply = ply;
 }
 /* The strong opening's move at this position, or 0 when the game is off the line. */
 static Move strong_opening_move(const Pos *p) {
@@ -3470,6 +3485,34 @@ static const char *so_gate(const Pos *p, const Cand *cs, int n, Move pm) {
     return NULL;
 }
 
+#define FA_DEPTH 3         /* safety: material search depth */
+#define FA_MARGIN 50       /* and how far below its best score a move may be */
+/* Shallow material search (the FA one) over all candidates: score[i] and the
+ * best score.  The 1.1 defense and the development move must pass it. */
+static int so_search(const Pos *p, const Cand *cs, int n, int *score) {
+    long keep = node_limit;
+    int best = -32000;
+    node_limit = LONG_MAX;
+    atomic_store(&nodes, 0);
+    mlm_side = p->side;
+    fa_leaf = 1;
+    for (int i = 0; i < n; i++) {
+        Pos c = make_move(p, cs[i].m);
+        score[i] = -negamax(&c, FA_DEPTH - 1, -32000, 32000, 1, NULL);
+        if (score[i] > best) best = score[i];
+    }
+    fa_leaf = 0;
+    node_limit = keep;
+    atomic_store(&nodes, 0);
+    return best;
+}
+/* A normal opening move: castle, develop a knight or bishop, a c-f pawn. */
+static int so_develops(const Pos *p, const Cand *c) {
+    int from = MFROM(c->m), to = MTO(c->m), t = PTYPE(p->sq[from]);
+    if (t == KING) return abs((to & 7) - (from & 7)) == 2;
+    if (t == KNIGHT || t == BISHOP) return (from >> 3) == (p->side == WHITE ? 0 : 7);
+    return t == PAWN && (to & 7) >= 2 && (to & 7) <= 5;
+}
 /* The guided move at this position: the drawn initial line while it is usable,
  * otherwise the best matching prefix's next own move.
  * Won-side prefixes outrank draw prefixes (1.1 over 1.2); no match -> 0, the
@@ -3803,9 +3846,7 @@ static Move pe_fusion_move(const Pos *p, const Cand *cs, int n, int best, const 
  * cheapest allowed attacker set; smaller is faster. */
 #define FA_NONE 99
 #define FA_MAX 3           /* slower than this is not a fast attack */
-#define FA_DEPTH 3         /* safety: material search depth */
 #define FA_ESCAPE 150      /* how far below best a move may be to avoid a winning path */
-#define FA_MARGIN 50       /* and how far below its best score a move may be */
 typedef struct { int tempi; uint64_t guards, pawns; uint8_t kill[64]; } FaOne;
 typedef struct { int t; char code[24]; char who[16]; } Fa;
 
@@ -4721,40 +4762,23 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
                  * standard answer is the best move that removes the threat
                  * outright (the best candidate with no material left behind). */
                 if (so_opp_threat(p) > 0) {
-                    int def = -1;      /* the best move that removes the threat */
-                    for (int i = 0; i < n; i++)
-                        if (cs[i].ev.threat == 0 && (def < 0 || candidate_better(&cs[i], &cs[def]))) def = i;
+                    /* among the moves the search accepts, one that leaves no
+                     * material behind; else the search's best */
+                    int score[256], top = so_search(p, cs, n, score), def = -1, any = -1;
+                    for (int i = 0; i < n; i++) {
+                        if (wall_refused(pos_hash(p), cs[i].m)) continue;
+                        if (any < 0 || score[i] > score[any]) any = i;
+                        if (cs[i].ev.threat == 0 && score[i] >= top - FA_MARGIN &&
+                                (def < 0 || candidate_better(&cs[i], &cs[def]))) def = i;
+                    }
+                    if (def < 0) def = any;
                     if (def >= 0) {
                         Move dm = cs[def].m;
-                        if (!wall_refused(pos_hash(p), dm)) {
-                            if (trace) { char b[8]; move_to_str(dm, b);
-                                tprintf("  path: strong-opening standard defense (%s): %s, removes the threat the deviation made\n",
-                                        OPENINGS[so_idx].name, b); }
-                            so_std_last = dm; so_std_kind = 2;
-                            return dm;
-                        }
-                    }
-                }
-                /* No tactic: a quiet deviation left the line.  Keep playing normal
-                 * opening chess (develop, castle, or a central pawn) instead of
-                 * falling into a random instinct like a king shuffle. */
-                {
-                    int std = -1;
-                    for (int i = 0; i < n; i++) {
-                        int from = MFROM(cs[i].m), to = MTO(cs[i].m), t = PTYPE(p->sq[from]);
-                        int home = p->side == WHITE ? 0 : 7, ok = 0;
-                        if (t == KING) ok = abs((to & 7) - (from & 7)) == 2; /* castle only */
-                        else if (t == QUEEN) ok = cs[i].ev.gain > 0 && cs[i].ev.net > 0;
-                        else if ((t == KNIGHT || t == BISHOP) && (from >> 3) == home) ok = 1;
-                        else if (t == PAWN) { int f = to & 7; ok = f >= 2 && f <= 5; }
-                        if (!ok) continue;
-                        if (std < 0 || candidate_better(&cs[i], &cs[std])) std = i;
-                    }
-                    if (std >= 0 && !wall_refused(pos_hash(p), cs[std].m)) {
-                        if (trace) { char b[8]; move_to_str(cs[std].m, b);
-                            tprintf("  path: strong-opening standard development (%s): %s\n", OPENINGS[so_idx].name, b); }
-                        so_std_last = cs[std].m; so_std_kind = 0;
-                        return cs[std].m;
+                        if (trace) { char b[8]; move_to_str(dm, b);
+                            tprintf("  path: strong-opening standard defense (%s): %s, answers the threat the deviation made\n",
+                                    OPENINGS[so_idx].name, b); }
+                        so_std_last = dm; so_std_kind = 2;
+                        return dm;
                     }
                 }
             }
@@ -4833,6 +4857,20 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
             if (trace) { char b[8]; move_to_str(am, b);
                 tprintf("  path: racy assault: %s (%s)\n", b, fa_note); }
             return am;
+        }
+    }
+    /* strong opening, last resort: nothing above gave a move, so play normal
+     * opening chess rather than a bare instinct, if the search accepts it */
+    if (strong_opening_on && so_idx >= 0 && ctx.phase == 0) {
+        int score[256], top = so_search(p, cs, n, score), std = -1;
+        for (int i = 0; i < n; i++)
+            if (so_develops(p, &cs[i]) && score[i] >= top - FA_MARGIN && !wall_refused(pos_hash(p), cs[i].m) &&
+                    (std < 0 || candidate_better(&cs[i], &cs[std]))) std = i;
+        if (std >= 0) {
+            if (trace) { char b[8]; move_to_str(cs[std].m, b);
+                tprintf("  path: strong-opening standard development (%s): %s\n", OPENINGS[so_idx].name, b); }
+            so_std_last = cs[std].m; so_std_kind = 3;
+            return cs[std].m;
         }
     }
     /* --wall-kick: the fallback candidate is refused when the kick list ranks
@@ -5016,7 +5054,7 @@ static void report_chosen_move(const Pos *p, const uint64_t *hist, int nh, Co *c
         if (so_idx >= 0 && strong_opening_move(p) == chosen && !so_gate(p, cs, n, chosen))
             printf(" strong-opening=%s", OPENINGS[so_idx].name);
         if (so_std_last == chosen && so_std_kind)
-            printf(" strong-opening-std=%s", so_std_kind == 1 ? "attack" : "defense");
+            printf(" strong-opening-std=%s", so_std_kind == 1 ? "attack" : so_std_kind == 2 ? "defense" : "development");
         if (guided() && pe_pfx_on) {
             int won = 0;
             const PePfx *line = NULL;
