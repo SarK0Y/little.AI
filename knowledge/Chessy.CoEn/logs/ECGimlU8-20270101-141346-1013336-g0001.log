@@ -1,0 +1,43 @@
+Chessy.CoEn compact game log
+started: 2027-01-01 14:13:46 +0300  pid=1013336  game_seq=1
+game id: ECGimlU8
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 1 (black) --
+fen: rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1
+after: c2c4
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91834 kicks=5664 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, draw side, minimal moves per piece): e7e5
+move: e7e5 (ongoing)
+
+-- ply 3 (black) --
+fen: rnbqkbnr/pppp1ppp/8/4p3/2P5/2N5/PP1PPPPP/R1BQKBNR b KQkq - 1 2
+after: b1c3
+  path: voters prefix (forest/perhaps, draw side, minimal moves per piece): f8b4
+move: f8b4 (ongoing)
+
+-- ply 5 (black) --
+fen: rnbqk1nr/pppp1ppp/8/4p3/1bP5/2N1P3/PP1P1PPP/R1BQKBNR b KQkq - 0 3
+after: e2e3
+  path: voters sub-prefix (forest/perhaps, draw side): b4c5, same formation as in a line
+move: b4c5 (ongoing)
+
+-- ply 7 (black) --
+fen: rnbqk1nr/pppp1ppp/8/2b1p3/2P5/2N1PN2/PP1P1PPP/R1BQKB1R b KQkq - 2 4
+after: g1f3
+  path: voters sub-prefix (forest/perhaps, draw side): d7d6, same formation as in a line
+move: d7d6 (ongoing)
+
+-- ply 9 (black) --
+fen: rnbqk1nr/ppp2ppp/3p4/2b1p3/2PP4/2N1PN2/PP3PPP/R1BQKB1R b KQkq d3 0 5
+after: d2d4
+  path: voters sub-prefix (forest/perhaps, draw side): e5d4, same formation as in a line
+move: e5d4 (ongoing)
+
+-- ply 11 (black) --
+fen: rnbqk1nr/ppp2ppp/3p4/2b5/2PP4/2N2N2/PP3PPP/R1BQKB1R b KQkq - 0 6
+after: e3d4
+  path: voters: pe=c5b6(w2) mlm=d8e7(w1) fa=-(w0) fa-search=c5b6(w0) fa-squeeze=d8e7(w2) qm=d8e7(w1) ic=d8e7(w0) -> d8e7 (weight 4)
+move: d8e7 (ongoing)
+
+end: result=* (game not finished at log close)

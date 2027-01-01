@@ -333,7 +333,7 @@ class ForestTests(unittest.TestCase):
             db1 = write_perhaps_db(Path(tmp) / "a.db", [
                 ("white", "win", 1, ["g1f3", "d7d5", "g2g3"]),
             ])
-            out = run_engine(["--no-fa", "--piece-economy"], "", env=engine_env(db1))
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len", "1"], "", env=engine_env(db1))
             self.assertIn("bestmove g1f3", out)
             self.assertIn("piece-economy=prefix(perhaps-won", out)
 
@@ -346,7 +346,7 @@ class ForestTests(unittest.TestCase):
             write_perhaps_db(sdir / "perhaps-001.db", [
                 ("white", "win", 1, ["g1f3", "d7d5", "d2d4", "g8f6", "c1f4", "c7c6"]),
             ])
-            out = run_engine(["--no-fa", "--piece-economy"], "b1c3 d7d5",
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len", "1"], "b1c3 d7d5",
                              env=engine_env(sdir))
             self.assertIn("bestmove g1f3", out)
 
@@ -359,7 +359,7 @@ class ForestTests(unittest.TestCase):
             record = Path(tmp) / "game.game"
             record.write_text("1-0 @chessy=black g1f3 d7d5 c2c4\n", encoding="utf-8")
             self.assertEqual(forest.add(self.add_args(root, [record])), 0)
-            out = run_engine(["--no-fa", "--piece-economy"], "",
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len", "1"], "",
                              env=engine_env(root / "perhaps"))
             self.assertIn("bestmove g1f3", out)
 
@@ -372,7 +372,7 @@ class ForestTests(unittest.TestCase):
                 ("white", "win", 9000, ["e2e4", "e2e5"]),
                 ("white", "win", 9000, ["g1f3", "d7d5", "f3f7"]),
             ])
-            out = run_engine(["--no-fa", "--piece-economy", "bestmove"], env=engine_env(db))
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len", "1", "bestmove"], env=engine_env(db))
             self.assertEqual(out.strip(), "d2d4")
             out = run_engine(["--no-fa", "--piece-economy", "bestmove"],
                              env=engine_env(Path(tmp) / "missing.db"))
@@ -424,12 +424,13 @@ class ForestTests(unittest.TestCase):
         with self.tmp_dir() as tmp:
             db = write_perhaps_db(Path(tmp) / "fusion.db", [
                 ("white", "win", 1, ["d2d4", "d7d5", "g1f3", "g8f6", "c2c4", "e7e6"])])
-            out = run_engine(["--no-fa", "--piece-economy"], "g1f3 d7d5", env=engine_env(db))
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len", "1"], "g1f3 d7d5",
+                             env=engine_env(db))
             self.assertIn("bestmove d2d4", out)
             self.assertIn("piece-economy=fusion(perhaps-won", out)
 
-            out = run_engine(["--no-fa", "--piece-economy", "--no-fusion"], "g1f3 d7d5",
-                             env=engine_env(db))
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len", "1", "--no-fusion"],
+                             "g1f3 d7d5", env=engine_env(db))
             self.assertIn("bestmove", out)
             self.assertNotIn("piece-economy=fusion", out)
 
@@ -440,10 +441,74 @@ class ForestTests(unittest.TestCase):
         with self.tmp_dir() as tmp:
             db = write_perhaps_db(Path(tmp) / "sub.db", [
                 ("white", "win", 1, ["e2e4", "e7e5", "g1f3", "b8c6"])])
-            out = run_engine(["--no-fa", "--piece-economy"], "e2e4 e7e6", env=engine_env(db))
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len", "1"], "e2e4 e7e6",
+                             env=engine_env(db))
             self.assertIn("bestmove g1f3", out)
             self.assertIn("piece-economy=sub-prefix(perhaps-won", out)
             self.assertNotIn("piece-economy=fusion", out)
+
+    def test_prefix_len_cuts_off_short_lines_for_prefix_subprefix_and_fusion(self):
+        # --prefix-len m (default 100) is a minimum line length: a recorded line
+        # with fewer than m plies is too short to contribute a next move, in
+        # exact prefix, sub-prefix or fusion alike.  Boundary: nm == m is usable.
+        engine = WORKSPACE / "chessy"
+        if not engine.exists():
+            self.skipTest("build chessy first")
+        with self.tmp_dir() as tmp:
+            tmp = Path(tmp)
+            # Exact prefix: 6-ply line starting 1.Nf3 (piece-economy fallback is d2d4).
+            pfx_moves = ["g1f3", "d7d5", "d2d4", "g8f6", "c1f4", "c7c6"]
+            pfx_db = write_perhaps_db(tmp / "pfx.db", [("white", "win", 1, pfx_moves)])
+            out = run_engine(["--no-fa", "--piece-economy"], "", env=engine_env(pfx_db))
+            self.assertIn("bestmove d2d4", out)
+            self.assertNotIn("piece-economy=prefix", out)
+            why = run_engine(["--no-fa", "--piece-economy", "why"], "", env=engine_env(pfx_db))
+            self.assertNotIn("path: piece-economy prefix", why)
+
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len", "7"], "",
+                             env=engine_env(pfx_db))
+            self.assertNotIn("piece-economy=prefix", out)
+            out = run_engine(["--no-fa", "--piece-economy", "--prefix-len=6"], "",
+                             env=engine_env(pfx_db))
+            self.assertIn("bestmove g1f3", out)
+            self.assertIn("piece-economy=prefix(perhaps-won", out)
+
+            # Sub-prefix: formation after e2e4 e7e6 matches line slot 1 (g1f3),
+            # which only an acceptable (>= m plies) line may supply.
+            sub_db = write_perhaps_db(tmp / "sub.db", [
+                ("white", "win", 1, ["e2e4", "e7e5", "g1f3", "b8c6"])])
+            out = run_engine(["--no-fa", "--piece-economy", "--no-fusion", "--prefix-len", "4"],
+                             "e2e4 e7e6", env=engine_env(sub_db))
+            self.assertIn("bestmove g1f3", out)
+            self.assertIn("piece-economy=sub-prefix(perhaps-won", out)
+            for flags in ([], ["--prefix-len", "5"]):
+                out = run_engine(["--no-fa", "--piece-economy", "--no-fusion", *flags],
+                                 "e2e4 e7e6", env=engine_env(sub_db))
+                self.assertNotIn("piece-economy=sub-prefix", out)
+                self.assertNotIn("bestmove g1f3", out)
+
+            # Fusion: re-entry into the 6-ply line is refused once it is too short.
+            fz_db = write_perhaps_db(tmp / "fz.db", [
+                ("white", "win", 1, ["d2d4", "d7d5", "g1f3", "g8f6", "c2c4", "e7e6"])])
+            for flags in (["--prefix-len", "6"], ["--prefix-len", "1"]):
+                out = run_engine(["--no-fa", "--piece-economy", "--no-sub-prefix", *flags],
+                                 "g1f3 d7d5", env=engine_env(fz_db))
+                self.assertIn("bestmove d2d4", out)
+                self.assertIn("piece-economy=fusion(perhaps-won", out)
+            for flags in ([], ["--prefix-len", "7"]):
+                out = run_engine(["--no-fa", "--piece-economy", "--no-sub-prefix", *flags],
+                                 "g1f3 d7d5", env=engine_env(fz_db))
+                self.assertNotIn("piece-economy=fusion", out)
+
+    def test_prefix_len_rejects_non_positive_values(self):
+        engine = WORKSPACE / "chessy"
+        if not engine.exists():
+            self.skipTest("build chessy first")
+        for bad in ("0", "-3", "abc", ""):
+            proc = subprocess.run([str(engine), "--prefix-len", bad, "bestmove"],
+                                  cwd=WORKSPACE, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("--prefix-len requires a positive integer", proc.stderr)
 
     def test_voters_elect_the_heaviest_move(self):
         engine = WORKSPACE / "chessy"
