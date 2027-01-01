@@ -5670,6 +5670,24 @@ static Move choose(const Pos *p, const uint64_t *hist, int nh, Co *co, const Pie
             if (tbuf && tbuf[0]) fputs(tbuf, cf);
             if (m) fprintf(cf, "move: %s (%s)\n", ms, state_after);
             else fprintf(cf, "move: none (%s)\n", in_check(p, p->side) ? "checkmate, no legal moves" : "stalemate, no legal moves");
+            {   /* how many of this ply's legal variants the kick rules refuse */
+                Move legal_now[256];
+                int nlegal_now = gen_legal(p, legal_now), n_min = 0, n_wall = 0, n_list = 0;
+                for (int i = 0; i < nlegal_now; i++) {
+                    double kr = kick_rank(h, legal_now[i]);
+                    if (kr < kick_min) n_min++;
+                    if (kr < wall_kick) n_wall++;
+                    if (kr < KICK_NONE) n_list++;
+                }
+                fprintf(cf, "kicked variants: %d/%d (kick_rank < kick_min %.3f), %d/%d (kick_rank < wall_kick %.3f); kick-listed:",
+                        n_min, nlegal_now, kick_min, n_wall, nlegal_now, wall_kick);
+                if (!n_list) fprintf(cf, " none");
+                for (int i = 0; i < nlegal_now; i++) {
+                    double kr = kick_rank(h, legal_now[i]);
+                    if (kr < KICK_NONE) { char kb[8]; move_to_str(legal_now[i], kb); fprintf(cf, " %s(%.3f)", kb, kr); }
+                }
+                fprintf(cf, "\n");
+            }
 
             if ((coen_pick_kind == 1 && !explore) || coen_pick_kind == 2) {
                 Cand cs[256]; Ctx ctx;

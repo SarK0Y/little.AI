@@ -259,6 +259,60 @@ class DecisionLogTests(unittest.TestCase):
                 self.assertIn("-log", proc.stderr)
                 self.assertNotIn("bestmove", proc.stdout)
 
+    def test_compact_log_reports_kicked_variants_per_ply(self):
+        from test_forest import write_perhaps_db
+
+        base = self.temp_dir()
+        db = write_perhaps_db(base / "k.db", [
+            ("white", "win", 1, ["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"]),
+            ("black", "win", 1, ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1", "f8e7"]),
+        ])
+        moves = "e2e4 e7e5 d1h5"   # b8c6 has kick rank 3 here
+
+        def compact_text(extra_env, extra_args=()):
+            cdir = base / ("c%d" % len(list(base.glob("c*"))))
+            env = log_env({"CHESSY_PERHAPS": str(db), "CHESSY_KICK": ""})
+            env.update(extra_env)
+            proc = run_chessy(
+                ["--no-fa", "-compact-log", str(cdir), *extra_args],
+                uci_input="position startpos moves %s\ngo\nquit\n" % moves,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            files = list(cdir.glob("*.log"))
+            self.assertEqual(len(files), 1)
+            return files[0].read_text()
+
+        text = compact_text({})
+        self.assertIn(
+            "kicked variants: 0/26 (kick_rank < kick_min 1.000), 1/26 (kick_rank < wall_kick 50.000); "
+            "kick-listed: b8c6(3.000)\n",
+            text,
+        )
+        text = compact_text({"CHESSY_KICK_MIN": "5"})
+        self.assertIn(
+            "kicked variants: 1/26 (kick_rank < kick_min 5.000), 1/26 (kick_rank < wall_kick 50.000); "
+            "kick-listed: b8c6(3.000)\n",
+            text,
+        )
+        text = compact_text({}, ["--wall-kick", "0"])
+        self.assertIn("0/26 (kick_rank < wall_kick 0.000); kick-listed: b8c6(3.000)", text)
+
+        # CHESSY_KICK=none turns kicks off: nothing is kicked or kick-listed.
+        cdir = base / "c-none"
+        proc = run_chessy(
+            ["--no-fa", "-compact-log", str(cdir)],
+            uci_input="position startpos moves %s\ngo\nquit\n" % moves,
+            env=log_env({"CHESSY_PERHAPS": str(db), "CHESSY_KICK": "none"}),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        text = next(cdir.glob("*.log")).read_text()
+        self.assertIn(
+            "kicked variants: 0/26 (kick_rank < kick_min 1.000), 0/26 (kick_rank < wall_kick 50.000); "
+            "kick-listed: none\n",
+            text,
+        )
+
     def test_bot_forwards_log_flag_to_engine(self):
         engine_path, engine_args, recording_dir, _, _ = parse_bot_args(["-log", "./logs-dir"])
         self.assertEqual(engine_path, "./chessy")

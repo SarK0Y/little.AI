@@ -1,0 +1,73 @@
+Chessy.CoEn compact game log
+started: 2027-01-01 18:46:04 +0300  pid=1088572  game_seq=1
+game id: q1ckXswh
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 0 (white) --
+fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91850 prefix-len=230 kicks=5680 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): d2d4
+move: d2d4 (ongoing)
+
+-- ply 2 (white) --
+fen: rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq d6 0 2
+after: d7d5
+  path: voters prefix (forest/perhaps) loses more material than the piece-economy move
+  path: voters sub-prefix (forest/perhaps, won side): g1f3, same formation as in a line
+move: g1f3 (ongoing)
+
+-- ply 4 (white) --
+fen: rnbqkb1r/ppp1pppp/5n2/3p4/3P4/5N2/PPP1PPPP/RNBQKB1R w KQkq - 2 3
+after: g8f6
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c1f4
+move: c1f4 (ongoing)
+
+-- ply 6 (white) --
+fen: rn1qkb1r/ppp1pppp/5n2/3p1b2/3P1B2/5N2/PPP1PPPP/RN1QKB1R w KQkq - 4 4
+after: c8f5
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c2c3
+move: c2c3 (ongoing)
+
+-- ply 8 (white) --
+fen: rn1qkb1r/ppp2ppp/4pn2/3p1b2/3P1B2/2P2N2/PP2PPPP/RN1QKB1R w KQkq - 0 5
+after: e7e6
+  path: voters sub-prefix (forest/perhaps, won side): e2e3, same formation as in a line
+move: e2e3 (ongoing)
+
+-- ply 10 (white) --
+fen: rn1qk2r/ppp2ppp/3bpn2/3p1b2/3P1B2/2P1PN2/PP3PPP/RN1QKB1R w KQkq - 1 6
+after: f8d6
+  path: voters sub-prefix (forest/perhaps, won side): f1b5, same formation as in a line
+move: f1b5 (ongoing)
+
+-- ply 12 (white) --
+fen: r2qk2r/pppn1ppp/3bpn2/1B1p1b2/3P1B2/2P1PN2/PP3PPP/RN1QK2R w KQkq - 3 7
+after: b8d7
+  path: voters sub-prefix (forest/perhaps, won side): f3e5, same formation as in a line
+move: f3e5 (ongoing)
+
+-- ply 14 (white) --
+fen: r2qk2r/pp1n1ppp/2pbpn2/1B1pNb2/3P1B2/2P1P3/PP3PPP/RN1QK2R w KQkq - 0 8
+after: c7c6
+  path: voters fusion (forest/perhaps, draw side): b5f1 re-enters a line within two moves, 0%
+move: b5f1 (ongoing)
+
+-- ply 16 (white) --
+fen: r2qk2r/pp1n1ppp/2p1pn2/3pbb2/3P1B2/2P1P3/PP3PPP/RN1QKB1R w KQkq - 0 9
+after: d6e5
+  path: voters sub-prefix (forest/perhaps, draw side): d4e5, same formation as in a line
+move: d4e5 (ongoing)
+
+-- ply 18 (white) --
+fen: r2qk2r/pp1n1ppp/2p1p3/3pPb2/5Bn1/2P1P3/PP3PPP/RN1QKB1R w KQkq - 1 10
+after: f6g4
+  path: voters sub-prefix (forest/perhaps, draw side): b1d2, same formation as in a line
+move: b1d2 (ongoing)
+
+-- ply 20 (white) --
+fen: r2qk2r/pp1n1ppp/2p1p3/3pnb2/5B2/2P1P3/PP1N1PPP/R2QKB1R w KQkq - 0 11
+after: g4e5
+  path: voters: pe=f1e2(w3) mlm=d1h5(w1) fa=g2g3(w1) fa-search=g2g3(w3) fa-squeeze=d1b3(w2) qm=d2f3(w4) ic=f4e5(w2) -> g2g3 (weight 4)
+move: g2g3 (ongoing)
+
+end: result=* (game not finished at log close)

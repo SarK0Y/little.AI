@@ -1,0 +1,144 @@
+Chessy.CoEn compact game log
+started: 2027-01-01 17:17:00 +0300  pid=1027380  game_seq=1
+game id: nQNWxMdk
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 1 (black) --
+fen: rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1
+after: d2d4
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91836 prefix-len=230 kicks=5666 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): d7d5
+move: d7d5 (ongoing)
+
+-- ply 3 (black) --
+fen: rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2
+after: c2c4
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c7c6
+move: c7c6 (ongoing)
+
+-- ply 5 (black) --
+fen: rnbqkbnr/pp2pppp/2p5/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R b KQkq - 1 3
+after: g1f3
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): g8f6
+move: g8f6 (ongoing)
+
+-- ply 7 (black) --
+fen: rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/4PN2/PP3PPP/RNBQKB1R b KQkq - 0 4
+after: e2e3
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c8f5
+move: c8f5 (ongoing)
+
+-- ply 9 (black) --
+fen: rn1qkb1r/pp2pppp/2p2n2/3p1b2/2PP4/2N1PN2/PP3PPP/R1BQKB1R b KQkq - 2 5
+after: b1c3
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): e7e6
+move: e7e6 (ongoing)
+
+-- ply 11 (black) --
+fen: rn1qkb1r/pp3ppp/2p1pn2/3p1b2/2PP3N/2N1P3/PP3PPP/R1BQKB1R b KQkq - 1 6
+after: f3h4
+  path: voters prefix (forest/perhaps) loses more material than the piece-economy move
+  path: no usable sub-prefix or fusion: switching to the original voters behavior
+  path: voters: pe=f5g4(w1) mlm=d5c4(w0) fa=d8c7(w0) fa-search=d8c7(w0) fa-squeeze=g7g5(w0) qm=f5g4(w2) ic=d5c4(w1) -> f5g4 (weight 3)
+  path: voters wall-kick: f5g4 (rank 53.000) refused, d5c4 (rank 1000000000.000) takes its place
+  path: PKT instinct selected
+move: d5c4 (ongoing)
+why: CoEn key=-17997 vs 4003 over runner-up f5g4 [LCM phase=opening bal=even]
+
+-- ply 13 (black) --
+fen: rn1qkb1r/pp3ppp/2p1pn2/5N2/2pP4/2N1P3/PP3PPP/R1BQKB1R b KQkq - 0 7
+after: h4f5
+  path: voters sub-prefix (forest/perhaps, draw side): e6f5, same formation as in a line
+move: e6f5 (ongoing)
+
+-- ply 15 (black) --
+fen: rn1qkb1r/pp3ppp/2p2n2/5p2/2BP4/2N1P3/PP3PPP/R1BQK2R b KQkq - 0 8
+after: f1c4
+  path: voters fusion (forest/perhaps, draw side): f8b4 re-enters a line within two moves, 0%
+move: f8b4 (ongoing)
+
+-- ply 17 (black) --
+fen: rn1qk2r/pp3ppp/2p2n2/5p2/1bBP4/2N1P3/PPQ2PPP/R1B1K2R b KQkq - 2 9
+after: d1c2
+  path: voters: pe=d8a5(w3) mlm=f6e4(w1) fa=d8d7(w0) fa-search=d8d7(w1) fa-squeeze=b7b5(w0) qm=f6e4(w4) ic=b4c3(w2) -> f6e4 (weight 5)
+move: f6e4 (ongoing)
+
+-- ply 19 (black) --
+fen: rn1qk2r/pp3ppp/2p5/5p2/1bBPn3/2N1P3/PPQ2PPP/R1B2RK1 b kq - 4 10
+after: e1g1
+  path: voters: pe=e4d6(w3) mlm=e4c3(w1) fa=d8h4(w0) fa-search=d8h4(w1) fa-squeeze=e4d6(w0) qm=b4c3(w5) ic=b4c3(w2) -> b4c3 (weight 7)
+move: b4c3 (ongoing)
+
+-- ply 21 (black) --
+fen: rn1qk2r/pp3ppp/2p5/5p2/2BPn3/2P1P3/P1Q2PPP/R1B2RK1 b kq - 0 11
+after: b2c3
+  path: voters: pe=b7b5(w4) mlm=d8d6(w2) fa=d8g5(w0) fa-search=d8g5(w2) fa-squeeze=b7b5(w1) qm=b8a6(w6) ic=e8g8(w2) -> b8a6 (weight 6)
+move: b8a6 (ongoing)
+
+-- ply 23 (black) --
+fen: r2qk2r/pp3ppp/n1p5/5p2/3Pn3/2PBP3/P1Q2PPP/R1B2RK1 b kq - 2 12
+after: c4d3
+  path: voters: pe=d8d5(w4) mlm=d8d6(w2) fa=d8h4(w0) fa-search=d8h4(w2) fa-squeeze=d8d5(w1) qm=d8d5(w6) ic=e4f2(w2) -> d8d5 (weight 11)
+move: d8d5 (ongoing)
+
+-- ply 25 (black) --
+fen: r3k2r/pp3ppp/n1p5/3q1p2/3Pn3/2PBPP2/P1Q3PP/R1B2RK1 b kq - 0 13
+after: f2f3
+  path: voters: pe=e4d6(w4) mlm=e4f6(w2) fa=-(w0) fa-search=e4d6(w2) fa-squeeze=e4d6(w1) qm=e4d6(w7) ic=d5a2(w2) -> e4d6 (weight 14)
+move: e4d6 (ongoing)
+
+-- ply 27 (black) --
+fen: r3k2r/pp3ppp/n1pn4/3q1p2/3PP3/2PB1P2/P1Q3PP/R1B2RK1 b kq - 0 14
+after: e3e4
+  path: voters: pe=f5e4(w4) mlm=f5e4(w2) fa=-(w0) fa-search=f5e4(w2) fa-squeeze=f5e4(w1) qm=f5e4(w7) ic=d5d4(w2) -> f5e4 (weight 16)
+move: f5e4 (ongoing)
+
+-- ply 29 (black) --
+fen: r3k2r/pp3ppp/n1pn4/3q4/3PP3/2PB4/P1Q3PP/R1B2RK1 b kq - 0 15
+after: f3e4
+  path: voters: pe=d5h5(w5) mlm=d6e4(w3) fa=d5h5(w0) fa-search=d5h5(w3) fa-squeeze=d5h5(w2) qm=d5a5(w8) ic=d5d4(w2) -> d5h5 (weight 10)
+move: d5h5 (ongoing)
+
+-- ply 31 (black) --
+fen: r3k2r/pp3ppp/n1pn4/4P2q/3P4/2PB4/P1Q3PP/R1B2RK1 b kq - 0 16
+after: e4e5
+  path: voters: pe=d6c8(w6) mlm=d6f5(w3) fa=-(w0) fa-search=d6c8(w3) fa-squeeze=d6c8(w2) qm=d6c8(w9) ic=h5h2(w2) -> d6c8 (weight 20)
+move: d6c8 (ongoing)
+
+-- ply 33 (black) --
+fen: r1n1k2r/pp3ppp/n1p5/4PR1q/3P4/2PB4/P1Q3PP/R1B3K1 b kq - 2 17
+after: f1f5
+  path: voters: pe=h5g6(w6) mlm=h5h4(w3) fa=h5h4(w0) fa-search=h5h4(w3) fa-squeeze=h5h4(w2) qm=h5h4(w10) ic=h5h2(w2) -> h5h4 (weight 18)
+move: h5h4 (ongoing)
+
+-- ply 35 (black) --
+fen: r1n1k2r/pp3ppp/n1p5/4PR2/3P3q/1QPB4/P5PP/R1B3K1 b kq - 4 18
+after: c2b3
+  path: voters: pe=h4e7(w7) mlm=c8b6(w4) fa=-(w0) fa-search=h4e7(w3) fa-squeeze=h4e7(w2) qm=h4e7(w10) ic=h4e1(w2) -> h4e7 (weight 22)
+move: h4e7 (ongoing)
+
+-- ply 37 (black) --
+fen: r1n1k2r/pp2qppp/n1p5/4PR2/3P4/BQPB4/P5PP/R5K1 b kq - 6 19
+after: c1a3
+  path: voters: pe=c6c5(w8) mlm=c6c5(w4) fa=-(w0) fa-search=e7d7(w3) fa-squeeze=e7d7(w2) qm=c6c5(w10) ic=e7e5(w2) -> c6c5 (weight 22)
+move: c6c5 (ongoing)
+
+-- ply 39 (black) --
+fen: r1n1k2r/pp2qppp/n7/1Bp1PR2/3P4/BQP5/P5PP/R5K1 b kq - 1 20
+after: d3b5
+  path: voters: pe=e8f8(w8) mlm=e8d8(w4) fa=-(w0) fa-search=e8f8(w3) fa-squeeze=e8f8(w2) qm=e8f8(w10) ic=e8f8(w2) -> e8f8 (weight 25)
+move: e8f8 (ongoing)
+
+-- ply 41 (black) --
+fen: r1n2k1r/pp2qppp/n7/1Bp1PR2/3P4/BQP5/P5PP/5RK1 b - - 3 21
+after: a1f1
+  path: voters: pe=f7f6(w9) mlm=c8b6(w4) fa=-(w0) fa-search=f7f6(w4) fa-squeeze=f7f6(w2) qm=f7f6(w11) ic=a6b4(w2) -> f7f6 (weight 26)
+move: f7f6 (ongoing)
+
+-- ply 43 (black) --
+fen: r1n2k1r/pp2q1pp/n4P2/1Bp2R2/3P4/BQP5/P5PP/5RK1 b - - 0 22
+after: e5f6
+  path: voters: pe=e7e3(w9) mlm=g7f6(w5) fa=-(w0) fa-search=e7e3(w4) fa-squeeze=e7e3(w2) qm=e7e3(w11) ic=e7e3(w2) -> e7e3 (weight 28)
+move: e7e3 (ongoing)
+
+end: result=* (game not finished at log close)

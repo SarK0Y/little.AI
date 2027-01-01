@@ -1,0 +1,19 @@
+Chessy.CoEn compact game log
+started: 2027-01-01 18:47:34 +0300  pid=1088572  game_seq=2
+game id: q1ckXswh
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 18 (white) --
+fen: r2qk2r/pp1n1ppp/2p1p3/3pPb2/5Bn1/2P1P3/PP3PPP/RN1QKB1R w KQkq - 1 10
+after: f6g4
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91850 prefix-len=230 kicks=5680 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters sub-prefix (forest/perhaps, draw side): b1d2, same formation as in a line
+move: b1d2 (ongoing)
+
+-- ply 20 (white) --
+fen: r2qk2r/p2n1ppp/2Bbpn2/3p1b2/3P4/2P1P1P1/PP3P1P/RN1QK2R w KQkq - 1 11
+after: f4d6
+  path: voters: pe=c6a8(w2) mlm=c6a8(w2) fa=-(w0) fa-search=c6a8(w2) fa-squeeze=-(w2) qm=c6a8(w3) ic=c6d7(w1) -> c6a8 (weight 9)
+move: c6a8 (ongoing)
+
+end: result=* (game not finished at log close)

@@ -1,0 +1,166 @@
+Chessy.CoEn compact game log
+started: 2027-01-01 18:09:57 +0300  pid=1066137  game_seq=1
+game id: RNDORCVQ
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 1 (black) --
+fen: rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1
+after: d2d4
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91846 prefix-len=230 kicks=5676 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): g8f6
+move: g8f6 (ongoing)
+
+-- ply 3 (black) --
+fen: rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2
+after: c2c4
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): e7e6
+move: e7e6 (ongoing)
+
+-- ply 5 (black) --
+fen: rnbqkb1r/pppp1ppp/4pn2/8/2PP4/6P1/PP2PP1P/RNBQKBNR b KQkq - 0 3
+after: g2g3
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): f8b4
+move: f8b4 (ongoing)
+
+-- ply 7 (black) --
+fen: rnbqk2r/pppp1ppp/4pn2/8/1bPP4/6P1/PP1BPP1P/RN1QKBNR b KQkq - 2 4
+after: c1d2
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c7c5
+move: c7c5 (ongoing)
+
+-- ply 9 (black) --
+fen: rnbqk2r/pp1p1ppp/4pn2/2p5/1BPP4/6P1/PP2PP1P/RN1QKBNR b KQkq - 0 5
+after: d2b4
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c5b4
+move: c5b4 (ongoing)
+
+-- ply 11 (black) --
+fen: rnbqk2r/pp1p1ppp/4pn2/8/1pPP4/4P1P1/PP3P1P/RN1QKBNR b KQkq - 0 6
+after: e2e3
+  path: voters sub-prefix (forest/perhaps, won side): e8g8, same formation as in a line
+move: e8g8 (ongoing)
+
+-- ply 13 (black) --
+fen: rnbq1rk1/pp1p1ppp/4pn2/8/1pPP4/4P1P1/PP3PBP/RN1QK1NR b KQ - 2 7
+after: f1g2
+  path: voters sub-prefix (forest/perhaps, won side): d7d6, same formation as in a line
+move: d7d6 (ongoing)
+
+-- ply 15 (black) --
+fen: rnbq1rk1/pp3ppp/3ppn2/8/1pPP4/4P1P1/PP2NPBP/RN1QK2R b KQ - 1 8
+after: g1e2
+  path: voters sub-prefix (forest/perhaps, won side): f8e8, same formation as in a line
+move: f8e8 (ongoing)
+
+-- ply 17 (black) --
+fen: rnbqr1k1/pp3ppp/3ppn2/8/1pPP4/P3P1P1/1P2NPBP/RN1QK2R b KQ - 0 9
+after: a2a3
+  path: voters: pe=b4a3(w1) mlm=d8a5(w2) fa=d8a5(w0) fa-search=d8a5(w0) fa-squeeze=d8a5(w0) qm=d8a5(w3) ic=b4b3(w2) -> d8a5 (weight 5)
+move: d8a5 (ongoing)
+
+-- ply 19 (black) --
+fen: rnb1r1k1/pp3ppp/3ppn2/q7/1pPP4/P3P1P1/1P1NNPBP/R2QK2R b KQ - 2 10
+after: b1d2
+  path: voters: pe=b4a3(w1) mlm=b4a3(w2) fa=-(w0) fa-search=b4a3(w1) fa-squeeze=a5b6(w0) qm=e6e5(w4) ic=b4b3(w2) -> b4a3 (weight 4)
+move: b4a3 (ongoing)
+
+-- ply 21 (black) --
+fen: rnb1r1k1/pp3ppp/3ppn2/q7/2PP4/R3P1P1/1P1NNPBP/3QK2R b K - 0 11
+after: a1a3
+  path: voters fusion (forest/perhaps, won side): a5d8 reaches a line's formation
+move: a5d8 (ongoing)
+
+-- ply 23 (black) --
+fen: rnbqr1k1/pp3ppp/3ppn2/8/1PPP4/R3P1P1/3NNPBP/3QK2R b K b3 0 12
+after: b2b4
+  path: voters sub-prefix (forest/perhaps, won side): b8c6, same formation as in a line
+move: b8c6 (ongoing)
+
+-- ply 25 (black) --
+fen: r1bqr1k1/pp3ppp/2nppn2/1P6/2PP4/R3P1P1/3NNPBP/3QK2R b K - 0 13
+after: b4b5
+  path: voters: pe=c6b8(w1) mlm=c6b4(w3) fa=-(w0) fa-search=c6b8(w1) fa-squeeze=c6e7(w1) qm=c6b8(w6) ic=c6b4(w2) -> c6b8 (weight 8)
+move: c6b8 (ongoing)
+
+-- ply 27 (black) --
+fen: rnbqr1k1/pp3ppp/3ppn2/1PP5/3P4/R3P1P1/3NNPBP/3QK2R b K - 0 14
+after: c4c5
+  path: voters fusion (forest/perhaps, draw side): e8f8 reaches a line's formation
+move: e8f8 (ongoing)
+
+-- ply 29 (black) --
+fen: rnbq1rk1/pp3ppp/3ppn2/1PP5/3P4/R3P1P1/3NNPBP/3Q1RK1 b - - 2 15
+after: e1g1
+  path: voters sub-prefix (forest/perhaps, draw side): e6e5, same formation as in a line
+move: e6e5 (ongoing)
+
+-- ply 31 (black) --
+fen: rnbq1rk1/pp3ppp/3p1n2/1PP1p3/2NP4/R3P1P1/4NPBP/3Q1RK1 b - - 1 16
+after: d2c4
+  path: voters: pe=d6c5(w1) mlm=d6c5(w3) fa=-(w0) fa-search=d6c5(w1) fa-squeeze=-(w1) qm=d6c5(w6) ic=d8a5(w2) -> d6c5 (weight 11)
+move: d6c5 (ongoing)
+
+-- ply 33 (black) --
+fen: rnbq1rk1/pp3ppp/5n2/1Pp1P3/2N5/R3P1P1/4NPBP/3Q1RK1 b - - 0 17
+after: d4e5
+  path: voters fusion (forest/perhaps, draw side): f6d7 reaches a line's formation
+move: f6d7 (ongoing)
+
+-- ply 35 (black) --
+fen: rnbq1rk1/pp1n1ppp/8/1Pp1P3/2N2P2/R3P1P1/4N1BP/3Q1RK1 b - f3 0 18
+after: f2f4
+  path: voters: pe=g7g5(w2) mlm=d7b6(w4) fa=f7f5(w0) fa-search=f7f5(w1) fa-squeeze=g7g5(w1) qm=g7g5(w7) ic=d7b6(w2) -> g7g5 (weight 10)
+move: g7g5 (ongoing)
+
+-- ply 37 (black) --
+fen: rnbq1rk1/pp1n1p1p/3N4/1Pp1P1p1/5P2/R3P1P1/4N1BP/3Q1RK1 b - - 1 19
+after: c4d6
+  path: voters: pe=g5f4(w2) mlm=g5f4(w4) fa=-(w0) fa-search=g5f4(w1) fa-squeeze=c5c4(w2) qm=g5f4(w7) ic=d7b6(w2) -> g5f4 (weight 14)
+move: g5f4 (ongoing)
+
+-- ply 39 (black) --
+fen: rnbq1rk1/pp1n1p1p/3N4/1Pp1P3/5P2/R5P1/4N1BP/3Q1RK1 b - - 0 20
+after: e3f4
+  path: voters: pe=d8b6(w2) mlm=d7b6(w5) fa=-(w0) fa-search=d8c7(w2) fa-squeeze=f7f5(w2) qm=d7b6(w7) ic=d8a5(w2) -> d7b6 (weight 12)
+move: d7b6 (ongoing)
+
+-- ply 41 (black) --
+fen: rnbq1rk1/pp3p1p/1n1N4/1Pp1P3/5P2/R1N3P1/6BP/3Q1RK1 b - - 2 21
+after: e2c3
+  path: voters: pe=d8c7(w2) mlm=g8g7(w5) fa=-(w0) fa-search=a7a6(w2) fa-squeeze=f7f5(w2) qm=d8c7(w7) ic=b8c6(w2) -> d8c7 (weight 9)
+move: d8c7 (ongoing)
+
+-- ply 43 (black) --
+fen: rnb2rk1/ppq2p1p/1n1N4/1Pp1P3/4NP2/R5P1/6BP/3Q1RK1 b - - 4 22
+after: c3e4
+  path: voters: pe=c8e6(w2) mlm=c8e6(w5) fa=h7h6(w0) fa-search=h7h6(w2) fa-squeeze=h7h6(w2) qm=c8d7(w7) ic=c8g4(w2) -> c8e6 (weight 7)
+move: c8e6 (ongoing)
+
+-- ply 45 (black) --
+fen: rn3rk1/ppq2p1p/1n1NbN2/1Pp1P3/5P2/R5P1/6BP/3Q1RK1 b - - 6 23
+after: e4f6
+  path: voters: pe=g8h8(w2) mlm=g8g7(w6) fa=-(w0) fa-search=g8g7(w3) fa-squeeze=-(w3) qm=g8h8(w8) ic=g8g7(w3) -> g8g7 (weight 12)
+move: g8g7 (ongoing)
+
+-- ply 47 (black) --
+fen: rn2Nr2/ppq2pkp/1n2bN2/1Pp1P3/5P2/R5P1/6BP/3Q1RK1 b - - 8 24
+after: d6e8
+  path: voters: pe=g7h8(w2) mlm=f8e8(w6) fa=-(w0) fa-search=g7h8(w4) fa-squeeze=-(w4) qm=g7h8(w9) ic=f8e8(w3) -> g7h8 (weight 15)
+move: g7h8 (ongoing)
+
+-- ply 49 (black) --
+fen: rn2Nr1k/ppq2p1p/1n2bN2/1Pp1P2Q/5P2/R5P1/6BP/5RK1 b - - 10 25
+after: d1h5
+  path: voters: pe=c7c8(w2) mlm=e6f5(w6) fa=c7e5(w0) fa-search=c7e5(w4) fa-squeeze=-(w5) qm=c7c8(w9) ic=c7e5(w3) -> c7c8 (weight 11)
+  path: mate-in-one guard: e6f5 replaces c7c8
+move: e6f5 (ongoing)
+guard-pick: 1 mate-safe moves
+
+-- ply 51 (black) --
+fen: rn2Nr1k/ppq2p1p/1n3N2/1Pp1PQ2/5P2/R5P1/6BP/5RK1 b - - 0 26
+after: h5f5
+  path: voters: pe=c7c8(w3) mlm=c7e7(w6) fa=c7e5(w1) fa-search=c7e5(w5) fa-squeeze=-(w6) qm=c7c8(w10) ic=b6d5(w3) -> c7c8 (weight 13)
+  path: mate-in-one guard: keeps c7c8 (kick_rank=1000000000.000; no move avoids mate in one)
+move: c7c8 (ongoing)
+
+end: result=* (game not finished at log close)

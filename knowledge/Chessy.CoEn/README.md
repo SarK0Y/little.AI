@@ -156,6 +156,16 @@ Each `.log` file has a header block plus seven numbered sections:
 
 Notes: sections 6–7 re-run `evaluate_moves` on the root position after `choose` finishes (without re-running `choose`, so the played move is never changed); raw integer sentinels are printed verbatim (for example `al_heavy_ply=2147483647` when no heavy loss applies). Logging adds one extra `evaluate_moves` pass plus file I/O per decision and typically writes tens of KB per `.log` file.
 
+### Compact game logs: `-compact-log /path/to/dir` (also `--compact-log`)
+
+Writes one small file per game (only information that affects each move) instead of one large file per decision. Each logged ply records `-- ply N (side)`, `fen`, `after` (opponent's last move), `active` (non-default flags, when changed), the live `path:` trace lines, `move`, and a kick summary over all legal variants in that position:
+
+```
+kicked variants: 0/26 (kick_rank < kick_min 1.000), 1/26 (kick_rank < wall_kick 50.000); kick-listed: b8c6(3.000)
+```
+
+The denominators are the number of legal moves at that ply. The first count is how many variants fail `kicked()` (`kick_rank < CHESSY_KICK_MIN`, default 1); the second is how many fail `--wall-kick` (`kick_rank < wall_kick`, default 50), which refuses sub-prefix, fusion, voters, racy-assault, strong-opening-development and fallback picks. `kick-listed` lists every legal move that has any kick rank (`kick_rank < KICK_NONE` — the set the end-of-pick `kick-list` guard avoids when `from_prefix=0`, even if both thresholds are set lower) as `uci(rank)` (or `none`). Unranked moves (`kick_rank = KICK_NONE`) always count as not kicked. With `CHESSY_KICK=none` or `-no-forest` the table is empty, so the line reads `0/N ... 0/N ... kick-listed: none`.
+
 ### Logging Lichess bot decisions
 
 `lichess_bot.py` forwards engine flags unchanged, so `-log` works there too (use an absolute path so it does not depend on the bot's working directory):
