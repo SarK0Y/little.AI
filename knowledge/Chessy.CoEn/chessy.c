@@ -3511,7 +3511,7 @@ static const char *so_gate(const Pos *p, const Cand *cs, int n, Move pm) {
     int idx = -1;
     for (int i = 0; i < n; i++) if (cs[i].m == pm) { idx = i; break; }
     if (idx < 0) return "provides an illegal move";                     /* gate 1 */
-    if (kicked(pos_hash(p), pm)) return "is on the kick list";
+    if (wall_refused(pos_hash(p), pm)) return "is on the kick list";
     Pos q = make_move(p, pm);
     if (in_check(&q, p->side)) return "leaves the king in check";       /* gate 2 */
     {
@@ -3598,7 +3598,7 @@ static const char *pe_prefix_gate(const Pos *p, const Cand *cs, int n, int best,
     int idx = -1;
     for (int i = 0; i < n; i++) if (cs[i].m == pm) { idx = i; break; }
     if (idx < 0) return "provides an illegal move";                     /* gate 1 */
-    if (sub && kicked(pos_hash(p), pm)) return "is on the kick list";
+    if (wall_refused(pos_hash(p), pm)) return "is on the kick list";       /* the kick list tops the stack */
     Pos q = make_move(p, pm);
     if (in_check(&q, p->side)) return "leaves the king in check";       /* gate 2 (legality already forbids it) */
     {
@@ -5227,7 +5227,20 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
     if (!n) return 0;
     int best = 0;
     for (int i = 1; i < n; i++) if (candidate_better(&cs[i], &cs[best])) best = i;
-    if (cs[best].instinct_rank == R_EXACT_PREFIX) {
+    /* The kick list is the top of the decision stack: a move it ranks below
+     * --wall-kick is refused by every step, the exact prefix and --pawn-1st
+     * included, and the next step supplies another. */
+    if (trace) {
+        char list[160] = ""; int cnt = 0;
+        for (int i = 0; i < n; i++)
+            if (wall_refused(pos_hash(p), cs[i].m)) {
+                char b[8]; move_to_str(cs[i].m, b);
+                if (strlen(list) < 140) snprintf(list + strlen(list), sizeof list - strlen(list), " %s(%.1f)", b, kick_rank(pos_hash(p), cs[i].m));
+                cnt++;
+            }
+        if (cnt) tprintf("  path: kick-list (top): %d of %d moves refused:%s\n", cnt, n, list);
+    }
+    if (cs[best].instinct_rank == R_EXACT_PREFIX && !wall_refused(pos_hash(p), cs[best].m)) {
         if (trace) { char b[8]; move_to_str(cs[best].m, b);
             tprintf("  path: EXACT_PREFIX instinct: %s\n", b); }
         return cs[best].m;
