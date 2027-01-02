@@ -1,0 +1,65 @@
+Chessy.CoEn compact game log
+started: 2027-01-01 19:43:45 +0300  pid=1111406  game_seq=1
+game id: I55sJtEH
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 1 (black) --
+fen: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1
+after: e2e4
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91857 prefix-len=297 kicks=5687 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): e7e5
+move: e7e5 (ongoing)
+kicked variants: 0/20 (kick_rank < kick_min 1.000), 0/20 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 3 (black) --
+fen: rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
+after: g1f3
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): b8c6
+move: b8c6 (ongoing)
+kicked variants: 0/29 (kick_rank < kick_min 1.000), 1/29 (kick_rank < wall_kick 310.000); kick-listed: d8f6(23.000)
+
+-- ply 5 (black) --
+fen: r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3
+after: f1c4
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): f8c5
+move: f8c5 (ongoing)
+kicked variants: 0/31 (kick_rank < kick_min 1.000), 0/31 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 7 (black) --
+fen: r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4
+after: e1g1
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): g8f6
+move: g8f6 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 9 (black) --
+fen: r1bqk2r/pppp1ppp/2n2n2/2b1p3/2BPP3/5N2/PPP2PPP/RNBQ1RK1 b kq d3 0 5
+after: d2d4
+  path: voters sub-prefix (forest/perhaps, won side): c5b4, same formation as in a line
+move: c5b4 (ongoing)
+kicked variants: 0/35 (kick_rank < kick_min 1.000), 1/35 (kick_rank < wall_kick 310.000); kick-listed: c5b6(19.000)
+
+-- ply 11 (black) --
+fen: r1bqk2r/pppp1ppp/2n2n2/4P3/1bB1P3/5N2/PPP2PPP/RNBQ1RK1 b kq - 0 6
+after: d4e5
+  path: voters sub-prefix (forest/perhaps, draw side): f6e4, same formation as in a line
+move: f6e4 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 13 (black) --
+fen: r1bqk2r/pppp1ppp/2n5/3QP3/1bB1n3/5N2/PPP2PPP/RNB2RK1 b kq - 1 7
+after: d1d5
+  path: voters: pe=e4g5(w3) mlm=e4g5(w1) fa=e4d6(w1) fa-search=e4d6(w1) fa-squeeze=-(w2) qm=e4g5(w2) ic=e4d2(w0) -> e4g5 (weight 6)
+move: e4g5 (ongoing)
+kicked variants: 0/43 (kick_rank < kick_min 1.000), 0/43 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 15 (black) --
+fen: r1bqk2r/pppp1ppp/2n5/3QP1B1/1bB5/5N2/PPP2PPP/RN3RK1 b kq - 0 8
+after: c1g5
+  path: voters: pe=f7f6(w4) mlm=c6e5(w2) fa=c6e5(w2) fa-search=c6e5(w2) fa-squeeze=-(w3) qm=f7f6(w3) ic=d8g5(w0) -> f7f6 (weight 7)
+  path: mate-in-one guard: c6e5 replaces f7f6
+move: c6e5 (ongoing)
+kicked variants: 0/32 (kick_rank < kick_min 1.000), 0/32 (kick_rank < wall_kick 310.000); kick-listed: none
+guard-pick: 6 mate-safe moves; kick_rank 1000000000.000 vs rival h8f8 1000000000.000; tie broken by smaller material loss net=-470 vs -570
+
+end: result=* (game not finished at log close)

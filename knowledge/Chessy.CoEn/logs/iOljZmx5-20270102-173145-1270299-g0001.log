@@ -1,0 +1,211 @@
+Chessy.CoEn compact game log
+started: 2027-01-02 17:31:45 +0300  pid=1270299  game_seq=1
+game id: iOljZmx5
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 1 (black) --
+fen: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1
+after: e2e4
+active: policy=base depth=10 nodes=150000 threads=8 mem pe-pfx=91876 prefix-len=3006 kicks=5706 ap=10 ms=1 threat=1 atom-off=good_potential
+    pawn-1st: lead pawn d7
+  path: pawn-1st: d7d5 (push of the pawn on d7 (support 2/0))
+move: d7d5 (ongoing)
+kicked variants: 0/20 (kick_rank < kick_min 1.000), 0/20 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 3 (black) --
+fen: rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2
+after: e4d5
+    racy-assaults: ours T=2 Q code=, theirs T=1 Q code=
+  path: racy assault: d8d5 (defend ours=2->1 theirs=1->2)
+move: d8d5 (ongoing)
+kicked variants: 0/28 (kick_rank < kick_min 1.000), 0/28 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 5 (black) --
+fen: rnb1kbnr/ppp1pppp/8/3q4/8/2N5/PPPP1PPP/R1BQKBNR b KQkq - 1 3
+after: b1c3
+    racy-assaults: ours T=1 Q code=, theirs T=2 Q code=1
+  path: racy assault: d5d4 (race ours=1->0 theirs=2->1)
+move: d5d4 (ongoing)
+kicked variants: 0/47 (kick_rank < kick_min 1.000), 0/47 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 7 (black) --
+fen: rnb1kbnr/ppp1pppp/8/8/3q4/2N2N2/PPPP1PPP/R1BQKB1R b KQkq - 3 4
+after: g1f3
+    racy-assaults: ours T=1 Q code=1, theirs T=2 Q code=1
+  path: racy assault: d4c5 (race ours=1->0 theirs=2->1)
+move: d4c5 (ongoing)
+kicked variants: 0/46 (kick_rank < kick_min 1.000), 0/46 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 9 (black) --
+fen: rnb1kbnr/ppp1pppp/8/2q5/3P4/2N2N2/PPP2PPP/R1BQKB1R b KQkq d3 0 5
+after: d2d4
+    racy-assaults: ours T=2 Q code=1, theirs T=1 Q code=
+  path: racy assault: c5d6 (defend ours=2->2 theirs=1->2)
+move: c5d6 (ongoing)
+kicked variants: 0/40 (kick_rank < kick_min 1.000), 0/40 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 11 (black) --
+fen: rnb1kbnr/ppp1pppp/3q4/8/3PN3/5N2/PPP2PPP/R1BQKB1R b KQkq - 2 6
+after: c3e4
+    racy-assaults: ours T=3 Q code=11, theirs T=2 Q code=1
+  path: CHECK instinct selected
+move: d6b4 (ongoing)
+kicked variants: 0/44 (kick_rank < kick_min 1.000), 0/44 (kick_rank < wall_kick 310.000); kick-listed: none
+why: instinct rank CHECK vs mutual over runner-up d6c6 [LCM phase=opening bal=even]
+
+-- ply 13 (black) --
+fen: rnb1kbnr/ppp1pppp/8/8/1q1PN3/2P2N2/PP3PPP/R1BQKB1R b KQkq - 0 7
+after: c2c3
+    racy-assaults: ours T=2 Q code=1, theirs T=1 Q code=
+  path: neutral instinct selected
+move: b4a5 (ongoing)
+kicked variants: 0/38 (kick_rank < kick_min 1.000), 0/38 (kick_rank < wall_kick 310.000); kick-listed: none
+why: instinct rank neutral vs AP over runner-up b4b6 [LCM phase=opening bal=even]
+
+-- ply 15 (black) --
+fen: rnb1kbnr/ppp1pppp/8/q7/2BPN3/2P2N2/PP3PPP/R1BQK2R b KQkq - 2 8
+after: f1c4
+    pawn-1st: lead pawn e7
+  path: pawn-1st: e7e6 (push of the pawn on e7 (support 2/0))
+move: e7e6 (ongoing)
+kicked variants: 0/39 (kick_rank < kick_min 1.000), 0/39 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 17 (black) --
+fen: rnb1kbnr/ppp2ppp/4p3/q7/1PBPN3/2P2N2/P4PPP/R1BQK2R b KQkq b3 0 9
+after: b2b4
+    racy-assaults: ours T=2 Q code=1, theirs T=1 Q code=
+  path: AP instinct selected
+move: a5f5 (ongoing)
+kicked variants: 0/39 (kick_rank < kick_min 1.000), 0/39 (kick_rank < wall_kick 310.000); kick-listed: none
+why: CoEn key=-12004 vs -32001 over runner-up a5h5 [LCM phase=opening bal=even]
+
+-- ply 19 (black) --
+fen: rnb1kbnr/ppp2ppp/4p3/5q2/1PBP4/2P2NN1/P4PPP/R1BQK2R b KQkq - 2 10
+after: e4g3
+    racy-assaults: ours T=2 Q code=11, theirs T=1 Q code=
+  path: AP instinct selected
+move: f5g6 (ongoing)
+kicked variants: 0/43 (kick_rank < kick_min 1.000), 0/43 (kick_rank < wall_kick 310.000); kick-listed: none
+why: CoEn key=-33004 vs -47006 over runner-up f5g4 [LCM phase=opening bal=even]
+
+-- ply 21 (black) --
+fen: rnb1kbnr/ppp2ppp/4p1q1/4N3/1PBP4/2P3N1/P4PPP/R1BQK2R b KQkq - 4 11
+after: f3e5
+    racy-assaults: ours T=1 Q code=, theirs T=1 Q code=
+  path: racy assault: g6f6 (race ours=1->0 theirs=1->1)
+move: g6f6 (ongoing)
+kicked variants: 0/34 (kick_rank < kick_min 1.000), 0/34 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 23 (black) --
+fen: rnb1kbnr/ppp2ppp/4pq2/4N3/1PBPN3/2P5/P4PPP/R1BQK2R b KQkq - 6 12
+after: g3e4
+    racy-assaults: ours T=1 Q code=1, theirs T=1 Q code=
+  path: PKT instinct selected
+move: f6f5 (ongoing)
+kicked variants: 0/33 (kick_rank < kick_min 1.000), 0/33 (kick_rank < wall_kick 310.000); kick-listed: none
+why: CoEn key=12991 vs 995 over runner-up f6h4 [LCM phase=middlegame bal=even]
+
+-- ply 25 (black) --
+fen: rnb1kbnr/ppp2ppp/4p3/4NqN1/1PBP4/2P5/P4PPP/R1BQK2R b KQkq - 8 13
+after: e4g5
+    racy-assaults: ours T=0 Q code=, theirs T=1 Q code=
+  path: PKT instinct selected
+move: a7a6 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+why: CoEn key=5995 vs 5991 over runner-up e8e7 [LCM phase=middlegame bal=even]
+
+-- ply 27 (black) --
+fen: rnb1kbnr/1pp2Npp/p3p3/5qN1/1PBP4/2P5/P4PPP/R1BQK2R b KQkq - 0 14
+after: e5f7
+    racy-assaults: ours T=0 Q code=, theirs T=1 Q code=
+  path: PKT instinct selected
+move: f5f7 (ongoing)
+kicked variants: 0/40 (kick_rank < kick_min 1.000), 0/40 (kick_rank < wall_kick 310.000); kick-listed: none
+why: smaller material loss net=-260 vs -400 over runner-up f8b4 [LCM phase=middlegame bal=even]
+
+-- ply 29 (black) --
+fen: rnb1kbnr/1pp2Npp/p3p3/8/1PBP4/2P5/P4PPP/R1BQK2R b KQkq - 0 15
+after: g5f7
+    racy-assaults: ours T=3 R code=, theirs T=1 B+N code=
+  path: a STRONG move exists (mate or free material): the best of them is played
+move: e8f7 (ongoing)
+kicked variants: 0/24 (kick_rank < kick_min 1.000), 0/24 (kick_rank < wall_kick 310.000); kick-listed: none
+why: STRONG forced (1 vs 0) over runner-up f8b4 [LCM phase=middlegame bal=behind, TRADE flipped]
+
+-- ply 31 (black) --
+fen: rnb2bnr/1pp2kpp/p3p3/7Q/1PBP4/2P5/P4PPP/R1B1K2R b KQ - 1 16
+after: d1h5
+    racy-assaults: ours T=3 R code=, theirs T=0 Q code=
+  path: racy assault: g7g6 (defend ours=3->4 theirs=0->1)
+move: g7g6 (ongoing)
+kicked variants: 0/3 (kick_rank < kick_min 1.000), 0/3 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 33 (black) --
+fen: rnb2bnr/1pp2k1p/p3p1p1/4Q3/1PBP4/2P5/P4PPP/R1B1K2R b KQ - 1 17
+after: h5e5
+    racy-assaults: ours T=4 B+B code=1, theirs T=1 B+Q code=1
+  path: LOSES instinct selected
+move: g8f6 (ongoing)
+kicked variants: 0/23 (kick_rank < kick_min 1.000), 0/23 (kick_rank < wall_kick 310.000); kick-listed: none
+why: instinct rank LOSES vs AP over runner-up f8g7 [LCM phase=middlegame bal=behind, TRADE flipped]
+
+-- ply 35 (black) --
+fen: rnb2b1r/1pp2k1p/p3pnp1/4Q1B1/1PBP4/2P5/P4PPP/R3K2R b KQ - 3 18
+after: c1g5
+    racy-assaults: ours T=3 N+B code=1, theirs T=0 Q code=
+  path: racy assault: f8g7 (defend ours=3->3 theirs=0->1)
+move: f8g7 (ongoing)
+kicked variants: 0/29 (kick_rank < kick_min 1.000), 0/29 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 37 (black) --
+fen: rnb4r/1pQ2kbp/p3pnp1/6B1/1PBP4/2P5/P4PPP/R3K2R b KQ - 0 19
+after: e5c7
+    pawn-1st: lead pawn e6
+  path: pawn-1st: f6d7 (prepare of the pawn on e6 (support 4/0))
+move: f6d7 (ongoing)
+kicked variants: 0/6 (kick_rank < kick_min 1.000), 0/6 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 39 (black) --
+fen: rnb4r/1pQn1kbp/p3p1p1/6B1/1PBP4/2P5/P4PPP/2KR3R b - - 2 20
+after: e1c1
+    racy-assaults: ours T=4 R code=1, theirs T=0 B+B code=
+  path: racy assault: h8e8 (defend ours=4->3 theirs=0->1)
+move: h8e8 (ongoing)
+kicked variants: 0/19 (kick_rank < kick_min 1.000), 0/19 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 41 (black) --
+fen: rnb1r3/1pQn1kbp/p3p1p1/3P2B1/1PB5/2P5/P4PPP/2KR3R b - - 0 21
+after: d4d5
+    pawn-1st: lead pawn e6
+  path: pawn-1st: e6e5 (push of the pawn on e6 (support 4/0))
+move: e6e5 (ongoing)
+kicked variants: 0/23 (kick_rank < kick_min 1.000), 0/23 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 43 (black) --
+fen: rnb1r3/1pQn1kbp/p2P2p1/4p1B1/1PB5/2P5/P4PPP/2KR3R b - - 0 22
+after: d5d6
+    racy-assaults: ours T=3 R code=1, theirs T=1 B+B code=0
+  path: AP instinct selected
+move: f7f8 (ongoing)
+kicked variants: 0/2 (kick_rank < kick_min 1.000), 0/2 (kick_rank < wall_kick 310.000); kick-listed: none
+why: not NOGO (nogo=0 vs 1) over runner-up e8e6 [LCM phase=middlegame bal=behind, TRADE flipped]
+
+-- ply 45 (black) --
+fen: rnb1rk2/1pQn2bp/p2P2p1/4p1B1/1PB5/2PR4/P4PPP/2K4R b - - 2 23
+after: d1d3
+    racy-assaults: ours T=2 R code=, theirs T=1 R code=
+  path: IC instinct selected
+move: b8c6 (ongoing)
+kicked variants: 0/17 (kick_rank < kick_min 1.000), 0/17 (kick_rank < wall_kick 310.000); kick-listed: none
+why: instinct rank IC vs AL over runner-up d7f6 [LCM phase=middlegame bal=behind, TRADE flipped]
+
+-- ply 47 (black) --
+fen: r1b1rk2/1pQn2bp/p1nP2p1/4p1B1/1PB5/2P2R2/P4PPP/2K4R b - - 4 24
+after: d3f3
+    racy-assaults: ours T=3 R code=1, theirs T=0 R code=
+  path: racy assault: g7f6 (defend ours=3->3 theirs=0->1)
+  path: mate-in-one guard: keeps g7f6 (kick_rank=1000000000.000; no move avoids mate in one)
+move: g7f6 (ongoing)
+kicked variants: 0/2 (kick_rank < kick_min 1.000), 0/2 (kick_rank < wall_kick 310.000); kick-listed: none
+
+end: result=* (game not finished at log close)

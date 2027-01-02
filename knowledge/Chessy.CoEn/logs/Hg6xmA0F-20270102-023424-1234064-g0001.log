@@ -1,0 +1,41 @@
+Chessy.CoEn compact game log
+started: 2027-01-02 02:34:24 +0300  pid=1234064  game_seq=1
+game id: Hg6xmA0F
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 0 (white) --
+fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91872 prefix-len=306 kicks=5702 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): e2e4
+move: e2e4 (ongoing)
+kicked variants: 0/20 (kick_rank < kick_min 1.000), 0/20 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 2 (white) --
+fen: rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2
+after: c7c5
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): d2d3
+move: d2d3 (ongoing)
+kicked variants: 0/30 (kick_rank < kick_min 1.000), 0/30 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 4 (white) --
+fen: rnbqkbnr/pp1p1ppp/8/2p1p3/4P3/3P4/PPP2PPP/RNBQKBNR w KQkq e6 0 3
+after: e7e5
+  path: voters sub-prefix (forest/perhaps, won side): f2f4, same formation as in a line
+move: f2f4 (ongoing)
+kicked variants: 0/32 (kick_rank < kick_min 1.000), 0/32 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 6 (white) --
+fen: rnbqkbnr/pp1p1ppp/8/2p5/4Pp2/3P4/PPP3PP/RNBQKBNR w KQkq - 0 4
+after: e5f4
+  path: voters sub-prefix (forest/perhaps, draw side): b1c3, same formation as in a line
+move: b1c3 (ongoing)
+kicked variants: 0/30 (kick_rank < kick_min 1.000), 0/30 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 8 (white) --
+fen: rnb1kbnr/pp1p1ppp/8/2p5/4Pp1q/2NP4/PPP3PP/R1BQKBNR w KQkq - 2 5
+after: d8h4
+  path: voters: pe=e1d2(w2) mlm=g2g3(w0) fa=e1d2(w1) fa-search=e1d2(w1) fa-squeeze=e1e2(w1) qm=e1d2(w2) ic=g2g3(w1) -> e1d2 (weight 6)
+move: e1d2 (ongoing)
+kicked variants: 0/3 (kick_rank < kick_min 1.000), 0/3 (kick_rank < wall_kick 310.000); kick-listed: none
+
+end: result=* (game not finished at log close)

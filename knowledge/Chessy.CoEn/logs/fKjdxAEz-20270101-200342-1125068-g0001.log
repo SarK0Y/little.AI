@@ -1,0 +1,162 @@
+Chessy.CoEn compact game log
+started: 2027-01-01 20:03:42 +0300  pid=1125068  game_seq=1
+game id: fKjdxAEz
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 1 (black) --
+fen: rnbqkbnr/pppppppp/8/8/5P2/8/PPPPP1PP/RNBQKBNR b KQkq f3 0 1
+after: f2f4
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91861 prefix-len=297 kicks=5691 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): d7d5
+move: d7d5 (ongoing)
+kicked variants: 0/20 (kick_rank < kick_min 1.000), 0/20 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 3 (black) --
+fen: rnbqkbnr/ppp1pppp/8/3p4/5P2/4P3/PPPP2PP/RNBQKBNR b KQkq - 0 2
+after: e2e3
+  path: voters sub-prefix (forest/perhaps, won side): g8f6, same formation as in a line
+move: g8f6 (ongoing)
+kicked variants: 0/28 (kick_rank < kick_min 1.000), 0/28 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 5 (black) --
+fen: rnbqkb1r/ppp1pppp/5n2/3p4/5P2/4PN2/PPPP2PP/RNBQKB1R b KQkq - 2 3
+after: g1f3
+  path: voters prefix (forest/perhaps, draw side, minimal moves per piece): c8g4
+move: c8g4 (ongoing)
+kicked variants: 0/30 (kick_rank < kick_min 1.000), 0/30 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 7 (black) --
+fen: rn1qkb1r/ppp1pppp/5n2/3p4/2P2Pb1/4PN2/PP1P2PP/RNBQKB1R b KQkq c3 0 4
+after: c2c4
+  path: voters sub-prefix (forest/perhaps, won side): e7e6, same formation as in a line
+move: e7e6 (ongoing)
+kicked variants: 0/33 (kick_rank < kick_min 1.000), 0/33 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 9 (black) --
+fen: rn1qkb1r/ppp2ppp/4pn2/3P4/5Pb1/4PN2/PP1P2PP/RNBQKB1R b KQkq - 0 5
+after: c4d5
+  path: voters sub-prefix (forest/perhaps, draw side): g4h5, same formation as in a line
+move: g4h5 (ongoing)
+kicked variants: 0/37 (kick_rank < kick_min 1.000), 0/37 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 11 (black) --
+fen: rn1qkb1r/ppp2ppp/4Pn2/7b/5P2/4PN2/PP1P2PP/RNBQKB1R b KQkq - 0 6
+after: d5e6
+  path: voters: pe=f7e6(w3) mlm=f7e6(w1) fa=-(w1) fa-search=f7e6(w1) fa-squeeze=f7e6(w0) qm=f7e6(w2) ic=d8d2(w1) -> f7e6 (weight 7)
+move: f7e6 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 13 (black) --
+fen: rn1qkb1r/ppp3pp/4pn2/7b/5P2/2N1PN2/PP1P2PP/R1BQKB1R b KQkq - 1 7
+after: b1c3
+  path: voters: pe=c7c6(w3) mlm=f8b4(w1) fa=f6d7(w1) fa-search=f6d7(w2) fa-squeeze=h5g6(w0) qm=f6d5(w2) ic=d8d2(w1) -> c7c6 (weight 3)
+move: c7c6 (ongoing)
+kicked variants: 0/39 (kick_rank < kick_min 1.000), 0/39 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 15 (black) --
+fen: rn1qkb1r/pp4pp/2p1pn2/7b/5P2/1QN1PN2/PP1P2PP/R1B1KB1R b KQkq - 1 8
+after: d1b3
+  path: voters: pe=d8e7(w4) mlm=d8d7(w1) fa=-(w1) fa-search=d8e7(w2) fa-squeeze=d8d7(w0) qm=d8c8(w3) ic=d8d2(w1) -> d8e7 (weight 6)
+move: d8e7 (ongoing)
+kicked variants: 0/40 (kick_rank < kick_min 1.000), 0/40 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 17 (black) --
+fen: rn2kb1r/pp2q1pp/2p1pn2/7b/5P2/1QN1PN2/PP1PB1PP/R1B1K2R b KQkq - 3 9
+after: f1e2
+  path: voters: pe=f6g8(w4) mlm=e7d7(w1) fa=f6g8(w1) fa-search=f6g8(w2) fa-squeeze=e7d7(w0) qm=f6d5(w3) ic=h5g6(w1) -> f6g8 (weight 7)
+move: f6g8 (ongoing)
+kicked variants: 0/32 (kick_rank < kick_min 1.000), 0/32 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 19 (black) --
+fen: rn2kbnr/pp2q1pp/2p1p3/7b/5P2/1QN1PN2/PP1PB1PP/R1B2RK1 b kq - 5 10
+after: e1g1
+  path: voters: pe=e8d8(w4) mlm=b8a6(w1) fa=h5f3(w1) fa-search=h5f3(w2) fa-squeeze=c6c5(w0) qm=g8f6(w3) ic=h5f3(w1) -> e8d8 (weight 4)
+move: e8d8 (ongoing)
+kicked variants: 0/31 (kick_rank < kick_min 1.000), 0/31 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 21 (black) --
+fen: rn1k1bnr/pp2q1pp/2p1p3/7b/3P1P2/1QN1PN2/PP2B1PP/R1B2RK1 b - d3 0 11
+after: d2d4
+  path: voters: pe=b7b6(w4) mlm=e6e5(w1) fa=h5f3(w1) fa-search=h5f3(w2) fa-squeeze=g8h6(w0) qm=g8f6(w3) ic=h5f3(w1) -> b7b6 (weight 4)
+move: b7b6 (ongoing)
+kicked variants: 0/33 (kick_rank < kick_min 1.000), 0/33 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 23 (black) --
+fen: rn1k1bnr/p3q1pp/1pp1p3/7b/3PPP2/1QN2N2/PP2B1PP/R1B2RK1 b - - 0 12
+after: e3e4
+  path: voters: pe=e7d7(w4) mlm=e7f6(w1) fa=e7f6(w1) fa-search=e7f6(w2) fa-squeeze=e7e8(w0) qm=e7d6(w3) ic=h5f3(w1) -> e7d7 (weight 4)
+move: e7d7 (ongoing)
+kicked variants: 0/33 (kick_rank < kick_min 1.000), 0/33 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 25 (black) --
+fen: rn1k1bnr/p2q2pp/1pp1p3/7b/2BPPP2/1QN2N2/PP4PP/R1B2RK1 b - - 2 13
+after: e2c4
+  path: voters: pe=d8e7(w4) mlm=g8f6(w1) fa=h5f3(w1) fa-search=h5f3(w2) fa-squeeze=-(w0) qm=h5g4(w3) ic=d7d4(w1) -> d8e7 (weight 4)
+move: d8e7 (ongoing)
+kicked variants: 0/35 (kick_rank < kick_min 1.000), 0/35 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 27 (black) --
+fen: rn3bnr/p2qk1pp/1pp1p3/5P1b/2BPP3/1QN2N2/PP4PP/R1B2RK1 b - - 0 14
+after: f4f5
+  path: voters: pe=e6f5(w4) mlm=e6f5(w1) fa=h5f3(w1) fa-search=h5f3(w2) fa-squeeze=-(w0) qm=h5f7(w3) ic=d7d4(w1) -> e6f5 (weight 5)
+move: e6f5 (ongoing)
+kicked variants: 0/30 (kick_rank < kick_min 1.000), 0/30 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 29 (black) --
+fen: rn3bBr/p2qk1pp/1pp5/5p1b/3PP3/1QN2N2/PP4PP/R1B2RK1 b - - 0 15
+after: c4g8
+  path: voters: pe=f5e4(w5) mlm=e7d8(w2) fa=-(w2) fa-search=f5e4(w3) fa-squeeze=f5e4(w1) qm=f5e4(w4) ic=d7d4(w1) -> f5e4 (weight 13)
+move: f5e4 (ongoing)
+kicked variants: 0/29 (kick_rank < kick_min 1.000), 0/29 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 31 (black) --
+fen: rn3bBr/p2qk1pp/1pp5/6Bb/3Pp3/1QN2N2/PP4PP/R4RK1 b - - 1 16
+after: c1g5
+  path: voters: pe=e7e8(w5) mlm=e7e8(w2) fa=-(w2) fa-search=e7e8(w4) fa-squeeze=e7e8(w1) qm=e7e8(w5) ic=e7e8(w1) -> e7e8 (weight 18)
+move: e7e8 (ongoing)
+kicked variants: 0/2 (kick_rank < kick_min 1.000), 0/2 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 33 (black) --
+fen: rn2kbBr/p2q2pp/1pp5/6Bb/3Pp3/1QN2N2/PP4PP/4RRK1 b - - 3 17
+after: a1e1
+  path: voters: pe=h5f3(w5) mlm=h5f3(w2) fa=-(w2) fa-search=h5f3(w4) fa-squeeze=-(w1) qm=h5f3(w5) ic=d7d4(w1) -> h5f3 (weight 16)
+move: h5f3 (ongoing)
+kicked variants: 0/31 (kick_rank < kick_min 1.000), 0/31 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 35 (black) --
+fen: rn2kbBr/p2q2pp/1pp5/6B1/3Pp3/1QN2R2/PP4PP/4R1K1 b - - 0 18
+after: f1f3
+  path: voters: pe=d7d4(w6) mlm=d7d4(w3) fa=-(w2) fa-search=d7d4(w5) fa-squeeze=d7d4(w1) qm=d7d4(w6) ic=d7d4(w1) -> d7d4 (weight 22)
+move: d7d4 (ongoing)
+kicked variants: 0/28 (kick_rank < kick_min 1.000), 0/28 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 37 (black) --
+fen: rn2kbBr/p5pp/1pp5/6B1/3qp3/1QN2R2/PP4PP/4R2K b - - 1 19
+after: g1h1
+  path: voters: pe=f8e7(w7) mlm=f8e7(w4) fa=-(w2) fa-search=f8e7(w5) fa-squeeze=-(w1) qm=f8e7(w7) ic=d4g1(w1) -> f8e7 (weight 23)
+move: f8e7 (ongoing)
+kicked variants: 0/34 (kick_rank < kick_min 1.000), 0/34 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 39 (black) --
+fen: rn2k1Br/p3bQpp/1pp5/6B1/3qp3/2N2R2/PP4PP/4R2K b - - 3 20
+after: b3f7
+  path: voters: pe=e8d8(w8) mlm=e8d8(w4) fa=-(w2) fa-search=e8d8(w5) fa-squeeze=-(w1) qm=e8d8(w8) ic=e8d7(w2) -> e8d8 (weight 25)
+move: e8d8 (ongoing)
+kicked variants: 0/2 (kick_rank < kick_min 1.000), 0/2 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 41 (black) --
+fen: rn1k2Br/p3Q1pp/1pp5/6B1/3qp3/2N2R2/PP4PP/4R2K b - - 0 21
+after: f7e7
+  path: voters: pe=d8c8(w9) mlm=d8c8(w5) fa=-(w2) fa-search=d8c8(w5) fa-squeeze=-(w2) qm=d8c8(w9) ic=d8c8(w3) -> d8c8 (weight 31)
+move: d8c8 (ongoing)
+kicked variants: 0/1 (kick_rank < kick_min 1.000), 0/1 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 43 (black) --
+fen: rnk2RBr/p3Q1pp/1pp5/6B1/3qp3/2N5/PP4PP/4R2K b - - 2 22
+after: f3f8
+  path: voters: pe=d4d8(w10) mlm=d4d8(w5) fa=d4d8(w2) fa-search=d4d8(w6) fa-squeeze=-(w3) qm=d4d8(w10) ic=d4d8(w3) -> d4d8 (weight 36)
+  path: mate-in-one guard: keeps d4d8 (kick_rank=1000000000.000; no move avoids mate in one)
+move: d4d8 (ongoing)
+kicked variants: 0/1 (kick_rank < kick_min 1.000), 0/1 (kick_rank < wall_kick 310.000); kick-listed: none
+
+end: result=* (game not finished at log close)

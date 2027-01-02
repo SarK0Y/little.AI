@@ -1,0 +1,14 @@
+Chessy.CoEn compact game log
+started: 2027-01-02 01:49:23 +0300  pid=1200787  game_seq=2
+game id: hLM9IR0A
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 36 (white) --
+fen: r1br2k1/pp3p1p/6pB/4p3/2BbP3/8/P4PPP/2RR2K1 w - - 2 19
+after: f8d8
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91868 prefix-len=306 kicks=5698 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters: pe=c4d5(w6) mlm=c1b1(w6) fa=-(w1) fa-search=c1b1(w7) fa-squeeze=g1h1(w6) qm=c4d5(w7) ic=c4f7(w1) -> c4d5 (weight 13)
+move: c4d5 (ongoing)
+kicked variants: 0/32 (kick_rank < kick_min 1.000), 0/32 (kick_rank < wall_kick 310.000); kick-listed: none
+
+end: result=* (game not finished at log close)

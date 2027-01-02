@@ -1,0 +1,146 @@
+Chessy.CoEn compact game log
+started: 2027-01-02 01:45:54 +0300  pid=1200787  game_seq=1
+game id: hLM9IR0A
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 0 (white) --
+fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+active: policy=base depth=10 nodes=150000 threads=8 voters+mirror mem pe-pfx=91868 prefix-len=306 kicks=5698 ap=10 ms=1 threat=1 atom-off=good_potential
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): d2d4
+move: d2d4 (ongoing)
+kicked variants: 0/20 (kick_rank < kick_min 1.000), 0/20 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 2 (white) --
+fen: rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2
+after: g8f6
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c2c4
+move: c2c4 (ongoing)
+kicked variants: 0/28 (kick_rank < kick_min 1.000), 0/28 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 4 (white) --
+fen: rnbqkb1r/pppppp1p/5np1/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3
+after: g7g6
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): b1c3
+move: b1c3 (ongoing)
+kicked variants: 0/30 (kick_rank < kick_min 1.000), 0/30 (kick_rank < wall_kick 310.000); kick-listed: c1e3(354.000)
+
+-- ply 6 (white) --
+fen: rnbqkb1r/ppp1pp1p/5np1/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq d6 0 4
+after: d7d5
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c4d5
+move: c4d5 (ongoing)
+kicked variants: 0/33 (kick_rank < kick_min 1.000), 0/33 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 8 (white) --
+fen: rnbqkb1r/ppp1pp1p/6p1/3n4/3P4/2N5/PP2PPPP/R1BQKBNR w KQkq - 0 5
+after: f6d5
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): e2e4
+move: e2e4 (ongoing)
+kicked variants: 0/31 (kick_rank < kick_min 1.000), 0/31 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 10 (white) --
+fen: rnbqkb1r/ppp1pp1p/6p1/8/3PP3/2n5/PP3PPP/R1BQKBNR w KQkq - 0 6
+after: d5c3
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): b2c3
+move: b2c3 (ongoing)
+kicked variants: 0/37 (kick_rank < kick_min 1.000), 0/37 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 12 (white) --
+fen: rnbqk2r/ppp1ppbp/6p1/8/3PP3/2P5/P4PPP/R1BQKBNR w KQkq - 1 7
+after: f8g7
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): f1c4
+move: f1c4 (ongoing)
+kicked variants: 0/38 (kick_rank < kick_min 1.000), 0/38 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 14 (white) --
+fen: rnbq1rk1/ppp1ppbp/6p1/8/2BPP3/2P5/P4PPP/R1BQK1NR w KQ - 3 8
+after: e8g8
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): g1e2
+move: g1e2 (ongoing)
+kicked variants: 0/42 (kick_rank < kick_min 1.000), 0/42 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 16 (white) --
+fen: rnbq1rk1/pp2ppbp/6p1/2p5/2BPP3/2P5/P3NPPP/R1BQK2R w KQ c6 0 9
+after: c7c5
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): e1g1
+move: e1g1 (ongoing)
+kicked variants: 0/39 (kick_rank < kick_min 1.000), 0/39 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 18 (white) --
+fen: r1bq1rk1/pp2ppbp/2n3p1/2p5/2BPP3/2P5/P3NPPP/R1BQ1RK1 w - - 2 10
+after: b8c6
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): c1e3
+move: c1e3 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 20 (white) --
+fen: r1b2rk1/ppq1ppbp/2n3p1/2p5/2BPP3/2P1B3/P3NPPP/R2Q1RK1 w - - 4 11
+after: d8c7
+  path: voters prefix (forest/perhaps, won side, minimal moves per piece): a1c1
+move: a1c1 (ongoing)
+kicked variants: 0/38 (kick_rank < kick_min 1.000), 0/38 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 22 (white) --
+fen: r1b2rk1/ppq2pbp/2n1p1p1/2p5/2BPP3/2P1B3/P3NPPP/2RQ1RK1 w - - 0 12
+after: e7e6
+  path: voters prefix (forest/perhaps, draw side, minimal moves per piece): d1d2
+move: d1d2 (ongoing)
+kicked variants: 0/34 (kick_rank < kick_min 1.000), 0/34 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 24 (white) --
+fen: r1b2rk1/pp3pbp/2n1p1p1/q1p5/2BPP3/2P1B3/P2QNPPP/2R2RK1 w - - 2 13
+after: c7a5
+  path: voters sub-prefix (forest/perhaps, draw side): e3g5, same formation as in a line
+move: e3g5 (ongoing)
+kicked variants: 0/35 (kick_rank < kick_min 1.000), 0/35 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 26 (white) --
+fen: r1b2rk1/pp3pbp/2n1p1p1/q5B1/2BpP3/2P5/P2QNPPP/2R2RK1 w - - 0 14
+after: c5d4
+  path: voters: pe=c3d4(w3) mlm=e2d4(w3) fa=-(w1) fa-search=e2d4(w4) fa-squeeze=c3d4(w3) qm=c3d4(w3) ic=c4b5(w0) -> c3d4 (weight 9)
+move: c3d4 (ongoing)
+kicked variants: 0/42 (kick_rank < kick_min 1.000), 0/42 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 28 (white) --
+fen: r1b2rk1/pp3pbp/2n1p1p1/6B1/2BPP3/8/P2qNPPP/2R2RK1 w - - 0 15
+after: a5d2
+  path: voters: pe=g5d2(w4) mlm=g5d2(w3) fa=-(w1) fa-search=g5d2(w5) fa-squeeze=g5d2(w3) qm=g5d2(w4) ic=g5d2(w0) -> g5d2 (weight 19)
+move: g5d2 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 30 (white) --
+fen: r1b2rk1/pp3pbp/4p1p1/8/2BnP3/8/P2BNPPP/2R2RK1 w - - 0 16
+after: c6d4
+  path: voters: pe=e2d4(w5) mlm=c1b1(w4) fa=-(w1) fa-search=c1d1(w6) fa-squeeze=d2b4(w4) qm=e2d4(w5) ic=c4b5(w0) -> e2d4 (weight 10)
+move: e2d4 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 32 (white) --
+fen: r1b2rk1/pp3p1p/4p1p1/8/2BbP3/8/P2B1PPP/2R2RK1 w - - 0 17
+after: g7d4
+  path: voters: pe=f1d1(w6) mlm=c4b5(w5) fa=-(w1) fa-search=c1c2(w7) fa-squeeze=d2a5(w5) qm=f1d1(w6) ic=c4b5(w1) -> f1d1 (weight 12)
+move: f1d1 (ongoing)
+kicked variants: 0/31 (kick_rank < kick_min 1.000), 0/31 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 34 (white) --
+fen: r1b2rk1/pp3p1p/6p1/4p3/2BbP3/8/P2B1PPP/2RR2K1 w - - 0 18
+after: e6e5
+  path: voters: pe=d2b4(w6) mlm=c1b1(w5) fa=d2h6(w1) fa-search=d2h6(w7) fa-squeeze=d2b4(w5) qm=d2h6(w6) ic=c4f7(w1) -> d2h6 (weight 14)
+move: d2h6 (ongoing)
+kicked variants: 0/31 (kick_rank < kick_min 1.000), 0/31 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 36 (white) --
+fen: r1br2k1/pp3p1p/6pB/4p3/2BbP3/8/P4PPP/2RR2K1 w - - 2 19
+after: f8d8
+  path: voters: pe=c4d5(w6) mlm=c1b1(w6) fa=-(w1) fa-search=c1b1(w7) fa-squeeze=g1h1(w6) qm=c4d5(w6) ic=c4f7(w1) -> c1b1 (weight 13)
+move: c1b1 (ongoing)
+kicked variants: 0/32 (kick_rank < kick_min 1.000), 0/32 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 38 (white) --
+fen: r2r2k1/pp3p1p/4b1pB/4p3/2BbP3/8/P4PPP/1R1R2K1 w - - 4 20
+after: c8e6
+  path: voters: pe=c4e6(w6) mlm=c4e6(w6) fa=-(w1) fa-search=d1c1(w7) fa-squeeze=d1c1(w7) qm=c4e6(w6) ic=c4e6(w1) -> c4e6 (weight 19)
+move: c4e6 (ongoing)
+kicked variants: 0/37 (kick_rank < kick_min 1.000), 0/37 (kick_rank < wall_kick 310.000); kick-listed: none
+
+end: result=* (game not finished at log close)
