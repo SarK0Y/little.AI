@@ -1,0 +1,143 @@
+Chessy.CoEn compact game log
+started: 2027-01-02 18:17:19 +0300  pid=1281568  game_seq=1
+game id: Ho9WXuwJ
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 0 (white) --
+fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+active: policy=base depth=10 nodes=150000 threads=8 no-fa mem pe-pfx=91887 prefix-len=3006 kicks=5717 ap=10 ms=1 threat=1 atom-off=good_potential
+    pawn-1st: lead pawn d2
+  path: pawn-1st: d2d4 (push of the pawn on d2 (support 2/0))
+move: d2d4 (ongoing)
+kicked variants: 0/20 (kick_rank < kick_min 1.000), 0/20 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 2 (white) --
+fen: rnbqkbnr/pppp1ppp/4p3/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2
+after: e7e6
+    pawn-1st: lead pawn d4
+  path: pawn-1st: d4d5 (push of the pawn on d4 (support 2/1))
+move: d4d5 (ongoing)
+kicked variants: 0/28 (kick_rank < kick_min 1.000), 0/28 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 4 (white) --
+fen: rnbqkbnr/pppp1ppp/8/3p4/8/8/PPP1PPPP/RNBQKBNR w KQkq - 0 3
+after: e6d5
+  path: a STRONG move exists (mate or free material): the best of them is played
+move: d1d5 (ongoing)
+kicked variants: 0/29 (kick_rank < kick_min 1.000), 0/29 (kick_rank < wall_kick 310.000); kick-listed: none
+why: STRONG forced (1 vs 0) over runner-up b1c3 [LCM phase=opening bal=even]
+
+-- ply 6 (white) --
+fen: rnbqkb1r/pppp1ppp/5n2/3Q4/8/8/PPP1PPPP/RNB1KBNR w KQkq - 1 4
+after: g8f6
+  path: CHECK instinct selected
+move: d5e5 (ongoing)
+kicked variants: 0/47 (kick_rank < kick_min 1.000), 0/47 (kick_rank < wall_kick 310.000); kick-listed: none
+why: instinct rank CHECK vs CENTER over runner-up d5d4 [LCM phase=opening bal=even]
+
+-- ply 8 (white) --
+fen: rnbqk2r/ppppbppp/5n2/4Q3/8/8/PPP1PPPP/RNB1KBNR w KQkq - 3 5
+after: f8e7
+    pawn-1st: lead pawn e2
+  path: pawn-1st: e2e4 (push of the pawn on e2 (support 2/0))
+move: e2e4 (ongoing)
+kicked variants: 0/44 (kick_rank < kick_min 1.000), 0/44 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 10 (white) --
+fen: r1bqk2r/ppppbppp/2n2n2/4Q3/4P3/8/PPP2PPP/RNB1KBNR w KQkq - 1 6
+after: b8c6
+  path: PKT instinct selected
+move: e5f4 (ongoing)
+kicked variants: 0/47 (kick_rank < kick_min 1.000), 0/47 (kick_rank < wall_kick 310.000); kick-listed: none
+why: CoEn key=-48992 vs -55989 over runner-up e5f5 [LCM phase=opening bal=even]
+
+-- ply 12 (white) --
+fen: r1bqk2r/ppp1bppp/2n2n2/3p4/4PQ2/8/PPP2PPP/RNB1KBNR w KQkq d6 0 7
+after: d7d5
+    pawn-1st: lead pawn e4 is breached
+  path: pawn-1st: e4e5 (patch of the pawn on e4 (support 1/1))
+move: e4e5 (ongoing)
+kicked variants: 0/42 (kick_rank < kick_min 1.000), 0/42 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 14 (white) --
+fen: r1bqk2r/ppp1bppp/2n5/3pP3/4nQ2/8/PPP2PPP/RNB1KBNR w KQkq - 1 8
+after: f6e4
+    pawn-1st: lead pawn e5
+  path: pawn-1st: g1f3 (build-rear of the pawn on e5 (support 1/2, mob 25->27))
+move: g1f3 (ongoing)
+kicked variants: 0/39 (kick_rank < kick_min 1.000), 0/39 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 16 (white) --
+fen: r1bqk2r/ppp1bp1p/2n5/3pP1p1/4nQ2/5N2/PPP2PPP/RNB1KB1R w KQkq g6 0 9
+after: g7g5
+  path: a STRONG move exists (mate or free material): the best of them is played
+move: f3g5 (ongoing)
+kicked variants: 0/39 (kick_rank < kick_min 1.000), 0/39 (kick_rank < wall_kick 310.000); kick-listed: none
+why: STRONG forced (1 vs 0) over runner-up f4e3 [LCM phase=opening bal=even]
+
+-- ply 18 (white) --
+fen: r1bqk2r/ppp2p1p/2n5/3pP1b1/4nQ2/8/PPP2PPP/RNB1KB1R w KQkq - 0 10
+after: e7g5
+  path: PKT instinct selected
+move: f4g5 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+why: smaller material loss net=-250 vs -330 over runner-up f4f3 [LCM phase=opening bal=behind, TRADE flipped]
+
+-- ply 20 (white) --
+fen: r1bqk2r/ppp2p1p/2n5/3pP1n1/8/8/PPP2PPP/RNB1KB1R w KQkq - 0 11
+after: e4g5
+    pawn-1st: lead pawn e5 is breached
+  path: pawn-1st: f2f4 (patch of the pawn on e5 (support 0/2))
+move: f2f4 (ongoing)
+kicked variants: 0/29 (kick_rank < kick_min 1.000), 0/29 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 22 (white) --
+fen: r1bqk2r/ppp2p1p/2n5/3pP3/4nP2/8/PPP3PP/RNB1KB1R w KQkq - 1 12
+after: g5e4
+    pawn-1st: lead pawn e5
+  path: pawn-1st: c1e3 (build-rear of the pawn on e5 (support 0/2, mob 11->17))
+move: c1e3 (ongoing)
+kicked variants: 0/25 (kick_rank < kick_min 1.000), 0/25 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 24 (white) --
+fen: r1b1k2r/ppp2p1p/2n5/3pP3/4nP1q/4B3/PPP3PP/RN2KB1R w KQkq - 3 13
+after: d8h4
+    pawn-1st: lead pawn e5
+  path: pawn-1st: e1d1 (build-rear of the pawn on e5 (support 1/2, mob 17->17))
+move: e1d1 (ongoing)
+kicked variants: 0/4 (kick_rank < kick_min 1.000), 0/4 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 26 (white) --
+fen: r3k2r/ppp2p1p/2n5/3pP3/4nPbq/4B3/PPP3PP/RN1K1B1R w kq - 5 14
+after: c8g4
+    pawn-1st: lead pawn e5
+  path: pawn-1st: f1e2 (build-rear of the pawn on e5 (support 1/2, mob 17->21))
+move: f1e2 (ongoing)
+kicked variants: 0/2 (kick_rank < kick_min 1.000), 0/2 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 28 (white) --
+fen: r3k2r/ppp2p1p/2n5/3pP3/4nP1q/4B3/PPP1b1PP/RN1K3R w kq - 0 15
+after: g4e2
+    pawn-1st: lead pawn e5
+  path: pawn-1st: d1e2 (build-rear of the pawn on e5 (support 1/2, mob 14->16))
+move: d1e2 (ongoing)
+kicked variants: 0/2 (kick_rank < kick_min 1.000), 0/2 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 30 (white) --
+fen: r3k2r/ppp2p1p/2n5/3pP3/4nPq1/4B3/PPP1K1PP/RN5R w kq - 1 16
+after: h4g4
+  path: PKT instinct selected
+  path: mate-in-one guard: e2d3 replaces e2f1
+move: e2d3 (ongoing)
+kicked variants: 0/3 (kick_rank < kick_min 1.000), 0/3 (kick_rank < wall_kick 310.000); kick-listed: none
+guard-pick: 2 mate-safe moves; kick_rank 1000000000.000 vs rival e2e1 1000000000.000; tie broken by CoEn key=-100063996 vs -100107999
+
+-- ply 32 (white) --
+fen: r3k2r/ppp2p1p/8/3pP3/1n2nPq1/3KB3/PPP3PP/RN5R w kq - 3 17
+after: c6b4
+  path: PKT instinct selected
+  path: mate-in-one guard: keeps d3d4 (kick_rank=1000000000.000; no move avoids mate in one)
+move: d3d4 (ongoing)
+kicked variants: 0/1 (kick_rank < kick_min 1.000), 0/1 (kick_rank < wall_kick 310.000); kick-listed: none
+
+end: result=* (game not finished at log close)
