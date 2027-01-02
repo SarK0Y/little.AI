@@ -1,0 +1,78 @@
+Chessy.CoEn compact game log
+started: 2027-01-02 19:25:36 +0300  pid=1290396  game_seq=1
+game id: bijawCui
+start FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+-- ply 0 (white) --
+fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+active: policy=base depth=10 nodes=150000 threads=8 no-fa mem pe-pfx=91889 prefix-len=3006 kicks=5719 ap=10 ms=1 threat=1 atom-off=good_potential
+    pawn-1st: lead pawn d2
+  path: pawn-1st: d2d4 (push of the pawn on d2 (support 2/0))
+move: d2d4 (ongoing)
+kicked variants: 0/20 (kick_rank < kick_min 1.000), 0/20 (kick_rank < wall_kick 310.000); kick-listed: none
+
+-- ply 2 (white) --
+fen: rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq d6 0 2
+after: d7d5
+    pawn-1st: lead pawn e2
+  path: pawn-1st: e2e3 (push of the pawn on e2 (support 2/0))
+move: e2e3 (ongoing)
+kicked variants: 0/27 (kick_rank < kick_min 1.000), 1/27 (kick_rank < wall_kick 310.000); kick-listed: c2c3(49.000)
+
+-- ply 4 (white) --
+fen: rnbqkb1r/ppp1pppp/5n2/3p4/3P4/4P3/PPP2PPP/RNBQKBNR w KQkq - 1 3
+after: g8f6
+    pawn-1st: lead pawn e3 was pushed last turn
+  path: pawn-1st: c2c4 (push (another pawn) of the pawn on e3 (support 2/0))
+move: c2c4 (ongoing)
+kicked variants: 0/33 (kick_rank < kick_min 1.000), 1/33 (kick_rank < wall_kick 310.000); kick-listed: f1b5(25.000)
+
+-- ply 6 (white) --
+fen: rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/4P3/PP3PPP/RNBQKBNR w KQkq - 0 4
+after: e7e6
+  path: CHECK instinct selected
+move: d1a4 (ongoing)
+kicked variants: 0/33 (kick_rank < kick_min 1.000), 0/33 (kick_rank < wall_kick 310.000); kick-listed: none
+why: instinct rank CHECK vs DEVELOP over runner-up g1f3 [LCM phase=opening bal=even]
+
+-- ply 8 (white) --
+fen: rn1qkb1r/pppb1ppp/4pn2/3p4/Q1PP4/4P3/PP3PPP/RNB1KBNR w KQkq - 2 5
+after: c8d7
+  path: PROTECT instinct selected
+move: a4b3 (ongoing)
+kicked variants: 0/35 (kick_rank < kick_min 1.000), 0/35 (kick_rank < wall_kick 310.000); kick-listed: none
+why: CoEn key=-43999 vs -46997 over runner-up a4c2 [LCM phase=opening bal=even]
+
+-- ply 10 (white) --
+fen: rn1qkb1r/pp1b1ppp/4pn2/2pp4/2PP4/1Q2P3/PP3PPP/RNB1KBNR w KQkq c6 0 6
+after: c7c5
+  path: a STRONG move exists (mate or free material): the best of them is played
+move: b3b7 (ongoing)
+kicked variants: 0/33 (kick_rank < kick_min 1.000), 0/33 (kick_rank < wall_kick 310.000); kick-listed: none
+why: instinct rank WINS vs PKT over runner-up c4d5 [LCM phase=opening bal=even]
+
+-- ply 12 (white) --
+fen: r2qkb1r/pQ1b1ppp/2n1pn2/2pp4/2PP4/4P3/PP3PPP/RNB1KBNR w KQkq - 1 7
+after: b8c6
+  path: AP instinct selected
+move: d4c5 (ongoing)
+kicked variants: 0/37 (kick_rank < kick_min 1.000), 0/37 (kick_rank < wall_kick 310.000); kick-listed: none
+why: instinct rank AP vs PKT over runner-up a2a3 [LCM phase=opening bal=even]
+
+-- ply 14 (white) --
+fen: 1r1qkb1r/pQ1b1ppp/2n1pn2/2Pp4/2P5/4P3/PP3PPP/RNB1KBNR w KQk - 1 8
+after: a8b8
+  path: AP instinct selected
+move: b7a6 (ongoing)
+kicked variants: 0/36 (kick_rank < kick_min 1.000), 0/36 (kick_rank < wall_kick 310.000); kick-listed: none
+why: smaller material loss net=-100 vs -400 over runner-up b7b3 [LCM phase=opening bal=ahead]
+
+-- ply 16 (white) --
+fen: 1r1qkb1r/p2b1ppp/Q3pn2/2Pp4/1nP5/4P3/PP3PPP/RNB1KBNR w KQk - 3 9
+after: c6b4
+  path: a STRONG move exists (mate or free material): the best of them is played
+move: a6a7 (ongoing)
+kicked variants: 0/35 (kick_rank < kick_min 1.000), 0/35 (kick_rank < wall_kick 310.000); kick-listed: none
+why: STRONG forced (1 vs 0) over runner-up a6a3 [LCM phase=opening bal=ahead]
+
+end: result=* (game not finished at log close)

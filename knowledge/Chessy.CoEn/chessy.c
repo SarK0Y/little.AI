@@ -4945,9 +4945,16 @@ static int p1_mob(const Pos *q, int side) {
  * key (equal cost for patch/prepare, equal support for the rear)?  With
  * mobility on, the move that leaves the rear material more mobile wins; then
  * the search score, then the candidate order.  j < 0 (no best yet) always loses. */
-static int p1_tb_better(const Cand *cs, const int *score, int i, int j, int m2, int mj, int mob) {
+/* Tiebreak after the kind's own primary key (cost for patch/prepare, support
+ * for the rear): with the rules on, the centre piece goes first (rule 2), then
+ * the rear mobility, then the least material left hanging (rule 5), then the
+ * search score.  ci/cj: the candidate lands on the d/e files. */
+static int p1_tb_better(const Cand *cs, const int *score, int i, int j, int m2, int mj, int mob,
+                        int rules, int ci, int cj) {
     if (j < 0) return 1;
+    if (rules && ci != cj) return ci > cj;                                   /* rule 2: occupy the centre */
     if (mob && m2 != mj) return m2 > mj;
+    if (rules && cs[i].ev.threat != cs[j].ev.threat) return cs[i].ev.threat < cs[j].ev.threat;  /* rule 5 */
     if (score[i] != score[j]) return score[i] > score[j];
     return candidate_better(&cs[i], &cs[j]);
 }
@@ -4971,16 +4978,40 @@ static int p1_repeat_on(void) {
     const char *s = getenv("CHESSY_P1_REPEAT");
     return !(s && *s == '0');
 }
-enum { P1_NONE, P1_PATCH, P1_REAR, P1_PUSH2, P1_PUSH, P1_PREP };
+/* The five new rules (check prevention, centre occupation, flank blocking,
+ * breach-cover, minimal-loss exchanges); CHESSY_P1_RULES=0 = the two-rule
+ * version, for comparison. */
+static int p1_rules_on(void) {
+    const char *s = getenv("CHESSY_P1_RULES");
+    return !(s && *s == '0');
+}
+/* New rule 1: does the side to move (the rival) have a materially safe check
+ * against `us` in q - a checking move whose piece we cannot simply take (it
+ * lands unattacked, or defended)?  Candidates that leave one are refused in
+ * the strict pass; when nothing can prevent it, the pass relaxes. */
+static int p1_leaves_safe_check(const Pos *q, int us) {
+    Move lm[256]; int n = gen_legal(q, lm);
+    for (int i = 0; i < n; i++) {
+        Pos r = make_move(q, lm[i]);
+        if (!in_check(&r, us)) continue;
+        int t = MTO(lm[i]);
+        if (!attacked(&r, t, us)) return 1;               /* we cannot even take it */
+        if (!attacked(&r, t, us ^ 1)) return 1;           /* defended: taking it loses material */
+    }
+    return 0;
+}
+enum { P1_NONE, P1_PATCH, P1_COVER, P1_REAR, P1_FLANK, P1_PUSH2, P1_PUSH, P1_PREP };
 /* One collection pass: the chosen candidate index, or -1 when this pass
- * yields nothing.  behind_only enforces rule 1 (a piece move must end strictly
- * behind the pawn front - pass 2 drops it, so a piece crosses only when no
- * behind variant exists); same enforces rule 2 (the lead pawn is the one our
- * own previous move pushed: re-pushing it is the last resort, another pawn's
- * push comes first). */
+ * yields nothing.  behind_only enforces the first rear rule (a piece move must
+ * end strictly behind the pawn front - the second pass drops it, so a piece
+ * crosses only when no behind variant exists); same enforces the second (the
+ * lead pawn is the one our own previous move pushed: re-pushing it is the last
+ * resort, another pawn's push comes first).  check_filter is new rule 1: a
+ * candidate that leaves the rival a materially safe check is refused; rules
+ * turns on the new-rule kinds and tiebreaks. */
 static int p1_select(const Pos *p, const Cand *cs, int n, int *score, int top, int marg,
-                     int lead, int same, int behind_only, int mob, int *kind_out,
-                     int *cur_mob_out, int *rear_mob_out) {
+                     int lead, int same, int behind_only, int mob, int rules, int check_filter,
+                     int opp_to, int *kind_out, int *cur_mob_out, int *rear_mob_out) {
     int us = p->side, breach = p1_loss(p, lead, us) > 0, dir = us == WHITE ? 1 : -1;
     int front = p1_front(p, us);                       /* -1 only when no pawns: rule 1 is void */
     int pieces = 0;
@@ -4994,26 +5025,54 @@ static int p1_select(const Pos *p, const Cand *cs, int n, int *score, int top, i
         h.sq[ahead] = h.sq[lead]; h.sq[lead] = 0;
         push_unsafe = p1_loss(&h, ahead, us) > 0;
     }
-    int push = -1, push2 = -1, patch = -1, prep = -1;   /* best candidate of each kind */
-    int cost_patch = 1 << 30, cost_prep = 1 << 30;
-    int patch_mob = -1, prep_mob = -1;
+    /* New rule 4 (FA flavour): the opponent's last move is the assault signal.
+     * Every attack needs its plies, so the piece it just moved tells the route:
+     * our material it now attacks beyond defence is where the breach is most
+     * possible - that is where material concentrates. */
+    int bs[8], bn = 0;                                  /* our material it breaches */
+    if (rules && opp_to >= 0 && opp_to < 64 && p->sq[opp_to] && PCOL(p->sq[opp_to]) != us) {
+        for (int sq = 0; sq < 64 && bn < 8; sq++) {
+            int pc = p->sq[sq];
+            if (!pc || PCOL(pc) != us || sq == lead || PTYPE(pc) == KING) continue;
+            if (gpp_guards(p, opp_to, sq) && p1_loss(p, sq, us) > 0) bs[bn++] = sq;
+        }
+    }
+    /* New rule 3: when the centre is occupied (both own centre pawns advanced
+     * past home), the flank pawns act to block or prevent rival actions. */
+    int center_occ = 0;
+    if (rules) {
+        int d = 0, e = 0;
+        for (int sq = 0; sq < 64; sq++) {
+            if (p->sq[sq] != (uint8_t)(PAWN | (us << 3))) continue;
+            int f = sq & 7;
+            if (f == 3 && p1_rank(sq, us) >= 2) d = 1;
+            if (f == 4 && p1_rank(sq, us) >= 2) e = 1;
+        }
+        center_occ = d && e;
+    }
+    int push = -1, push2 = -1, patch = -1, prep = -1, cover = -1, flank = -1;
+    int cost_patch = 1 << 30, cost_prep = 1 << 30, cover_val = -1, cover_cost = 1 << 30, flank_fs = -1;
+    int patch_mob = -1, prep_mob = -1, cover_mob = -1, flank_mob = -1;
+    int patch_ctr = 0, prep_ctr = 0, cover_ctr = 0, flank_ctr = 0;
     for (int i = 0; i < n; i++) {
         if (score[i] < top - marg || cs[i].ev.gain < cs[i].ev.threat) continue;
         if (wall_refused(pos_hash(p), cs[i].m)) continue;
         int from = MFROM(cs[i].m), to = MTO(cs[i].m), lsq = from == lead ? to : lead;
         Pos q = make_move(p, cs[i].m);
         if (p1_loss(&q, lsq, us) > 0) continue;          /* the pawn must end safe */
+        if (check_filter && p1_leaves_safe_check(&q, us)) continue;   /* rule 1: prevent the check */
         int cost = P1V[PTYPE(p->sq[from])];
         int m2 = mob ? p1_mob(&q, us) : 0;               /* rear mobility after this move */
+        int ctr = rules && PTYPE(p->sq[from]) != PAWN && ((to & 7) == 3 || (to & 7) == 4);  /* rule 2 */
         if (behind_only && front >= 0 && PTYPE(p->sq[from]) != PAWN && p1_rank(to, us) >= front)
-            continue;          /* rule 1: pieces support the backyard, they do not cross the front */
+            continue;          /* rear rule 1: pieces support the backyard, they do not cross the front */
         if (from == lead && p1_rank(to, us) > p1_rank(lead, us)) {
             if (push < 0 || p1_rank(to, us) > p1_rank(MTO(cs[push].m), us) ||
                 (p1_rank(to, us) == p1_rank(MTO(cs[push].m), us) &&
                  (score[i] > score[push] || (score[i] == score[push] && candidate_better(&cs[i], &cs[push])))))
                 push = i;
         }
-        /* rule 2's other variant: another pawn runs instead of the repeat.
+        /* rear rule 2's other variant: another pawn runs instead of the repeat.
          * Centre first, as the lead itself is chosen: the lowest tier, then
          * the furthest push, then the search score. */
         if (same && from != lead && p->sq[from] == (uint8_t)(PAWN | (us << 3)) &&
@@ -5027,23 +5086,56 @@ static int p1_select(const Pos *p, const Cand *cs, int n, int *score, int top, i
                   (score[i] > score[push2] || (score[i] == score[push2] && candidate_better(&cs[i], &cs[push2])))))))
                 push2 = i;
         }
-        /* patch and prepare: the cheapest mend first, and at equal cost the one
-         * that leaves the rear material most mobile - the mend that develops
-         * beats the mend that shuffles */
-        if (breach && (cost < cost_patch || (cost == cost_patch && p1_tb_better(cs, score, i, patch, m2, patch_mob, mob))))
-            { patch = i; cost_patch = cost; patch_mob = m2; }
+        /* patch and prepare: the cheapest mend first, then the rules tiebreaks */
+        if (breach && (cost < cost_patch || (cost == cost_patch && p1_tb_better(cs, score, i, patch, m2, patch_mob, mob, rules, ctr, patch_ctr))))
+            { patch = i; cost_patch = cost; patch_mob = m2; patch_ctr = ctr; }
         if (push_unsafe && from != lead) {                /* would a push hold after this move? */
             int ns = lead + 8 * dir;
             if (ns < 0 || ns > 63 || q.sq[ns]) continue;
             Pos h = q;
             h.sq[ns] = h.sq[lead]; h.sq[lead] = 0;
             if (p1_loss(&h, ns, us) > 0) continue;
-            if (cost < cost_prep || (cost == cost_prep && p1_tb_better(cs, score, i, prep, m2, prep_mob, mob)))
-                { prep = i; cost_prep = cost; prep_mob = m2; }
+            if (cost < cost_prep || (cost == cost_prep && p1_tb_better(cs, score, i, prep, m2, prep_mob, mob, rules, ctr, prep_ctr)))
+                { prep = i; cost_prep = cost; prep_mob = m2; prep_ctr = ctr; }
+        }
+        /* rule 4: cover the material the rival's last move set out to breach:
+         * retreat it to a safe square, or defend it so the attack no longer
+         * wins.  The most valuable saved material first, then the cheapest
+         * mend, then the rules tiebreaks. */
+        if (rules && bn) {
+            int val = 0;
+            for (int k = 0; k < bn; k++) {
+                int s = bs[k], v2 = P1V[PTYPE(p->sq[s])];
+                if (from == s && p1_loss(&q, to, us) == 0 && v2 > val) val = v2;                   /* retreat */
+                else if (from != s && gpp_guards(&q, to, s) && p1_loss(&q, s, us) == 0 && v2 > val) val = v2;  /* defend */
+            }
+            if (val > 0 && (val > cover_val || (val == cover_val && (cost < cover_cost ||
+                    (cost == cover_cost && p1_tb_better(cs, score, i, cover, m2, cover_mob, mob, rules, ctr, cover_ctr))))))
+                { cover = i; cover_val = val; cover_cost = cost; cover_mob = m2; cover_ctr = ctr; }
+        }
+        /* rule 3: a flank pawn push that blocks a free enemy pawn's advance or
+         * lands where it attacks enemy material.  Attacking the heavier
+         * material counts more; blocking a centre pawn counts more than a wing
+         * pawn. */
+        if (center_occ && p->sq[from] == (uint8_t)(PAWN | (us << 3)) &&
+                (from & 7) != 3 && (from & 7) != 4 && to == from + (us == WHITE ? 8 : -8)) {
+            int fs = -1, bl = us == WHITE ? to + 8 : to - 8;
+            if (bl >= 0 && bl < 64 && p->sq[bl] == (uint8_t)(PAWN | ((us ^ 1) << 3)) && !p->sq[to])
+                fs = 100 + (((bl & 7) == 3 || (bl & 7) == 4) ? 50 : 0);
+            int up = us == WHITE ? 8 : -8;
+            for (int df = -1; df <= 1; df += 2) {
+                int a = to + up + df;
+                if (a >= 0 && a < 64 && p->sq[a] && PCOL(p->sq[a]) == (us ^ 1) && PTYPE(p->sq[a]) != KING) {
+                    int v2 = P1V[PTYPE(p->sq[a])];
+                    if (v2 > fs) fs = v2;
+                }
+            }
+            if (fs >= 0 && (fs > flank_fs || (fs == flank_fs && p1_tb_better(cs, score, i, flank, m2, flank_mob, mob, rules, ctr, flank_ctr))))
+                { flank = i; flank_fs = fs; flank_mob = m2; flank_ctr = ctr; }
         }
     }
     int sup = p1_support(p, us, lead), need = p1_need(p1_rank(lead, us)), rear = -1, rear_sup = sup;
-    int rear_mob = -1, cur_mob = mob ? p1_mob(p, us) : 0;
+    int rear_mob = -1, rear_ctr = 0, cur_mob = mob ? p1_mob(p, us) : 0;
     *cur_mob_out = cur_mob;
     const char *nosup = getenv("CHESSY_P1_SUPPORT");        /* "0": the first version, for comparison */
     int gate = !(nosup && *nosup == '0') && !breach;
@@ -5056,32 +5148,36 @@ static int p1_select(const Pos *p, const Cand *cs, int n, int *score, int top, i
             if (behind_only && front >= 0 && PTYPE(p->sq[from]) != PAWN && p1_rank(MTO(cs[i].m), us) >= front)
                 continue;               /* rule 1 applies to the rear builder too */
             Pos q = make_move(p, cs[i].m);
+            if (check_filter && p1_leaves_safe_check(&q, us)) continue;   /* rule 1 applies to the rear builder too */
             if (p1_loss(&q, lead, us) > 0) continue;
             int s2 = p1_support(&q, us, lead);
-            if (!mob) {                                      /* the first version's rule */
+            if (!mob && !rules) {                             /* the first version's rule */
                 if (s2 > rear_sup || (s2 == rear_sup && rear >= 0 && (score[i] > score[rear] ||
                         (score[i] == score[rear] && candidate_better(&cs[i], &cs[rear]))))) { if (s2 > sup) { rear = i; rear_sup = s2; } }
                 continue;
             }
-            /* support first, then the move that leaves the rear material most
-             * mobile, then the search score: a support-equal move that
-             * centralizes a piece is taken (the old rule passed the turn on),
-             * a move that would reduce the rear is never taken */
-            if (s2 < sup) continue;
+            /* the rear must grow: support first (strictly), then the rules
+             * tiebreaks, then the search score */
+            if (s2 <= sup) continue;
             int m2 = p1_mob(&q, us);
-            if (rear < 0 || s2 > rear_sup || (s2 == rear_sup && p1_tb_better(cs, score, i, rear, m2, rear_mob, mob))) {
-                rear = i; rear_sup = s2; rear_mob = m2;
+            int ctr = rules && PTYPE(p->sq[from]) != PAWN && ((MTO(cs[i].m) & 7) == 3 || (MTO(cs[i].m) & 7) == 4);
+            if (rear < 0 || s2 > rear_sup || (s2 == rear_sup && p1_tb_better(cs, score, i, rear, m2, rear_mob, mob, rules, ctr, rear_ctr))) {
+                rear = i; rear_sup = s2; rear_mob = m2; rear_ctr = ctr;
             }
         }
     }
-    if (gate && sup < need && rear < 0) return -1;      /* the rear gate fired and nothing builds it */
+    if (gate && sup < need && rear < 0 && cover < 0) return -1;   /* the rear gate fired and nothing builds it */
     *rear_mob_out = rear_mob;
-    /* pick order: patch (breach) > build-rear (gate) > another pawn's push
-     * (rule 2) > the lead push > prepare; with the lead being the same pawn
-     * our previous move pushed, its own push drops to the very last resort */
+    /* pick order: patch (breach) > cover (the rival's last move set out to
+     * breach our material) > build-rear (gate) > flank (block the rival now
+     * the centre is occupied) > another pawn's push > the lead push >
+     * prepare; with the lead being the same pawn our previous move pushed,
+     * its own push drops to the very last resort */
     int pick, kind;
     if (breach && patch >= 0)   { pick = patch; kind = P1_PATCH; }
+    else if (cover >= 0)        { pick = cover; kind = P1_COVER; }
     else if (rear >= 0)         { pick = rear;  kind = P1_REAR; }
+    else if (flank >= 0)        { pick = flank; kind = P1_FLANK; }
     else if (push2 >= 0)        { pick = push2; kind = P1_PUSH2; }        /* set only when same */
     else if (!same && push >= 0){ pick = push;  kind = P1_PUSH; }
     else if (prep >= 0)         { pick = prep;  kind = P1_PREP; }
@@ -5090,7 +5186,7 @@ static int p1_select(const Pos *p, const Cand *cs, int n, int *score, int top, i
     *kind_out = kind;
     return pick;
 }
-static Move pawn1_move(const Pos *p, const Cand *cs, int n, int trace_on, int repeat_sq) {
+static Move pawn1_move(const Pos *p, const Cand *cs, int n, int trace_on, int repeat_sq, int opp_to) {
     pawn1_last = 0;
     int us = p->side, lead = p1_lead(p, us);
     if (lead < 0) return 0;
@@ -5099,16 +5195,18 @@ static Move pawn1_move(const Pos *p, const Cand *cs, int n, int trace_on, int re
     const char *mg = getenv("CHESSY_P1_MARGIN");               /* how close to the search's best a move must be */
     int marg = mg ? atoi(mg) : FA_MARGIN;
     int score[256], top = so_search(p, cs, n, score);
-    int same = p1_repeat_on() && repeat_sq >= 0 && lead == repeat_sq;   /* rule 2: this pawn moved last turn */
-    int mob = p1_mob_on(), back = p1_back_on();
+    int same = p1_repeat_on() && repeat_sq >= 0 && lead == repeat_sq;   /* rear rule 2: this pawn moved last turn */
+    int mob = p1_mob_on(), back = p1_back_on(), rules = p1_rules_on();
     int kind = P1_NONE, pick = -1, cur_mob = 0, rear_mob = -1;
-    for (int pass = 0; pass < 2 && pick < 0; pass++)       /* rule 1: strictly behind first, relaxed only if nothing fits */
-        pick = p1_select(p, cs, n, score, top, marg, lead, same, back && pass == 0, mob, &kind, &cur_mob, &rear_mob);
+    for (int pass = 0; pass < 2 && pick < 0; pass++)       /* strict pass first: pieces behind and no safe check left */
+        pick = p1_select(p, cs, n, score, top, marg, lead, same, back && pass == 0, mob,
+                         rules, rules && pass == 0, opp_to, &kind, &cur_mob, &rear_mob);
     if (pick < 0) return 0;
     int sup = p1_support(p, us, lead), need = p1_need(p1_rank(lead, us));
     char b[16];
     snprintf(b, sizeof b, "%c%d", 'a' + (lead & 7), (lead >> 3) + 1);
-    const char *kind_s = kind == P1_PATCH ? "patch" : kind == P1_REAR ? "build-rear"
+    const char *kind_s = kind == P1_PATCH ? "patch" : kind == P1_COVER ? "cover (guard the rival's target)"
+                       : kind == P1_REAR ? "build-rear" : kind == P1_FLANK ? "flank (block the rival)"
                        : kind == P1_PUSH2 ? "push (another pawn)"
                        : kind == P1_PUSH ? (same ? "push (the same pawn again: no other variant)" : "push") : "prepare";
     if (kind == P1_REAR && mob)
@@ -5133,6 +5231,28 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
         if (trace) { char b[8]; move_to_str(cs[best].m, b);
             tprintf("  path: EXACT_PREFIX instinct: %s\n", b); }
         return cs[best].m;
+    }
+    /* --pawn-1st is the top of the decision stack: the strong opening, the
+     * perhaps prefix, the sub-prefix, fusion and the book PREFIX all fall
+     * behind it.  Only the EXACT_PREFIX instinct (a remembered line against
+     * this very opponent) and a mate in hand outrank the pawn run. */
+    if (pawn1_enabled) {
+        int repeat_sq = -1;              /* rear rule 2: our own previous move's destination, when a pawn stands on it */
+        if (gnm >= 2) {                  /* gmv[gnm-1] was the rival's reply, gmv[gnm-2] our previous move */
+            int lt = MTO(gmv[gnm - 2]);
+            if (lt >= 0 && lt < 64 && p->sq[lt] == (uint8_t)(PAWN | (p->side << 3))) repeat_sq = lt;
+        }
+        int opp_to = -1;                  /* new rule 4: the square of the piece the rival's last move put there */
+        if (gnm >= 1) {
+            int t = MTO(gmv[gnm - 1]);
+            if (t >= 0 && t < 64 && p->sq[t] && PCOL(p->sq[t]) != p->side) opp_to = t;
+        }
+        Move pm1 = pawn1_move(p, cs, n, trace, repeat_sq, opp_to);
+        if (pm1) {
+            if (trace) { char b[8]; move_to_str(pm1, b);
+                tprintf("  path: pawn-1st: %s (%s)\n", b, pawn1_note); }
+            return pm1;
+        }
     }
     /* -strong-opening [NAME]: the built-in opening line runs FIRST, ahead of
      * every other guidance step.  On the engine's first move of the game the
@@ -5281,19 +5401,6 @@ static Move choose_move(const Pos *p, const uint64_t *hist, int nh, Co *co, cons
     /* notes/voters.md: the metrics vote.  The forest guidance above (prefix,
      * sub-prefix, fusion) still comes first; the vote replaces the single
      * metric's decision, and the mirror rule weights the ballots. */
-    if (pawn1_enabled) {
-        int repeat_sq = -1;              /* rule 2: our own previous move's destination, when a pawn stands on it */
-        if (gnm >= 2) {                  /* gmv[gnm-1] was the rival's reply, gmv[gnm-2] our previous move */
-            int lt = MTO(gmv[gnm - 2]);
-            if (lt >= 0 && lt < 64 && p->sq[lt] == (uint8_t)(PAWN | (p->side << 3))) repeat_sq = lt;
-        }
-        Move pm1 = pawn1_move(p, cs, n, trace, repeat_sq);
-        if (pm1) {
-            if (trace) { char b[8]; move_to_str(pm1, b);
-                tprintf("  path: pawn-1st: %s (%s)\n", b, pawn1_note); }
-            return pm1;
-        }
-    }
     if (voters_enabled) {
         voters_mirror_update(root, gmv, gnm, hist, co, p->side);
         Move vm = voters_elect(p, cs, n);
